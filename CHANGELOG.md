@@ -23,6 +23,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   formatting is unavailable — most often that the Microsoft C# extension is installed, which makes
   the bundled server stand down on purpose.
 
+### Changed
+
+- The bundled C# language server moves from Roslyn `5.10.0-1.26359.5` to `5.12.0-1.26452.1`, the
+  build the stable Microsoft C# extension (2.160.x) ships. It is downloaded once on first start after
+  the update; set `csharpSolutionExplorer.languageServer.version` to the old value to stay on it.
+
 ## [0.16.0] - 2026-08-08
 
 ### Added
