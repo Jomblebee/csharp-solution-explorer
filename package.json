@@ -2100,7 +2100,7 @@
     "vsix": "node -e \"require('node:fs').mkdirSync('artifacts', { recursive: true })\" && vsce package --out artifacts/",
     "sample:clean": "node scripts/clean-samples.mjs",
     "sample:reset-coverage": "node scripts/reset-sample-coverage.mjs",
-    "release:tag": "node scripts/tag-release.mjs"
+    "release:prepare": "node --import tsx scripts/release/prepare.ts"
   },
   "dependencies": {
     "minimatch": "^11.0.19",

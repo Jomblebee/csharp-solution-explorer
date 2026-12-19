@@ -46,9 +46,9 @@
     },
     {
       "type": "npm",
-      "script": "release:tag",
-      "label": "Tag & publish release",
-      "detail": "Push tag v<package.json version> → triggers the Release workflow (VSIX + GitHub Release + Open VSX). Guards: on main, clean tree, in sync, tag unused.",
+      "script": "release:prepare",
+      "label": "Prepare release",
+      "detail": "Version from the CHANGELOG → branch release/v<version> with one commit. Push it and open a PR; merging it releases (GitHub, VS Marketplace, Open VSX).",
       "problemMatcher": [],
       "presentation": { "reveal": "always", "panel": "dedicated", "clear": true }
     }

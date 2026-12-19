@@ -76,6 +76,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- **Releases go through a pull request.** `npm run release:prepare` derives the next version from
+  the unreleased CHANGELOG entries and prepares it on a branch; merging that pull request makes the
+  Release workflow tag the version, create the GitHub release with the CHANGELOG section as its
+  notes, and publish to the VS Marketplace (new: automatic, through trusted publishing without a
+  token) and Open VSX. This replaces `npm run release:tag`.
 - `@types/vscode` is pinned to 1.91.0, the oldest editor the extension supports (`engines.vscode`).
   The lockfile had drifted to 1.125, which would have let code compile against editor APIs that
   VSCodium, Cursor and other Open VSX editors on an older base do not have. Dependabot no longer

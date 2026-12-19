@@ -96,6 +96,31 @@ chore(lint): fail the lint script on any eslint warning
 
 One logical change per pull request. Update `CHANGELOG.md` when the change is visible to users.
 
+## Releasing
+
+Every change that users notice gets an entry under `## [Unreleased]` in `CHANGELOG.md`, in the
+pull request that makes it (`### Added`, `### Changed`, `### Fixed`, `### Security`, …). Mark an
+entry `**Breaking:**` when it breaks existing setups.
+
+To release, on an up-to-date `main`:
+
+```bash
+npm run release:prepare
+```
+
+It reads the version from the unreleased entries (only fixes and security fixes → patch; anything
+added, changed, deprecated or removed → minor; a `**Breaking:**` entry → major), sets it in
+`package.json` and `package-lock.json`, renames `[Unreleased]` to `[x.y.z] - <today>` and commits
+that on a branch `release/vx.y.z`. `npm run release:prepare -- minor` (or `patch`, `major`, `1.2.3`)
+overrides the version. The script pushes nothing.
+
+Push the branch and open a pull request into `main`. Merging it releases: the Release workflow
+(`.github/workflows/release.yml`) sees a version without a tag, creates the tag `vx.y.z` and the
+GitHub release with the VSIX and the CHANGELOG section as notes, and publishes to the VS
+Marketplace and Open VSX. The Marketplace uses trusted publishing (no token: a policy on the
+publisher page names this repository and `release.yml`, so the workflow file keeps that name). Open
+VSX uses the `OVSX_PAT` secret. If one store fails, "Re-run failed jobs" retries only that one.
+
 ## Reporting problems
 
 Bugs and feature requests go through the [issue templates](.github/ISSUE_TEMPLATE). Security
