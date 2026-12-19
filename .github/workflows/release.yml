@@ -133,6 +133,11 @@ jobs:
   open-vsx:
     needs: release
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Trusted publishing: ovsx trades GitHub's OIDC token for a short-lived Open VSX token. The
+      # trusted publisher on open-vsx.org names this repository and release.yml; no secret needed.
+      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -153,6 +158,4 @@ jobs:
           name: vsix
 
       - name: Publish to Open VSX
-        env:
-          OVSX_PAT: ${{ secrets.OVSX_PAT }}
-        run: npx ovsx publish "${{ needs.release.outputs.vsix }}"
+        run: npx ovsx publish --trusted-publishing "${{ needs.release.outputs.vsix }}"

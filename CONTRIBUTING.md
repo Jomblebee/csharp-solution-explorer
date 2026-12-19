@@ -117,9 +117,11 @@ overrides the version. The script pushes nothing.
 Push the branch and open a pull request into `main`. Merging it releases: the Release workflow
 (`.github/workflows/release.yml`) sees a version without a tag, creates the tag `vx.y.z` and the
 GitHub release with the VSIX and the CHANGELOG section as notes, and publishes to the VS
-Marketplace and Open VSX. The Marketplace uses trusted publishing (no token: a policy on the
-publisher page names this repository and `release.yml`, so the workflow file keeps that name). Open
-VSX uses the `OVSX_PAT` secret. If one store fails, "Re-run failed jobs" retries only that one.
+Marketplace and Open VSX. Both stores use trusted publishing, so no publishing token is stored
+anywhere: a policy on the Marketplace publisher page and a trusted publisher on open-vsx.org
+(user settings → Trusted publishers, namespace `jomblebee`) name this repository and `release.yml`,
+so the workflow file keeps that name. If one store fails, "Re-run failed jobs" retries only that
+one.
 
 ## Reporting problems
 
