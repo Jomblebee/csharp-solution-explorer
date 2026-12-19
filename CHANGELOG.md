@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Set as Startup Project** on a class library now warns that it cannot be started, with **Set
+  Anyway** for projects whose `OutputType` comes from a `Directory.Build.props`. Idea from the
+  community fork by Andrea Bruno, which refuses outright.
+
 ### Fixed
 
 - **A project no longer shows twice in the tree** in a multi-root workspace where one folder holds a

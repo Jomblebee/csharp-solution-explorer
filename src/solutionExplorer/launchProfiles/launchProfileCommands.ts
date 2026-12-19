@@ -19,7 +19,13 @@ import {
 import { readLaunchSettings } from "./launchSettingsIo.js";
 import { promptForStartupProject, resolveTargetProject, TargetProject } from "../workspaceProjects.js";
 import { addProfile, deleteProfile, duplicateProfile, editProfile } from "./launchProfileEditor.js";
-import { isWebSdk, parseSdkAttribute, parseTargetFrameworks } from "../parsers/csprojReader.js";
+import {
+  isDebuggableProject,
+  isWebSdk,
+  parseOutputType,
+  parseSdkAttribute,
+  parseTargetFrameworks,
+} from "../parsers/csprojReader.js";
 
 /**
  * The profile name to pass to `dotnet run` for a project:
@@ -74,7 +80,31 @@ export async function setStartupProjectCommand(item: unknown): Promise<void> {
   if (!uri) {
     return;
   }
+  if (!(await isStartableProject(uri))) {
+    const name = uri.fsPath.split(/[\\/]/).pop() ?? uri.fsPath;
+    const choice = await vscode.window.showWarningMessage(
+      `${name} looks like a class library, which cannot be started. Only Exe, WinExe and web projects can be the startup project.`,
+      "Set Anyway",
+    );
+    if (choice !== "Set Anyway") {
+      return;
+    }
+  }
   setStartupProject(uri.fsPath);
+}
+
+/**
+ * Whether a project is runnable, judged from the .csproj alone. `OutputType` set in a
+ * Directory.Build.props is invisible here — hence the "Set Anyway" escape hatch above — and a read
+ * failure counts as runnable, like the startup-project picker.
+ */
+async function isStartableProject(uri: vscode.Uri): Promise<boolean> {
+  try {
+    const text = new TextDecoder().decode(await vscode.workspace.fs.readFile(uri));
+    return isDebuggableProject(parseSdkAttribute(text), parseOutputType(text));
+  } catch {
+    return true;
+  }
 }
 
 export function clearStartupProjectCommand(): void {
