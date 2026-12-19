@@ -8,6 +8,7 @@ import { NetcoredbgConfigurationProvider, setAsDefaultDebugger } from "./debugCo
 import { CONFIG_SECTION } from "./debugSettings.js";
 import { DebuggerStateStore } from "./debugState.js";
 import { startDebuggingInExternalTerminal } from "./externalTerminal/externalTerminalDebug.js";
+import { disposeDebugTerminals, forgetDebugTerminal, releaseDebugTerminal } from "./externalTerminal/integratedTerminal.js";
 import { registerF5Ownership } from "./f5Ownership.js";
 import { NetcoredbgDescriptorFactory } from "./netcoredbgAdapter.js";
 
@@ -30,7 +31,9 @@ export function activateDebugger(context: vscode.ExtensionContext): void {
     return;
   }
 
-  const provider = new NetcoredbgConfigurationProvider(state, output);
+  const provider = new NetcoredbgConfigurationProvider(state, output, (host) =>
+    startDebuggingInExternalTerminal(state, output, host),
+  );
 
   context.subscriptions.push(
     vscode.debug.registerDebugAdapterDescriptorFactory(
@@ -66,7 +69,15 @@ export function activateDebugger(context: vscode.ExtensionContext): void {
     vscode.debug.onDidTerminateDebugSession((session) => {
       if (session.type === DEBUG_TYPE) {
         state.set({ phase: "idle" });
+        // Set by startDebuggingInExternalTerminal for the integrated host only; undefined everywhere
+        // else, which releaseDebugTerminal ignores. Frees the terminal so the next run reuses it
+        // instead of opening another one.
+        releaseDebugTerminal(session.configuration.terminalName as string | undefined);
       }
     }),
+    // A terminal the user closed by hand must not stay in the pool — reusing it would silently do
+    // nothing. `disposeDebugTerminals` then closes whatever is left when the extension shuts down.
+    vscode.window.onDidCloseTerminal(forgetDebugTerminal),
+    { dispose: disposeDebugTerminals },
   );
 }

@@ -17,6 +17,8 @@ import { buildLaunchConfig, DEBUG_TYPE, NetcoredbgLaunchConfig } from "./debugCo
 import { CONFIG_SECTION, shouldOfferConfigurations } from "./debugSettings.js";
 import { DebuggerStateStore } from "./debugState.js";
 import { AmbiguousFrameworkError, queryProjectOutput } from "./projectOutput.js";
+import { restartHostFor } from "./externalTerminal/attachRestart.js";
+import type { TerminalHost } from "./externalTerminal/attachTerminal.js";
 import { errorText } from "../shared/errorText.js";
 
 /** The subset of a `launch.json` entry we read before filling the rest in. */
@@ -36,6 +38,10 @@ interface PartialConfig extends vscode.DebugConfiguration {
   build?: boolean;
   /** Set by startDebuggingInExternalTerminal()'s disguised-as-launch attach config — see its guard below. */
   ownsExternalProcess?: boolean;
+  /** One-shot marker on that same config, spent by its first resolve — see `passThroughOrRestart`. */
+  attachToken?: string;
+  /** Where that config's program was spawned, so a restart can respawn it in the same place. */
+  terminalHost?: TerminalHost;
 }
 
 /**
@@ -52,6 +58,8 @@ export class NetcoredbgConfigurationProvider implements vscode.DebugConfiguratio
   constructor(
     private readonly state: DebuggerStateStore,
     private readonly output: vscode.OutputChannel,
+    /** Re-runs the spawn-then-attach flow — see `passThroughOrRestart` for the one case that needs it. */
+    private readonly restartInTerminal: (host: TerminalHost) => Promise<void>,
   ) {}
 
   /**
@@ -106,7 +114,7 @@ export class NetcoredbgConfigurationProvider implements vscode.DebugConfiguratio
     config: vscode.DebugConfiguration,
   ): Promise<vscode.DebugConfiguration | undefined | null> {
     if (isPreResolved(config)) {
-      return config;
+      return this.passThroughOrRestart(config);
     }
     const partial = config as PartialConfig;
     this.output.appendLine(
@@ -222,6 +230,30 @@ export class NetcoredbgConfigurationProvider implements vscode.DebugConfiguratio
    * Logs why a debug start was aborted and reveals the "C# Debugger" output channel (without
    * stealing focus), so a session that ends before the adapter even starts is never silent.
    */
+  /**
+   * Pre-resolved configurations go straight through — except when VS Code is *restarting* the
+   * external/integrated terminal flow. Restart does not re-run the command that spawned the program:
+   * VS Code terminates the session and starts a new one from the same configuration, whose
+   * `processId` names the process it has just killed. Attaching to that dead pid is what surfaces as
+   * `Attaching the debugger did not finish … (Failed command 'configurationDone' : 0x80070057)`.
+   *
+   * The one-shot `attachToken` tells the two apart (the original start spends it), so a restart can
+   * do the only thing that actually works: abandon the session VS Code was starting (`undefined`
+   * aborts silently) and run the whole flow again — build, fresh terminal run, fresh pid. The
+   * terminal itself is reused, since the terminated session already released it.
+   */
+  private passThroughOrRestart(config: vscode.DebugConfiguration): vscode.DebugConfiguration | undefined {
+    const host = restartHostFor(config as PartialConfig);
+    if (!host) {
+      return config;
+    }
+    this.output.appendLine("Restart requested: respawning the program, since the attached process is gone.");
+    // Deferred to the next tick on purpose: starting a session from inside a resolve hook re-enters
+    // VS Code's debug service while it is still finishing this one.
+    setTimeout(() => void this.restartInTerminal(host), 0);
+    return undefined;
+  }
+
   private abort(reason: string): void {
     this.output.appendLine(reason);
     this.output.show(true);

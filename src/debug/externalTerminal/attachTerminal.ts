@@ -9,14 +9,15 @@
 import * as fsp from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
-import { runInExternalTerminal, runInIntegratedTerminal, shQuote } from "../../solutionExplorer/externalTerminal.js";
+import { runInExternalTerminal, shQuote } from "../../solutionExplorer/externalTerminal.js";
+import { runInIntegratedTerminal } from "./integratedTerminal.js";
 import { waitForPidFile } from "./attachPidFile.js";
 import { AttachSpawnRequest, buildPosixWrapperScript, buildWindowsWrapperScript } from "./attachWrapperScript.js";
 
 /** Where the program's console lives: a native OS window, or a VS Code integrated terminal (both real ptys). */
 export type TerminalHost = "external" | "integrated";
 
-export type AttachSpawnOptions = Omit<AttachSpawnRequest, "pidFilePath"> & {
+export type AttachSpawnOptions = Omit<AttachSpawnRequest, "pidFilePath" | "pauseOnExit"> & {
   /** The console host for the spawned program. Defaults to `"external"`. */
   host?: TerminalHost;
   /** Terminal name for the `"integrated"` host (ignored for `"external"`). */
@@ -36,7 +37,10 @@ export async function spawnForAttach(opts: AttachSpawnOptions): Promise<number> 
   const { host = "external", terminalName, ...spawnOpts } = opts;
   const dir = await fsp.mkdtemp(path.join(os.tmpdir(), "cse-attach-"));
   const pidFilePath = path.join(dir, "pid.txt");
-  const req: AttachSpawnRequest = { ...spawnOpts, pidFilePath };
+  // Only a native OS window needs the "press Enter" pause to keep its output from vanishing. An
+  // integrated terminal keeps the output either way, and pausing there would leave the terminal
+  // occupied at a `read` — so it could never be handed back for reuse.
+  const req: AttachSpawnRequest = { ...spawnOpts, pidFilePath, pauseOnExit: host !== "integrated" };
 
   let command: string;
   if (process.platform === "win32") {

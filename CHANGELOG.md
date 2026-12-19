@@ -69,6 +69,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   no OS terminal can be opened, a dev container being the obvious case. **Run in External Terminal**
   (project context menu) still runs the program with nothing attached.
 
+### Fixed
+
+- **Debugging in the integrated terminal no longer leaves a terminal behind on every start.** With
+  `csharpSolutionExplorer.debug.f5Console` set to `integratedTerminal`, every F5/Ctrl+F5 opened
+  another `C#: <Project>` terminal that nothing ever closed. The terminal for a project is now reused
+  once its session ends — the way VS Code's own debug terminals work — so the previous run's output
+  stays readable above the new one instead of accumulating terminals to close by hand. Two projects
+  still get one terminal each, and so do two sessions running at the same time. The integrated
+  terminal also no longer waits for Enter after the program exits: that pause only exists to stop an
+  external OS *window* from vanishing with its output, and it kept the terminal occupied. The
+  external terminal is unchanged.
+- **Restart now works when debugging in a terminal.** Pressing Restart on a session started by
+  **Debug Startup Project in External Terminal**, or by F5/Ctrl+F5 with `debug.f5Console` set to a
+  terminal, failed with *"Attaching the debugger did not finish … (Failed command
+  'configurationDone' : 0x80070057)"*. Restart does not re-run the command that spawned the program:
+  VS Code terminates the session and starts a new one from the same configuration, which still named
+  the process id it had just killed — so the debugger attached to a dead process. A restart now
+  respawns the program (build, terminal, fresh process id) instead of re-attaching, reusing the same
+  terminal.
+
 ## [0.16.0] - 2026-08-08
 
 ### Added

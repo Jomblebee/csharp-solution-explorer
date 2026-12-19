@@ -20,7 +20,11 @@ takeover off.
   integrated terminal when it is set to `integratedTerminal`. VS Code still holds a session, so the
   Stop and Restart toolbar works on the running program; a plain `dotnet run` could not be driven
   from there. To run the program with nothing attached at all, use **Run in External Terminal** from
-  a project's context menu.
+  a project's context menu. The integrated terminal is one per project and is reused by the next
+  run — it stays open with the previous run's output above the new one, rather than a fresh terminal
+  piling up on every start. An external OS window instead waits for Enter before it closes, since
+  closing it would take its output with it. **Restart** respawns the program from scratch (build,
+  terminal, new process) rather than re-attaching — the process the session owned is gone by then.
 - **Startup project & launch profile**: two status bar items — startup project on the left,
   launch profile on its right — each a single click into its own picker, or use **Set as Startup
   Project** / **Select Launch Profile…** from a project's context menu. Launch profiles come

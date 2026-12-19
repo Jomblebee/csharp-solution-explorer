@@ -11,6 +11,12 @@ export interface AttachSpawnRequest {
   args: string[];
   env: Record<string, string>;
   pidFilePath: string;
+  /**
+   * Whether the script waits for a keypress after the program exits. True for a native OS window,
+   * which would otherwise vanish with its output; false for a VS Code integrated terminal, which
+   * never vanishes — there the pause would only keep the terminal occupied and block its reuse.
+   */
+  pauseOnExit: boolean;
 }
 
 /** POSIX-shell single-quote escaping (mirrors externalTerminal.ts's shQuote). */
@@ -36,11 +42,14 @@ function validEnvEntries(env: Record<string, string>): Array<[string, string]> {
  * right after `&` is still exactly the target PID, since `dotnet exec <dll>` never forks further.
  * Statements are newline-joined, not `;`-joined: `cmd &; next` is a bash syntax error.
  *
- * Only pauses for a keypress when the program exited on its own — a debugger-initiated Stop kills it
- * via a signal (netcoredbg's `ICorDebugProcess::Terminate` ultimately does this on Linux/macOS), which
- * `wait` reports as an exit status of 128+signal; a normal .NET exit essentially never reaches that
- * range. `spawnForAttach` also passes `keepOpenAfterExit: false` to `runInExternalTerminal`, so this
- * script fully owns the window's lifetime — nothing re-opens a shell behind it either way.
+ * With `pauseOnExit`, only pauses for a keypress when the program exited on its own — a
+ * debugger-initiated Stop kills it via a signal (netcoredbg's `ICorDebugProcess::Terminate`
+ * ultimately does this on Linux/macOS), which `wait` reports as an exit status of 128+signal; a
+ * normal .NET exit essentially never reaches that range. `spawnForAttach` also passes
+ * `keepOpenAfterExit: false` to `runInExternalTerminal`, so this script fully owns the window's
+ * lifetime — nothing re-opens a shell behind it either way. Without `pauseOnExit` the script just
+ * reports the exit code and ends; the early-exit branch for a signalled process then only skips that
+ * one line.
  *
  * The `trap ... EXIT` is this script's own temp directory's cleanup: it fires on every exit path
  * below (including the early `exit $status` branch), so `spawnForAttach` doesn't need to — and
@@ -74,9 +83,12 @@ export function buildPosixWrapperScript(req: AttachSpawnRequest): string {
     "  exit $status",
     "fi",
     "echo",
-    'echo "Process exited (exit code $status). Press Enter to close this terminal."',
-    "read -r _",
   );
+  if (req.pauseOnExit) {
+    lines.push('echo "Process exited (exit code $status). Press Enter to close this terminal."', "read -r _");
+  } else {
+    lines.push('echo "Process exited (exit code $status)."');
+  }
   return `${lines.join("\n")}\n`;
 }
 
@@ -122,11 +134,13 @@ function winArgQuote(value: string): string {
  * riskiest, least-verified part of the whole external-terminal-attach design (see the plan's
  * verification notes) and must be confirmed on a real Windows machine before this is trusted.
  *
- * Unlike the POSIX script, this always pauses for a keypress: `ICorDebugProcess::Terminate(0)` sets
- * the Win32 exit code to a literal `0` — identical to a normal clean exit — so a debugger-initiated
- * Stop cannot be told apart from the program finishing on its own. `spawnForAttach` still spawns this
- * without a `cmd /k` keep-open trailer, so at least the window closes on its own once Enter is pressed
- * instead of dropping into a leftover shell prompt.
+ * Unlike the POSIX script, its `pauseOnExit` pause is unconditional: `ICorDebugProcess::Terminate(0)`
+ * sets the Win32 exit code to a literal `0` — identical to a normal clean exit — so a
+ * debugger-initiated Stop cannot be told apart from the program finishing on its own. `spawnForAttach`
+ * still spawns this without a `cmd /k` keep-open trailer, so at least the window closes on its own
+ * once Enter is pressed instead of dropping into a leftover shell prompt. That whole problem is moot
+ * without `pauseOnExit`: an integrated terminal has no window to keep from closing, so it simply
+ * reports the exit and hands the terminal back.
  *
  * The whole body runs inside `try { } finally { Remove-Item ... }` so this script's own temp
  * directory is cleaned up on every exit path — `spawnForAttach` can't do this itself (it only learns
@@ -148,9 +162,12 @@ export function buildWindowsWrapperScript(req: AttachSpawnRequest): string {
     `$p.Id | Out-File -FilePath ${psQuote(req.pidFilePath)} -Encoding ascii`,
     "Wait-Process -Id $p.Id",
     'Write-Host ""',
-    'Write-Host "Process exited. Press Enter to close this window."',
-    "Read-Host | Out-Null",
   );
+  if (req.pauseOnExit) {
+    body.push('Write-Host "Process exited. Press Enter to close this window."', "Read-Host | Out-Null");
+  } else {
+    body.push('Write-Host "Process exited."');
+  }
   const lines = [
     "try {",
     ...body.map((line) => `  ${line}`),

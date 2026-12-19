@@ -20,6 +20,8 @@ import {
 } from "../../solutionExplorer/workspaceProjects.js";
 import { getStartupProjectFsPath } from "../../solutionExplorer/launchProfiles/launchProfileState.js";
 import { spawnForAttach, TerminalHost } from "./attachTerminal.js";
+import { releaseDebugTerminal } from "./integratedTerminal.js";
+import { discardAttachToken, newAttachToken } from "./attachRestart.js";
 import { buildExternalAttachConfig, buildLaunchConfig } from "../debugConfig.js";
 import { CONFIG_SECTION } from "../debugSettings.js";
 import { DebuggerStateStore } from "../debugState.js";
@@ -36,6 +38,14 @@ export async function startDebuggingInExternalTerminal(
     return;
   }
   const terminalLabel = host === "integrated" ? "integrated terminal" : "external terminal";
+  // Named per project so each project keeps its own console, and so a repeat run reuses that same
+  // terminal instead of adding another one — see integratedTerminal.ts. Only the integrated host has
+  // a terminal the extension owns: an OS window is nobody's to reuse.
+  const terminalName = host === "integrated" ? `C#: ${project.name}` : undefined;
+  // Only issued once the session is actually about to start (see attachToken.ts for what it is for),
+  // so the paths that give up before then — cancelled picker, failed build — leave nothing behind.
+  // Declared out here so the catch below can discard it again.
+  let attachToken: string | undefined;
 
   const framework = await resolveRunFramework(project.uri, project.name);
   if (framework === CANCELLED) {
@@ -115,10 +125,11 @@ export async function startDebuggingInExternalTerminal(
       args: launch.args,
       env: launch.env,
       host,
-      terminalName: `C#: ${project.name}`,
+      terminalName,
     });
 
     note(`Attaching to pid ${pid} (${launch.program}).`);
+    attachToken = newAttachToken();
     state.update({ activity: `Attaching to pid ${pid}…` });
     const started = await vscode.debug.startDebugging(folderFor(project), {
       ...buildExternalAttachConfig(`C#: ${project.name} (${terminalLabel})`, launch.program, pid),
@@ -128,11 +139,27 @@ export async function startDebuggingInExternalTerminal(
       // Debug Console — see buildExternalAttachConfig's doc comment for why the request is disguised.
       ownsExternalProcess: true,
       preSessionLog: log,
+      // Read back in activate.ts's onDidTerminateDebugSession to hand the terminal back for reuse —
+      // the session object is the only thing that outlives this function and knows the run ended.
+      ...(terminalName ? { terminalName } : {}),
+      // Both read by NetcoredbgConfigurationProvider when VS Code re-resolves this very configuration
+      // for a Restart: the spent token identifies the restart, `terminalHost` says where to respawn.
+      attachToken,
+      terminalHost: host,
     });
     if (!started) {
+      // No session started, so none will ever terminate: release here, or the terminal stays marked
+      // busy forever and the next run opens a second one.
+      releaseDebugTerminal(terminalName);
+      discardAttachToken(attachToken);
       state.set({ phase: "failed", detail: "netcoredbg could not attach to the external process." });
     }
   } catch (err) {
+    // Same reason as the `!started` branch — this also covers spawnForAttach's pidfile timeout.
+    releaseDebugTerminal(terminalName);
+    if (attachToken !== undefined) {
+      discardAttachToken(attachToken);
+    }
     const message = err instanceof AmbiguousFrameworkError ? err.message : errorText(err);
     state.set({ phase: "failed", detail: message });
     vscode.window.showErrorMessage(`C# Solution Explorer: ${message}`);
