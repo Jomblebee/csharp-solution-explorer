@@ -12,6 +12,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   'renderNav' of 'window.CseOptionsNav'" because it loaded its navigation script from a path that
   does not exist ([#57](https://github.com/Jomblebee/csharp-solution-explorer/issues/57)).
 
+### Security
+
+- Dependencies refreshed to patched releases. In the shipped extension this moves `minimatch` to
+  11.0.19 (denial of service via crafted glob patterns, which a `.csproj` can supply, and a
+  cache-key bypass in its shared matcher cache) and `brace-expansion` to 5.0.13; the build and test
+  tooling picks up fixes for `undici`, `qs`, `js-yaml`, `fast-uri`, `markdown-it` and others.
+
 ## [0.16.0] - 2026-08-08
 
 ### Added

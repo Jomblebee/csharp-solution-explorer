@@ -71,17 +71,81 @@ full. Development-only dependencies are not listed because they are never shippe
 
 | Package | Version | Licence |
 | --- | --- | --- |
+| [`@isaacs/nonrecursive-glob-match`](https://github.com/isaacs/nonrecursive-glob-match) | 1.1.9 | BlueOak-1.0.0 |
 | [`balanced-match`](https://github.com/juliangruber/balanced-match) | 4.0.4 | MIT |
-| [`brace-expansion`](https://github.com/juliangruber/brace-expansion) | 5.0.9 | MIT |
+| [`brace-expansion`](https://github.com/juliangruber/brace-expansion) | 5.0.13 | MIT |
 | [`minimatch`](https://github.com/isaacs/minimatch) | 10.2.6 | BlueOak-1.0.0 |
+| [`minimatch`](https://github.com/isaacs/minimatch) | 11.0.19 | BlueOak-1.0.0 |
 | [`pend`](https://github.com/andrewrk/node-pend) | 1.2.0 | MIT |
 | [`semver`](https://github.com/npm/node-semver) | 7.8.5 | ISC |
-| [`vscode-jsonrpc`](https://github.com/Microsoft/vscode-languageserver-node) | 9.0.1 | MIT |
-| [`vscode-languageclient`](https://github.com/Microsoft/vscode-languageserver-node) | 10.1.0 | MIT |
-| [`vscode-languageserver-protocol`](https://github.com/Microsoft/vscode-languageserver-node) | 3.18.2 | MIT |
-| [`vscode-languageserver-textdocument`](https://github.com/Microsoft/vscode-languageserver-node) | 1.0.13 | MIT |
-| [`vscode-languageserver-types`](https://github.com/Microsoft/vscode-languageserver-node) | 3.18.0 | MIT |
+| [`vscode-jsonrpc`](https://github.com/Microsoft/vscode-languageserver-node) | 9.0.3 | MIT |
+| [`vscode-languageclient`](https://github.com/Microsoft/vscode-languageserver-node) | 10.1.2 | MIT |
+| [`vscode-languageserver-protocol`](https://github.com/Microsoft/vscode-languageserver-node) | 3.18.4 | MIT |
+| [`vscode-languageserver-textdocument`](https://github.com/Microsoft/vscode-languageserver-node) | 1.0.15 | MIT |
+| [`vscode-languageserver-types`](https://github.com/Microsoft/vscode-languageserver-node) | 3.18.4 | MIT |
 | [`yauzl`](https://github.com/thejoshwolfe/yauzl) | 3.4.0 | MIT |
+
+### `@isaacs/nonrecursive-glob-match` 1.1.9 — BlueOak-1.0.0
+
+Transitive dependency.
+
+```
+# Blue Oak Model License
+
+Version 1.0.0
+
+## Purpose
+
+This license gives everyone as much permission to work with
+this software as possible, while protecting contributors
+from liability.
+
+## Acceptance
+
+In order to receive this license, you must agree to its
+rules.  The rules of this license are both obligations
+under that agreement and conditions to your license.
+You must not do anything with this software that triggers
+a rule that you cannot or will not follow.
+
+## Copyright
+
+Each contributor licenses you to do everything with this
+software that would otherwise infringe that contributor's
+copyright in it.
+
+## Notices
+
+You must ensure that everyone who gets a copy of
+any part of this software from you, with or without
+changes, also gets the text of this license or a link to
+<https://blueoakcouncil.org/license/1.0.0>.
+
+## Excuse
+
+If anyone notifies you in writing that you have not
+complied with [Notices](#notices), you can keep your
+license by taking all practical steps to comply within 30
+days after the notice.  If you do not do so, your license
+ends immediately.
+
+## Patent
+
+Each contributor licenses you to do everything with this
+software that would otherwise infringe any patent claims
+they can license or become able to license.
+
+## Reliability
+
+No contributor can revoke this license.
+
+## No Liability
+
+***As far as the law allows, this software comes as is,
+without any warranty or condition, and no contributor
+will be liable to anyone for any damages related to this
+software or this license, under any kind of legal claim.***
+```
 
 ### `balanced-match` 4.0.4 — MIT
 
@@ -113,7 +177,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### `brace-expansion` 5.0.9 — MIT
+### `brace-expansion` 5.0.13 — MIT
 
 Transitive dependency.
 
@@ -144,6 +208,68 @@ SOFTWARE.
 ```
 
 ### `minimatch` 10.2.6 — BlueOak-1.0.0
+
+Transitive dependency.
+
+```
+# Blue Oak Model License
+
+Version 1.0.0
+
+## Purpose
+
+This license gives everyone as much permission to work with
+this software as possible, while protecting contributors
+from liability.
+
+## Acceptance
+
+In order to receive this license, you must agree to its
+rules. The rules of this license are both obligations
+under that agreement and conditions to your license.
+You must not do anything with this software that triggers
+a rule that you cannot or will not follow.
+
+## Copyright
+
+Each contributor licenses you to do everything with this
+software that would otherwise infringe that contributor's
+copyright in it.
+
+## Notices
+
+You must ensure that everyone who gets a copy of
+any part of this software from you, with or without
+changes, also gets the text of this license or a link to
+<https://blueoakcouncil.org/license/1.0.0>.
+
+## Excuse
+
+If anyone notifies you in writing that you have not
+complied with [Notices](#notices), you can keep your
+license by taking all practical steps to comply within 30
+days after the notice. If you do not do so, your license
+ends immediately.
+
+## Patent
+
+Each contributor licenses you to do everything with this
+software that would otherwise infringe any patent claims
+they can license or become able to license.
+
+## Reliability
+
+No contributor can revoke this license.
+
+## No Liability
+
+**_As far as the law allows, this software comes as is,
+without any warranty or condition, and no contributor
+will be liable to anyone for any damages related to this
+software or this license, under any kind of legal claim._**
+```
+
+### `minimatch` 11.0.19 — BlueOak-1.0.0
 
 Used for glob matching for solution/project file filters.
 
@@ -257,7 +383,7 @@ ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR
 IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ```
 
-### `vscode-jsonrpc` 9.0.1 — MIT
+### `vscode-jsonrpc` 9.0.3 — MIT
 
 Used for JSON-RPC transport underneath the LSP client.
 
@@ -275,7 +401,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED *AS IS*, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### `vscode-languageclient` 10.1.0 — MIT
+### `vscode-languageclient` 10.1.2 — MIT
 
 Used for LSP client used to talk to the Roslyn language server.
 
@@ -293,7 +419,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED *AS IS*, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### `vscode-languageserver-protocol` 3.18.2 — MIT
+### `vscode-languageserver-protocol` 3.18.4 — MIT
 
 Transitive dependency.
 
@@ -311,7 +437,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED *AS IS*, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### `vscode-languageserver-textdocument` 1.0.13 — MIT
+### `vscode-languageserver-textdocument` 1.0.15 — MIT
 
 Transitive dependency.
 
@@ -329,7 +455,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED *AS IS*, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### `vscode-languageserver-types` 3.18.0 — MIT
+### `vscode-languageserver-types` 3.18.4 — MIT
 
 Transitive dependency.
 
