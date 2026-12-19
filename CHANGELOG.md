@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-19
+
 ### Added
 
 - **Renaming a file renames its type.** Renaming `OrderService.cs` to `OrderManager.cs` offers to
