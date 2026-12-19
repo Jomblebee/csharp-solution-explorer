@@ -18,6 +18,8 @@ import {
   NEW_STRUCT_COMMAND_ID,
   NEW_RAZOR_COMMAND_ID,
   NEW_FILE_COMMAND_ID,
+  QUICK_ADD_COMMAND_ID,
+  BUILD_SOLUTION_COMMAND_ID,
   NEW_SOLUTION_FOLDER_COMMAND_ID,
   OPEN_FILE_COMMAND_ID,
   OPEN_OPTIONS_COMMAND_ID,
@@ -69,6 +71,7 @@ import {
   newClass,
   newEnum,
   newFile,
+  quickAdd,
   newFolder,
   newInterface,
   newRazor,
@@ -91,6 +94,7 @@ import {
   updatePackageToLatest,
 } from "./packageCommands.js";
 import {
+  buildSolution,
   buildTarget,
   cleanTarget,
   rebuildTarget,
@@ -148,12 +152,17 @@ export function registerSolutionExplorerCommands(
     vscode.commands.registerCommand(NEW_SOLUTION_FOLDER_COMMAND_ID, (item: NewItemTarget) =>
       withErrorHandling(() => newSolutionFolder(item, provider)),
     ),
-    vscode.commands.registerCommand(RENAME_COMMAND_ID, (item: ExistingItemTarget) =>
-      withErrorHandling(() => rename(item, provider)),
+    // From a keybinding (F2, Delete) there is no clicked node: act on the tree's selection.
+    vscode.commands.registerCommand(RENAME_COMMAND_ID, (item?: ExistingItemTarget) =>
+      withErrorHandling(() => rename(item ?? treeView.selection[0], provider)),
     ),
-    vscode.commands.registerCommand(DELETE_COMMAND_ID, (item: ExistingItemTarget) =>
-      withErrorHandling(() => deleteItem(item, provider)),
+    vscode.commands.registerCommand(DELETE_COMMAND_ID, (item?: ExistingItemTarget) =>
+      withErrorHandling(() => deleteItem(item ?? treeView.selection[0], provider)),
     ),
+    vscode.commands.registerCommand(QUICK_ADD_COMMAND_ID, (item?: unknown) =>
+      withErrorHandling(() => quickAdd(item ?? treeView.selection[0], provider)),
+    ),
+    vscode.commands.registerCommand(BUILD_SOLUTION_COMMAND_ID, () => withErrorHandling(() => buildSolution())),
     vscode.commands.registerCommand(ADD_EXISTING_PROJECT_COMMAND_ID, (item: unknown) =>
       withErrorHandling(() => addExistingProject(item, provider)),
     ),

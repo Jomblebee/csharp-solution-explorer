@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **Visual Studio keyboard shortcuts.** F2 renames and Delete deletes the selected tree node,
+  Ctrl+; jumps into the file filter, Ctrl+Shift+B builds the solution (VS Code's Run Build Task when
+  there is none).
+- **Quick Add (Shift+F2).** One input such as `Services/Orders/OrderService.cs` creates the missing
+  folders and the file from the class, interface or component template — like Visual Studio's Add
+  New File.
 - **Build errors in the Problems panel.** Build, Rebuild and Test from the tree, F5 and test runs put
   their errors and warnings into the Problems panel, like Visual Studio's Error List; a failed build
   opens it. A problem the language server already reports is not listed a second time. The tree's build commands now run in a terminal the extension drives (Ctrl+C stops

@@ -1661,6 +1661,23 @@
         "title": "Clear Server Cache",
         "icon": "$(trash)",
         "category": "C# Language Server"
+      },
+      {
+        "command": "csharpSolutionExplorer.quickAdd",
+        "title": "Quick Add...",
+        "icon": "$(new-file)",
+        "category": "C# Solution Explorer"
+      },
+      {
+        "command": "csharpSolutionExplorer.buildSolution",
+        "title": "Build Solution",
+        "icon": "$(tools)",
+        "category": "C# Solution Explorer"
+      },
+      {
+        "command": "csharpSolutionExplorer.search.focus",
+        "title": "Search Solution Explorer",
+        "category": "C# Solution Explorer"
       }
     ],
     "submenus": [
@@ -1729,6 +1746,10 @@
         }
       ],
       "csharpSolutionExplorer.newItem": [
+        {
+          "command": "csharpSolutionExplorer.quickAdd",
+          "group": "0_quick"
+        },
         {
           "command": "csharpSolutionExplorer.newClass",
           "group": "1_cs"
@@ -2033,6 +2054,33 @@
         "key": "ctrl+f5",
         "mac": "cmd+f5",
         "when": "debugState == 'inactive' && csharpSolutionExplorer.debug.ownsF5"
+      },
+      {
+        "command": "csharpSolutionExplorer.rename",
+        "key": "f2",
+        "mac": "enter",
+        "when": "focusedView == csharpSolutionExplorer.view && !inputFocus"
+      },
+      {
+        "command": "csharpSolutionExplorer.delete",
+        "key": "delete",
+        "mac": "cmd+backspace",
+        "when": "focusedView == csharpSolutionExplorer.view && !inputFocus"
+      },
+      {
+        "command": "csharpSolutionExplorer.quickAdd",
+        "key": "shift+f2",
+        "when": "focusedView == csharpSolutionExplorer.view || editorTextFocus"
+      },
+      {
+        "command": "csharpSolutionExplorer.search.focus",
+        "key": "ctrl+;",
+        "mac": "cmd+;"
+      },
+      {
+        "command": "csharpSolutionExplorer.buildSolution",
+        "key": "ctrl+shift+b",
+        "mac": "cmd+shift+b"
       }
     ]
   },
