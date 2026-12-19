@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **Renaming a file renames its type.** Renaming `OrderService.cs` to `OrderManager.cs` offers to
+  rename `class OrderService` and every reference to it through the C# language server, like
+  Visual Studio. Renamed files now stay open in their editors.
 - **Visual Studio keyboard shortcuts.** F2 renames and Delete deletes the selected tree node,
   Ctrl+; jumps into the file filter, Ctrl+Shift+B builds the solution (VS Code's Run Build Task when
   there is none).

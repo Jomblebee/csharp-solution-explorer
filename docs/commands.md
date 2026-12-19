@@ -51,7 +51,7 @@
 - **New Razor Component…**: enforces the Blazor convention that component names start with an uppercase letter.
 - **New File…**: accepts any filename with extension and creates an empty file.
 - **Quick Add…** (Shift+F2, first entry of the New Item submenu): one input creates the file and any missing folders, like Visual Studio's *Add New File*. `Models/Order.cs` or just `Order` gives a class (with the namespace of its folder), `IOrderRepository` an interface, `Pages/OrderList.razor` a component, any other extension an empty file, and `Dto/` only folders. It adds to the selected node (a file's own folder), else to the active editor's folder, else to the startup project.
-- **Rename**: updates the solution file entry and root folder when renaming a project or Solution Folder.
+- **Rename**: updates the solution file entry and root folder when renaming a project or Solution Folder. Renaming a `.cs` file that declares a type of the same name (`OrderService.cs` → `OrderManager.cs`) asks, like Visual Studio, whether to rename the type and all its references too; the C# language server does that rename across the solution and the changed files are saved. Open editors follow a renamed file, and the rename can be undone with Undo.
 - **Delete**: moves files and folders to trash; removes the project or Solution Folder entry from the solution file.
 - **Remove from Solution**: removes the project reference from the solution file without deleting files on disk.
 - **New Project…**: scaffolds a new project from a `dotnet new` template (Console, Class Library, Web API, Blazor, test projects, and more), creates it in a folder next to the solution, and registers it in the `.sln`/`.slnx` file.

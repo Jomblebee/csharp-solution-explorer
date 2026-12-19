@@ -13,6 +13,7 @@ import {
 import { FileTreeItem, ProjectTreeItem, SolutionFolderTreeItem } from "../tree/treeItems.js";
 import { ProjectInfo, SolutionFolderInfo } from "../types.js";
 import { errorMessage, ExistingItemTarget, isExistingItemTarget, toPosixRelative } from "../commandUtils.js";
+import { findTypeDeclaration, isCsharpTypeName } from "./typeDeclaration.js";
 
 function getEntryUri(item: ExistingItemTarget): vscode.Uri {
   if (item instanceof ProjectTreeItem) {
@@ -56,10 +57,95 @@ export async function rename(item: unknown, provider: SolutionTreeDataProvider):
         ? `${newName}${path.extname(currentName)}`
         : newName;
     const newUri = vscode.Uri.joinPath(oldUri, "..", finalName);
-    await vscode.workspace.fs.rename(oldUri, newUri);
+    await renameFileOrFolder(oldUri, newUri);
   }
 
   provider.refresh();
+}
+
+/** The file name without its last extension. */
+function stemOf(uri: vscode.Uri): string {
+  return path.basename(uri.fsPath, path.extname(uri.fsPath));
+}
+
+/**
+ * Renames through a WorkspaceEdit, so open editors follow the file and the rename can be undone.
+ * Renaming `Foo.cs` to `Bar.cs` when the file declares a type `Foo` first asks — like Visual Studio —
+ * whether to rename the type and all its references too, which the C# language server then does.
+ */
+async function renameFileOrFolder(oldUri: vscode.Uri, newUri: vscode.Uri): Promise<void> {
+  const edit = new vscode.WorkspaceEdit();
+  const typeRename = await renameTypeWithFile(oldUri, newUri);
+  if (typeRename === "cancelled") {
+    return;
+  }
+  if (typeRename) {
+    for (const [uri, edits] of typeRename.entries()) {
+      edit.set(uri, edits);
+    }
+  }
+  edit.renameFile(oldUri, newUri);
+  if (!(await vscode.workspace.applyEdit(edit))) {
+    throw new Error(`Could not rename '${path.basename(oldUri.fsPath)}'.`);
+  }
+  if (typeRename) {
+    // A type rename can touch many files; save them rather than leave a pile of unsaved editors.
+    const touched = new Set(typeRename.entries().map(([uri]) => (uri.toString() === oldUri.toString() ? newUri : uri).toString()));
+    await Promise.all(
+      vscode.workspace.textDocuments.filter((doc) => touched.has(doc.uri.toString()) && doc.isDirty).map((doc) => doc.save()),
+    );
+  }
+}
+
+/**
+ * The language server's edit renaming the type the file is named after, `undefined` when there is
+ * nothing to rename or the user chose "Only the File", or "cancelled" when the dialog was dismissed.
+ */
+async function renameTypeWithFile(
+  oldUri: vscode.Uri,
+  newUri: vscode.Uri,
+): Promise<vscode.WorkspaceEdit | undefined | "cancelled"> {
+  const isCs = (uri: vscode.Uri): boolean => path.extname(uri.fsPath).toLowerCase() === ".cs";
+  const oldName = stemOf(oldUri);
+  const newName = stemOf(newUri);
+  if (!isCs(oldUri) || !isCs(newUri) || oldName === newName || !isCsharpTypeName(newName)) {
+    return undefined;
+  }
+  const document = await vscode.workspace.openTextDocument(oldUri);
+  const offset = findTypeDeclaration(document.getText(), oldName);
+  if (offset === undefined) {
+    return undefined;
+  }
+  const RENAME_TYPE = "Rename Type Too";
+  const choice = await vscode.window.showInformationMessage(
+    `Also rename the type '${oldName}' to '${newName}' and all references to it?`,
+    { modal: true, detail: "The C# language server renames it across the solution, like Visual Studio does." },
+    RENAME_TYPE,
+    "Only the File",
+  );
+  if (choice === undefined) {
+    return "cancelled";
+  }
+  if (choice !== RENAME_TYPE) {
+    return undefined;
+  }
+  try {
+    const typeEdit = await vscode.commands.executeCommand<vscode.WorkspaceEdit | undefined>(
+      "vscode.executeDocumentRenameProvider",
+      oldUri,
+      document.positionAt(offset),
+      newName,
+    );
+    if (typeEdit && typeEdit.size > 0) {
+      return typeEdit;
+    }
+  } catch {
+    // fall through to the warning below
+  }
+  void vscode.window.showWarningMessage(
+    `C# Solution Explorer: the C# language server could not rename '${oldName}' (is it running?). Only the file was renamed.`,
+  );
+  return undefined;
 }
 
 async function renameSolutionFolder(info: SolutionFolderInfo, newName: string): Promise<void> {
