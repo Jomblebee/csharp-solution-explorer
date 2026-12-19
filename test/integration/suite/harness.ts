@@ -5,8 +5,16 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import * as path from "node:path";
 
+/**
+ * The workspace a VS Code start of the runner opens (see runIntegration.ts): `several` is the
+ * TaskFlow sample with its three solutions and runs most tests, `single` a copy with only
+ * TaskFlow.slnx.
+ */
+export type Scenario = "several" | "single";
+
 export interface IntegrationTest {
   name: string;
+  scenario: Scenario;
   /** Upper bound for this test; the first language-server test includes the server download. */
   timeoutMs: number;
   run: () => Promise<void>;
@@ -14,12 +22,18 @@ export interface IntegrationTest {
 
 const tests: IntegrationTest[] = [];
 
+/** Registers a test of the `several` scenario, where most tests run. */
 export function test(name: string, timeoutMs: number, run: () => Promise<void>): void {
-  tests.push({ name, timeoutMs, run });
+  tests.push({ name, scenario: "several", timeoutMs, run });
 }
 
-export async function runAll(grep: string): Promise<void> {
-  const selected = tests.filter((t) => grep === "" || t.name.includes(grep));
+/** Registers a test that runs in the given scenario's VS Code start. */
+export function scenarioTest(scenario: Scenario, name: string, timeoutMs: number, run: () => Promise<void>): void {
+  tests.push({ name, scenario, timeoutMs, run });
+}
+
+export async function runAll(grep: string, scenario: string): Promise<void> {
+  const selected = tests.filter((t) => t.scenario === scenario && (grep === "" || t.name.includes(grep)));
   const failures: string[] = [];
   for (const t of selected) {
     const started = Date.now();

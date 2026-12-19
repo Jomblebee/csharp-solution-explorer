@@ -6,7 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **One active solution, as in Visual Studio.** The Solution Explorer, the language server, Build
+  Solution and the NuGet manager now all work on the same solution. With one solution in the folder
+  it opens right away; with several, the Solution Explorer shows a start page with **Open
+  Solution…** until you choose one. The choice is remembered per workspace, also in a dev container
+  that mounts the folder elsewhere, and **Switch Solution…** in the view's title bar changes it.
+  The new `csharpSolutionExplorer.solution` setting names a repository's default for a fresh clone
+  or a rebuilt dev container.
+
 ### Changed
+
+- The tree shows only the active solution instead of every solution found, and Build Solution and
+  the NuGet manager no longer ask which solution each time.
+- `csharpSolutionExplorer.languageServer.solutionPath` is deprecated in favour of
+  `csharpSolutionExplorer.solution`; it is still read while the new setting is empty.
 
 - **Solutions and projects that git ignores are left out.** A repository with git worktrees under
   `.claude/worktrees` or old copies under an ignored `artifacts` folder showed each copy as a

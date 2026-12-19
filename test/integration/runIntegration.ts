@@ -1,6 +1,11 @@
 // Runs the integration suite in a real VS Code: builds the extension and the suite, copies the
-// TaskFlow sample into a scratch workspace, starts VS Code with its own profile under .vscode-test/
-// and collects the log files of every output channel afterwards.
+// TaskFlow sample into a scratch workspace and starts VS Code with its own profile under .vscode-test/
+// once per scenario, then collects the log files of every output channel. The scenarios (see
+// suite/harness.ts) run in this order:
+//   several  the sample with its three solutions; most tests run here
+//   single   a copy with only TaskFlow.slnx
+// There is no "reopen" scenario: an extension-test window never writes its workspace state to
+// disk, so what a reopened folder remembers is covered by the unit tests instead.
 //
 //   npm run test:integration
 //
@@ -10,9 +15,11 @@
 //   CSE_IT_SHOW=1     Show the VS Code window. By default it runs on a virtual display (xvfb-run)
 //                     on Linux when one is available, so nothing appears on the desktop.
 //   CSE_IT_GREP       Only run the tests whose name contains this text.
+//   CSE_IT_SCENARIOS  Comma-separated scenarios to run, e.g. "single"; unset runs both.
 //
 // The profile under .vscode-test/user-data is kept between runs, so the downloaded Roslyn server
-// and debugger stay cached; the workspace and the logs are fresh every time.
+// and debugger stay cached; the workspace and the logs are fresh every time. Each run copies the
+// workspace to a new path, so VS Code remembers nothing from an earlier run for it.
 
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
@@ -41,15 +48,38 @@ function relaunchOnVirtualDisplay(): void {
   process.exit(result.status ?? 1);
 }
 
-function copyWorkspace(): string {
+const SCENARIOS = ["several", "single"] as const;
+type Scenario = (typeof SCENARIOS)[number];
+
+/** A fresh copy of the TaskFlow sample under `.vscode-test/workspace/<run>/<name>/TaskFlow`. */
+function copyWorkspace(run: string, name: string): string {
   const source = path.join(root, "samples", "TaskFlow");
-  const target = path.join(testRoot, "workspace", "TaskFlow");
-  rmSync(target, { recursive: true, force: true });
+  const target = path.join(testRoot, "workspace", run, name, "TaskFlow");
   cpSync(source, target, {
     recursive: true,
     filter: (src) => !["bin", "obj", ".vs"].includes(path.basename(src)),
   });
   return target;
+}
+
+/** The workspaces of one run. */
+function prepareWorkspaces(run: string): Record<Scenario, string> {
+  rmSync(path.join(testRoot, "workspace"), { recursive: true, force: true });
+  const several = copyWorkspace(run, "several");
+  const single = copyWorkspace(run, "single");
+  rmSync(path.join(single, "TaskFlow.sln"));
+  rmSync(path.join(single, "Nested"), { recursive: true, force: true });
+  return { several, single };
+}
+
+function selectedScenarios(): Scenario[] {
+  const wanted = (process.env.CSE_IT_SCENARIOS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  for (const name of wanted) {
+    if (!(SCENARIOS as readonly string[]).includes(name)) {
+      throw new Error(`Unknown scenario "${name}"; known: ${SCENARIOS.join(", ")}`);
+    }
+  }
+  return wanted.length === 0 ? [...SCENARIOS] : SCENARIOS.filter((s) => wanted.includes(s));
 }
 
 /** Every output channel's log file of the run, newest window first. */
@@ -98,34 +128,46 @@ async function main(): Promise<void> {
     logLevel: "warning",
   });
 
-  const workspace = copyWorkspace();
-  console.log(`Workspace: ${workspace}\nLogs:      ${logsPath}`);
+  const workspaces = prepareWorkspaces(run);
+  console.log(`Workspace: ${path.dirname(path.dirname(workspaces.several))}\nLogs:      ${logsPath}`);
 
-  let exitCode = 1;
-  try {
-    exitCode = await runTests({
-      vscodeExecutablePath: process.env.CSE_VSCODE_PATH || undefined,
-      extensionDevelopmentPath: root,
-      extensionTestsPath: path.join(outDir, "suite", "index.js"),
-      extensionTestsEnv: {
-        CSE_IT_WORKSPACE: workspace,
-        CSE_IT_LOGS: logsPath,
-        CSE_IT_GREP: process.env.CSE_IT_GREP ?? "",
-        // English dotnet output, whatever the machine's locale: the tests match on it.
-        DOTNET_CLI_UI_LANGUAGE: "en",
-      },
-      launchArgs: [
-        workspace,
-        "--disable-extensions",
-        "--skip-welcome",
-        "--skip-release-notes",
-        "--disable-gpu",
-        `--logsPath=${logsPath}`,
-      ],
-    });
-  } catch (error) {
-    console.error(error);
+  const failed: Scenario[] = [];
+  for (const scenario of selectedScenarios()) {
+    const workspace = workspaces[scenario];
+    const scenarioLogs = path.join(logsPath, scenario);
+    console.log(`\n── Scenario ${scenario}: ${path.relative(root, workspace)}`);
+    let exitCode = 1;
+    try {
+      exitCode = await runTests({
+        vscodeExecutablePath: process.env.CSE_VSCODE_PATH || undefined,
+        extensionDevelopmentPath: root,
+        extensionTestsPath: path.join(outDir, "suite", "index.js"),
+        extensionTestsEnv: {
+          CSE_IT_WORKSPACE: workspace,
+          CSE_IT_LOGS: scenarioLogs,
+          CSE_IT_GREP: process.env.CSE_IT_GREP ?? "",
+          CSE_IT_SCENARIO: scenario,
+          // English dotnet output, whatever the machine's locale: the tests match on it.
+          DOTNET_CLI_UI_LANGUAGE: "en",
+        },
+        launchArgs: [
+          workspace,
+          "--disable-extensions",
+          "--skip-welcome",
+          "--skip-release-notes",
+          "--disable-gpu",
+          `--logsPath=${scenarioLogs}`,
+        ],
+      });
+    } catch (error) {
+      console.error(error);
+    }
+    if (exitCode !== 0) {
+      failed.push(scenario);
+    }
   }
+  const exitCode = failed.length === 0 ? 0 : 1;
+  console.log(failed.length === 0 ? "\nAll scenarios passed." : `\nFailed scenarios: ${failed.join(", ")}`);
 
   const logs = outputLogs(logsPath);
   console.log(`\nLog files (${logs.length}):`);

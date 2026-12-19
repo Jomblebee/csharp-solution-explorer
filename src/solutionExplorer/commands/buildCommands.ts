@@ -8,7 +8,7 @@ import { getBuildConfiguration } from "../buildConfiguration/buildConfigurationS
 import { ProjectTreeItem, SolutionTreeItem } from "../tree/treeItems.js";
 import { maxCpuArgs, msbuildNodeEnv } from "../../shared/msbuild.js";
 import { runDotnetInTerminal } from "../buildProblems/buildTerminal.js";
-import { findWorkspaceSolutions } from "../../nuget/nugetManagerService.js";
+import { ensureActiveSolution, getActiveSolution } from "../activeSolution/activeSolution.js";
 
 // Build/Rebuild/Test/Restore/Clean accept both a project (.csproj) and a solution (.sln/.slnx) path;
 // both tree items carry `info.uri`. They run in the extension's own build terminal, whose output
@@ -25,27 +25,18 @@ function buildFile(uri: vscode.Uri): void {
 }
 
 /**
- * Build Solution (Ctrl+Shift+B, as in Visual Studio): builds the workspace's solution, asking which
- * one when there are several. Without a solution it falls back to VS Code's own Run Build Task, which
- * is what Ctrl+Shift+B does everywhere else.
+ * Build Solution (Ctrl+Shift+B, as in Visual Studio): builds the active solution, asking for one
+ * first while several exist and none is chosen. Without a solution it falls back to VS Code's own
+ * Run Build Task, which is what Ctrl+Shift+B does everywhere else.
  */
 export async function buildSolution(): Promise<void> {
-  const solutions = await findWorkspaceSolutions();
-  if (solutions.length === 0) {
+  if ((await getActiveSolution().refresh()).kind === "none") {
     await vscode.commands.executeCommand("workbench.action.tasks.build");
     return;
   }
-  const solution =
-    solutions.length === 1
-      ? solutions[0]
-      : (
-          await vscode.window.showQuickPick(
-            solutions.map((uri) => ({ label: vscode.workspace.asRelativePath(uri), uri })),
-            { placeHolder: "Build which solution?" },
-          )
-        )?.uri;
+  const solution = await ensureActiveSolution();
   if (solution) {
-    buildFile(solution);
+    buildFile(vscode.Uri.file(solution));
   }
 }
 

@@ -24,6 +24,8 @@ export interface ServerStatus {
   launch?: "native" | "dotnet";
   /** fsPath of the solution opened via `solution/open`, if any. */
   solution?: string;
+  /** True while several solutions exist and none is chosen: the server loads nothing and waits. */
+  awaitingSolution?: boolean;
   /** fsPaths of projects opened via `project/open` when no solution was found. */
   projects?: string[];
   /** Current activity text, e.g. "Restoring…" / "Initializing projects…". */

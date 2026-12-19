@@ -2,7 +2,6 @@
 // non-standard "open workspace" handshake, and handles the server's request to restore projects so
 // external (NuGet) references resolve. The file discovery reuses the same globs the tree uses.
 
-import { existsSync } from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { WorkspaceEdit as LspWorkspaceEdit } from "vscode-languageclient";
@@ -18,6 +17,7 @@ import {
 } from "vscode-languageclient/node";
 import { restore } from "../solutionExplorer/dotnetCli.js";
 import { findWorkspaceFiles } from "../solutionExplorer/solutionDiscovery.js";
+import { getActiveSolution } from "../solutionExplorer/activeSolution/activeSolution.js";
 import { msbuildEnv } from "../shared/msbuild.js";
 import { ResolvedServer } from "./roslynDownloader.js";
 import { registerAttachDebuggerHandler, registerRunTestsCommand } from "./runTests.js";
@@ -335,16 +335,15 @@ export function registerRoslynProtocol(
 }
 
 /**
- * The non-standard open handshake: discover a solution (or loose projects) per the `loadMode` setting
- * and tell the server to load it. Roslyn provides no diagnostics/IntelliSense until this is sent.
- * Discovery is scoped to the mode so large repos don't glob for files a mode will never use.
+ * The non-standard open handshake: open the active solution (or loose projects) per the `loadMode`
+ * setting and tell the server to load it. Roslyn provides no diagnostics/IntelliSense until this is
+ * sent. Discovery is scoped to the mode so large repos don't glob for files a mode will never use.
  */
 export async function performHandshake(client: LanguageClient, state: ServerStateStore): Promise<void> {
   const config = vscode.workspace.getConfiguration("csharpSolutionExplorer.languageServer");
   const mode = config.get<LoadMode>("loadMode", "auto");
-  const solutionPath = resolveSolutionPath(config.get<string>("solutionPath", ""));
 
-  let solutions: string[] = [];
+  let solutionPath = "";
   let projects: string[] = [];
   let openProjects: string[] = [];
 
@@ -353,40 +352,32 @@ export async function performHandshake(client: LanguageClient, state: ServerStat
   } else if (mode === "projects") {
     projects = await findFiles(["**/*.csproj"]);
   } else {
-    // auto / solution: a solution wins; only auto falls back to loose projects when none is found.
-    solutions = solutionPath ? [] : await findFiles(["**/*.sln", "**/*.slnx"]);
-    if (mode === "auto" && !solutionPath && solutions.length === 0) {
+    // auto / solution: the active solution, the same one the Solution Explorer shows. While the
+    // user has yet to choose one, load nothing; Open Solution… restarts the server with the choice.
+    const resolution = await getActiveSolution().refresh();
+    if (resolution.kind === "choose") {
+      state.update({ solution: undefined, projects: undefined, awaitingSolution: true, activity: undefined });
+      return;
+    }
+    if (resolution.kind === "active") {
+      solutionPath = resolution.solution;
+    } else if (mode === "auto") {
       projects = await findFiles(["**/*.csproj"]);
     }
   }
 
-  const action = decideHandshake({ mode, solutions, projects, openProjects, solutionPath });
+  const action = decideHandshake({ mode, solutions: [], projects, openProjects, solutionPath });
 
   if (action.kind === "solution") {
-    state.update({ solution: action.solution, projects: undefined, activity: "Loading solution…" });
+    state.update({ solution: action.solution, projects: undefined, awaitingSolution: undefined, activity: "Loading solution…" });
     await client.sendNotification("solution/open", { solution: toUri(action.solution) });
   } else if (action.kind === "projects") {
-    state.update({ projects: action.projects, solution: undefined, activity: "Loading projects…" });
+    state.update({ projects: action.projects, solution: undefined, awaitingSolution: undefined, activity: "Loading projects…" });
     await client.sendNotification("project/open", { projects: action.projects.map(toUri) });
   } else {
     // Nothing to open — clear the "initializing" activity so the status doesn't hang.
-    state.update({ solution: undefined, projects: undefined, activity: undefined });
+    state.update({ solution: undefined, projects: undefined, awaitingSolution: undefined, activity: undefined });
   }
-}
-
-/**
- * Resolves the `solutionPath` setting to an absolute fsPath, or `""` when unset/missing. A relative
- * path is taken against the first workspace folder. A configured-but-nonexistent path is dropped (so
- * the mode falls back to discovery) rather than handed to the server as a dead path.
- */
-function resolveSolutionPath(raw: string): string {
-  const value = raw.trim();
-  if (!value) {
-    return "";
-  }
-  const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-  const abs = path.isAbsolute(value) || !root ? value : path.join(root, value);
-  return existsSync(abs) ? abs : "";
 }
 
 /**

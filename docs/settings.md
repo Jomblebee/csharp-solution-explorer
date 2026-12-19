@@ -8,6 +8,7 @@
 | `csharpSolutionExplorer.nuget.checkForUpdates`     | `true`        | Check nuget.org for newer versions of direct packages and flag outdated ones.                      |
 | `csharpSolutionExplorer.fileNesting.enabled`       | `true`        | Group related files under a parent (e.g. `appsettings.*.json`, `.xaml.cs`).                        |
 | `csharpSolutionExplorer.autoReveal`                | `true`        | Automatically select the active editor's file in the Solution Explorer tree.                       |
+| `csharpSolutionExplorer.solution`                  | *(empty)*     | The solution to open while you have not chosen one in this workspace, relative to the workspace folder — see [The active solution](#the-active-solution). |
 | `csharpSolutionExplorer.solutionDiscovery.exclude` | `[]`         | Globs for files and folders to skip when looking for solutions and projects, on top of the enabled `files.exclude` entries — see [Hiding solutions](#hiding-solutions). |
 | `csharpSolutionExplorer.solutionDiscovery.respectGitIgnore` | `true` | Leave out solutions and projects that git ignores — see [Hiding solutions](#hiding-solutions). |
 | `csharpSolutionExplorer.debug.enabled`             | `true`        | Provide C# debugging via the bundled netcoredbg debugger; turn off to use another C# debug extension instead. |
@@ -53,6 +54,27 @@ All template settings support the following variables:
 
 Clearing a template setting causes an error to be shown instead of creating the file, which lets you disable individual item types. The default values can be restored with the reset icon in VS Code Settings.
 
+## The active solution
+
+Like Visual Studio, the extension works on one solution at a time: the Solution Explorer shows it,
+the language server loads it, and Build Solution (Ctrl+Shift+B) and the NuGet manager use it.
+
+- One solution in the folder: it opens right away.
+- Several: the Solution Explorer shows a start page with **Open Solution…** until you choose one;
+  the language server waits meanwhile.
+- **Switch Solution…** (the ⇄ button in the view's title bar, the solution's context menu, or the
+  command palette) changes it; **Browse…** in its list opens any `.sln`/`.slnx`, also one that
+  [discovery hides](#hiding-solutions).
+- The choice is remembered per workspace and survives reloads and dev container restarts. It is
+  stored relative to the workspace folder, so a dev container that mounts the folder elsewhere
+  finds it again.
+- `csharpSolutionExplorer.solution` in the workspace's `.vscode/settings.json` names the
+  repository's default, used while nothing is remembered — after a fresh clone or a rebuilt dev
+  container. Your own choice wins over it.
+- The deprecated `csharpSolutionExplorer.languageServer.solutionPath` is still read while the new
+  setting is empty.
+- Folders without any solution still show their projects directly, as before.
+
 ## Hiding solutions
 
 The Solution Explorer lists the `.sln`/`.slnx` files it finds in the workspace, except those git ignores. Copies of the repository in ignored folders — git worktrees under `.claude/worktrees/`, an `artifacts/` folder full of old builds and backups — therefore do not show up at all.
@@ -75,7 +97,7 @@ Anything else you do not want to see is hidden with `csharpSolutionExplorer.solu
 - Patterns are globs relative to the workspace folder: `artifacts/**` only hides the top-level `artifacts` folder, `**/artifacts/**` hides one at any depth.
 - A folder name or path without a trailing `/**` hides everything below it as well, the way `files.exclude` does.
 - Enabled entries of VS Code's own `files.exclude` are honoured too, and `bin`, `obj`, `node_modules`, `.git` and `.vs` are always skipped.
-- The same exclusions apply wherever the extension scans the workspace: the tree, the language server's choice of solution, the Test Explorer's projects, the NuGet manager's solution list and the .NET SDK check. The tree refreshes as soon as the setting changes; the language server and the Test Explorer pick it up the next time they scan (restart the server to re-pick a solution).
+- The same exclusions apply wherever the extension scans the workspace: the tree, the solutions offered by Open Solution… and Switch Solution…, the Test Explorer's projects and the .NET SDK check. The tree refreshes as soon as the setting changes; the Test Explorer picks it up the next time it scans.
 
 ## MSBuild worker nodes
 

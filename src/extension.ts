@@ -28,6 +28,7 @@ import {
 import { SELECT_BUILD_CONFIGURATION_COMMAND_ID } from "./solutionExplorer/types.js";
 import { SolutionTreeDataProvider } from "./solutionExplorer/tree/solutionTreeDataProvider.js";
 import { SolutionExplorerTreeItem } from "./solutionExplorer/tree/treeItems.js";
+import { initActiveSolution } from "./solutionExplorer/activeSolution/activeSolution.js";
 
 export function activate(context: vscode.ExtensionContext): void {
   // Must precede everything that spawns `dotnet`: the build settings decide the environment those
@@ -41,6 +42,8 @@ export function activate(context: vscode.ExtensionContext): void {
   initLaunchProfileState(context);
   // Same for the build configuration that every build/run/test/debug start reads.
   initBuildConfiguration(context);
+  // Before the tree and the language server: both work on the active solution.
+  const activeSolution = initActiveSolution(context);
 
   const provider = new SolutionTreeDataProvider();
   const treeView = vscode.window.createTreeView("csharpSolutionExplorer.view", {
@@ -61,6 +64,13 @@ export function activate(context: vscode.ExtensionContext): void {
     new BuildConfigurationStatusBar(SELECT_BUILD_CONFIGURATION_COMMAND_ID),
     // Redraw the startup decoration when the startup project changes.
     onDidChangeLaunchProfileState(() => provider.refresh()),
+    // Show the chosen solution (or the start page) as soon as the choice changes.
+    { dispose: activeSolution.onDidChange(() => provider.refresh()) },
+    // Read-only view of the active solution for the integration tests (hidden from the palette).
+    vscode.commands.registerCommand("csharpSolutionExplorer.internal.activeSolution", () => ({
+      resolution: activeSolution.current,
+      choicePending: activeSolution.choicePending,
+    })),
     { dispose: disposeLaunchProfileState },
     { dispose: disposeBuildConfiguration },
     // Bring the NuGet manager back with its solution after a window reload, instead of an empty panel.

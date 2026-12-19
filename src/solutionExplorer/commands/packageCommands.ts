@@ -2,7 +2,7 @@ import * as vscode from "vscode";
 import { SolutionTreeDataProvider } from "../tree/solutionTreeDataProvider.js";
 import { addPackage, removePackage, restore } from "../dotnetCli.js";
 import { getPackageVersions, NugetPackage, searchPackages } from "../../nuget/nugetApi.js";
-import { findWorkspaceSolutions } from "../../nuget/nugetManagerService.js";
+import { ensureActiveSolution, getActiveSolution } from "../activeSolution/activeSolution.js";
 import { NugetManagerPanel } from "../../nuget/nugetManagerPanel.js";
 import {
   DependenciesTreeItem,
@@ -206,22 +206,14 @@ export async function openPackageManager(
   const { solutionUri: fromNode, preselectFsPath } = resolveManagerContext(item);
   let solutionUri = fromNode;
   if (!solutionUri) {
-    const solutions = await findWorkspaceSolutions();
-    if (solutions.length === 0) {
+    if ((await getActiveSolution().refresh()).kind === "none") {
       vscode.window.showInformationMessage(
         "The NuGet Package Manager works on a solution (.sln/.slnx), but none was found in this workspace.",
       );
       return;
     }
-    solutionUri =
-      solutions.length === 1
-        ? solutions[0]
-        : (
-            await vscode.window.showQuickPick(
-              solutions.map((uri) => ({ label: vscode.workspace.asRelativePath(uri), uri })),
-              { placeHolder: "Select the solution to manage packages for" },
-            )
-          )?.uri;
+    const active = await ensureActiveSolution();
+    solutionUri = active ? vscode.Uri.file(active) : undefined;
   }
   if (solutionUri) {
     NugetManagerPanel.createOrShow(context, provider, solutionUri, preselectFsPath);

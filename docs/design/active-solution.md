@@ -1,6 +1,6 @@
 # Design: one active solution
 
-Status: agreed, not implemented yet.
+Status: agreed; steps 1 and 2 implemented, step 3 open.
 
 ## Goal
 
