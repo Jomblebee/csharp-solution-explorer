@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A project no longer shows twice in the tree** in a multi-root workspace where one folder holds a
+  solution and another folder is the directory of a project that solution already contains: such a
+  project used to appear nested in its solution and again as a root of its own. A project already
+  shown under a solution is now never repeated as a separate root. (Taken from the
+  [Andrea-Bruno/vs-solution-explorer](https://github.com/Andrea-Bruno/vs-solution-explorer) fork.)
 - **The Options panel opens again.** In 0.16.0 it failed with "Cannot destructure property
   'renderNav' of 'window.CseOptionsNav'" because it loaded its navigation script from a path that
   does not exist ([#57](https://github.com/Jomblebee/csharp-solution-explorer/issues/57)).
