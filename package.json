@@ -1272,8 +1272,15 @@
     "views": {
       "csharp-solution-explorer-activitybar": [
         {
+          "id": "csharpSolutionExplorer.runControlsView",
+          "name": "Run & Search",
+          "type": "webview",
+          "initialSize": 1
+        },
+        {
           "id": "csharpSolutionExplorer.view",
-          "name": "Solution Explorer"
+          "name": "Solution Explorer",
+          "initialSize": 12
         }
       ],
       "explorer": [
@@ -1474,6 +1481,12 @@
         "category": "C# Solution Explorer"
       },
       {
+        "command": "csharpSolutionExplorer.search.clear",
+        "title": "Clear File Search",
+        "icon": "$(close)",
+        "category": "C# Solution Explorer"
+      },
+      {
         "command": "csharpSolutionExplorer.selectBuildConfiguration",
         "title": "Select Build Configuration...",
         "icon": "$(gear)",
@@ -1654,6 +1667,11 @@
     ],
     "menus": {
       "view/title": [
+        {
+          "command": "csharpSolutionExplorer.search.clear",
+          "when": "view == csharpSolutionExplorer.view && csharpSolutionExplorer.searchActive",
+          "group": "navigation@10"
+        },
         {
           "command": "csharpSolutionExplorer.refresh",
           "when": "view == csharpSolutionExplorer.view",
@@ -1935,6 +1953,10 @@
         }
       ],
       "commandPalette": [
+        {
+          "command": "csharpSolutionExplorer.search.clear",
+          "when": "csharpSolutionExplorer.searchActive"
+        },
         {
           "command": "csharpSolutionExplorer.showTestRunDashboard",
           "when": "config.csharpSolutionExplorer.testExplorer.enabled"

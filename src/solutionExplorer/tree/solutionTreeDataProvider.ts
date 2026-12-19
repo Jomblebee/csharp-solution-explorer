@@ -3,6 +3,9 @@ import { DependencyTreeResolver } from "./dependencyTree.js";
 import { ProjectFileTreeBuilder } from "./projectFileTree.js";
 import { getProjectItems, getRootItems, nodesToTreeItems } from "./solutionNodes.js";
 import { findTreeItem } from "./treeReveal.js";
+import { matchesFileName, normalizeSearchQuery } from "../search/fileNameMatch.js";
+import { FilteredTree, filterIndexedTree, IndexedTree } from "../search/treeFilter.js";
+import { isUnderExcludedDir } from "../diskScanner.js";
 import { parseNestedProjects } from "../parsers/slnParser.js";
 import { affectsDiscovery } from "../solutionDiscovery.js";
 import { ProjectInfo } from "../types.js";
@@ -21,6 +24,20 @@ import {
 } from "./treeItems.js";
 
 const REFRESH_DEBOUNCE_MS = 300;
+/**
+ * Up to this many matches the filtered tree opens fully expanded. Beyond it the containers stay
+ * collapsed: rendering thousands of expanded rows for a one-letter filter would stall the view.
+ */
+export const SEARCH_EXPAND_LIMIT = 300;
+
+/** Progress of the file search that filters the Solution Explorer while it is active. */
+export interface SolutionFileSearchStatus {
+  /** The active filter ("" once cleared). */
+  query: string;
+  state: "building" | "ready" | "cleared";
+  /** Matched files in the latest completed run (0 while building or after a clear). */
+  matchCount: number;
+}
 
 export class SolutionTreeDataProvider implements vscode.TreeDataProvider<SolutionExplorerTreeItem>, vscode.Disposable {
   private readonly _onDidChangeTreeData = new vscode.EventEmitter<SolutionExplorerTreeItem | undefined | void>();
@@ -38,11 +55,33 @@ export class SolutionTreeDataProvider implements vscode.TreeDataProvider<Solutio
    * `TreeView.reveal`) can walk from a leaf back up to the root. */
   private readonly parentMap = new WeakMap<SolutionExplorerTreeItem, SolutionExplorerTreeItem>();
 
+  private readonly _onDidChangeSearchStatus = new vscode.EventEmitter<SolutionFileSearchStatus>();
+  /** Reports the file search's lifecycle so the view can show status and reveal matches. */
+  readonly onDidChangeSearchStatus = this._onDidChangeSearchStatus.event;
+
+  /** Active file-search filter ("" when the tree is unfiltered). */
+  private searchQuery = "";
+  /** Monotonic token that turns a superseded search run (typing, refresh) into a no-op. */
+  private searchRunId = 0;
+  /**
+   * The whole searchable tree, walked once and reused for every keystroke of a search. Dropped on a
+   * relevant file change and when the search is cleared.
+   */
+  private searchIndex: Promise<IndexedTree<SolutionExplorerTreeItem>> | undefined;
+  /** The filtered view of `searchIndex` for `searchQuery`. */
+  private searchResult: FilteredTree<SolutionExplorerTreeItem> | undefined;
+  /** Bumped per search result; part of the search-mode ids, so every result opens in its own state. */
+  private searchGeneration = 0;
+  /** Search-mode copies of the tree items, per search result. */
+  private searchItems = new WeakMap<SolutionExplorerTreeItem, vscode.TreeItem>();
+  /** Whether a change outside bin/obj/.git/.vs arrived since the last debounced refresh. */
+  private sourceChanged = false;
+
   constructor() {
     this.watcher = vscode.workspace.createFileSystemWatcher("**/*");
-    this.watcher.onDidCreate(() => this.scheduleRefresh());
-    this.watcher.onDidChange(() => this.scheduleRefresh());
-    this.watcher.onDidDelete(() => this.scheduleRefresh());
+    this.watcher.onDidCreate((uri) => this.scheduleRefresh(uri));
+    this.watcher.onDidChange((uri) => this.scheduleRefresh(uri));
+    this.watcher.onDidDelete((uri) => this.scheduleRefresh(uri));
 
     this.workspaceFoldersListener = vscode.workspace.onDidChangeWorkspaceFolders(() => this.refresh());
     this.configurationListener = vscode.workspace.onDidChangeConfiguration((event) => {
@@ -52,30 +91,159 @@ export class SolutionTreeDataProvider implements vscode.TreeDataProvider<Solutio
     });
   }
 
-  private scheduleRefresh(): void {
+  private scheduleRefresh(uri: vscode.Uri): void {
+    if (!isUnderExcludedDir(uri.fsPath)) {
+      this.sourceChanged = true;
+    }
     if (this.refreshTimeout) {
       clearTimeout(this.refreshTimeout);
     }
     this.refreshTimeout = setTimeout(() => {
+      const sourceChanged = this.sourceChanged;
+      this.sourceChanged = false;
       this.files.clearCaches();
       this.dependencies.clearCaches();
+      // A build writes bin/obj continuously. The search tree holds no Dependencies and no bin/obj
+      // files, so while it is showing, only a source change is worth re-walking the solution for.
+      if (this.searchQuery && !sourceChanged) {
+        return;
+      }
       this.refresh();
     }, REFRESH_DEBOUNCE_MS);
   }
 
   refresh(): void {
+    if (this.searchQuery) {
+      // The tree shows a filtered snapshot: re-walk against fresh data instead of firing an
+      // unfiltered update.
+      this.searchIndex = undefined;
+      void this.runSearch(this.searchQuery);
+      return;
+    }
     this._onDidChangeTreeData.fire();
   }
 
+
   getTreeItem(element: SolutionExplorerTreeItem): vscode.TreeItem {
-    return element;
+    return this.searchQuery && this.searchResult ? this.searchTreeItem(element, this.searchResult) : element;
+  }
+
+  /**
+   * The search-mode copy of an item: same label, icon, context value and command, but a different id
+   * and an explicit expansion state. VS Code applies `collapsibleState` only to ids it has not seen,
+   * so a fresh id per result is what lets the whole filtered tree arrive expanded in one render —
+   * instead of revealing match after match — and leaves the normal tree's own expansion untouched.
+   * Commands still receive the original element, not this copy.
+   */
+  private searchTreeItem(
+    element: SolutionExplorerTreeItem,
+    result: FilteredTree<SolutionExplorerTreeItem>,
+  ): vscode.TreeItem {
+    const cached = this.searchItems.get(element);
+    if (cached) {
+      return cached;
+    }
+    const hasChildren = (result.childrenOf.get(element)?.length ?? 0) > 0;
+    const expand = result.matches.length <= SEARCH_EXPAND_LIMIT;
+    const item: vscode.TreeItem = Object.assign(new vscode.TreeItem(element.label ?? ""), element, {
+      id: element.id ? `search${this.searchGeneration}::${element.id}` : undefined,
+      collapsibleState: !hasChildren
+        ? vscode.TreeItemCollapsibleState.None
+        : expand
+          ? vscode.TreeItemCollapsibleState.Expanded
+          : vscode.TreeItemCollapsibleState.Collapsed,
+    });
+    this.searchItems.set(element, item);
+    return item;
   }
 
   getParent(element: SolutionExplorerTreeItem): SolutionExplorerTreeItem | undefined {
+    if (this.searchQuery) {
+      return this.searchResult?.parentOf.get(element);
+    }
     return this.parentMap.get(element);
   }
 
+  /**
+   * Filters the Solution Explorer by file name, Visual Studio style: while the filter is non-empty the
+   * tree shows only files whose name contains it, with the containers leading to them. An empty filter
+   * restores the full tree.
+   */
+  setSearchFilter(filter: string): void {
+    const query = normalizeSearchQuery(filter);
+    if (query === this.searchQuery) {
+      return;
+    }
+    this.searchQuery = query;
+    if (!query) {
+      this.searchRunId++;
+      this.searchIndex = undefined;
+      this.searchResult = undefined;
+      this._onDidChangeSearchStatus.fire({ query: "", state: "cleared", matchCount: 0 });
+      this._onDidChangeTreeData.fire();
+      return;
+    }
+    void this.runSearch(query);
+  }
+
+  private async runSearch(query: string): Promise<void> {
+    const runId = ++this.searchRunId;
+    const indexing = this.searchIndex === undefined;
+    if (indexing) {
+      this._onDidChangeSearchStatus.fire({ query, state: "building", matchCount: 0 });
+    }
+    try {
+      this.searchIndex ??= this.buildSearchIndex();
+      const index = await this.searchIndex;
+      if (runId !== this.searchRunId) {
+        return; // a newer filter or refresh superseded this run
+      }
+      this.searchGeneration++;
+      this.searchItems = new WeakMap();
+      this.searchResult = filterIndexedTree(
+        index,
+        (item) =>
+          (item instanceof FileTreeItem || item instanceof NestedFileTreeItem) && matchesFileName(query, item.entry.name),
+      );
+      this._onDidChangeSearchStatus.fire({ query, state: "ready", matchCount: this.searchResult.matches.length });
+      this._onDidChangeTreeData.fire();
+    } catch {
+      if (runId !== this.searchRunId) {
+        return;
+      }
+      // Keep whatever the tree last showed; a refresh or a clear recovers.
+      this.searchIndex = undefined;
+      this._onDidChangeSearchStatus.fire({ query, state: "ready", matchCount: 0 });
+    }
+  }
+
+  /**
+   * Walks the whole unfiltered tree once. Containers that can never hold files (Dependencies and its
+   * sub-trees) are pruned without being walked.
+   */
+  private async buildSearchIndex(): Promise<IndexedTree<SolutionExplorerTreeItem>> {
+    const childrenOf = new Map<SolutionExplorerTreeItem, SolutionExplorerTreeItem[]>();
+    // Siblings are walked concurrently, so the per-project reads (the .csproj, the solution file)
+    // overlap instead of queueing one project after another.
+    const walk = async (items: SolutionExplorerTreeItem[]): Promise<SolutionExplorerTreeItem[]> => {
+      const kept = items.filter((item) => item instanceof FileTreeItem || isSearchableContainer(item));
+      await Promise.all(
+        kept
+          .filter((item) => !(item instanceof FileTreeItem))
+          .map(async (item) => childrenOf.set(item, await walk(await this.computeChildren(item)))),
+      );
+      return kept;
+    };
+    return { roots: await walk(await this.computeChildren(undefined)), childrenOf };
+  }
+
   async getChildren(element?: SolutionExplorerTreeItem): Promise<SolutionExplorerTreeItem[]> {
+    if (this.searchQuery) {
+      if (!element) {
+        return this.searchResult?.roots ?? [];
+      }
+      return this.searchResult?.childrenOf.get(element) ?? [];
+    }
     const children = await this.computeChildren(element);
     if (element) {
       for (const child of children) {
@@ -156,5 +324,18 @@ export class SolutionTreeDataProvider implements vscode.TreeDataProvider<Solutio
     this.workspaceFoldersListener.dispose();
     this.configurationListener.dispose();
     this._onDidChangeTreeData.dispose();
+    this._onDidChangeSearchStatus.dispose();
   }
+}
+
+/** Containers whose descendants can be files. Every other kind (Dependencies and its sub-trees) is
+ * file-free and dropped from a search without being walked. */
+function isSearchableContainer(item: SolutionExplorerTreeItem): boolean {
+  return (
+    item instanceof SolutionTreeItem ||
+    item instanceof SolutionFolderTreeItem ||
+    item instanceof ProjectTreeItem ||
+    item instanceof FolderTreeItem ||
+    item instanceof NestedFileTreeItem
+  );
 }

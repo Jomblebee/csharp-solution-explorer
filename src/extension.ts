@@ -10,6 +10,7 @@ import {
 import { configureMsbuild } from "./shared/msbuild.js";
 import { activateTestExplorer } from "./testExplorer/activate.js";
 import { registerSolutionExplorerCommands } from "./solutionExplorer/commands/commands.js";
+import { registerRunControls } from "./solutionExplorer/runControls/registerRunControls.js";
 import { checkDotnetSdk } from "./solutionExplorer/dotnetSdkNotifier.js";
 import { SolutionTreeDragAndDropController } from "./solutionExplorer/tree/dragAndDropController.js";
 import {
@@ -42,9 +43,12 @@ export function activate(context: vscode.ExtensionContext): void {
   const treeView = vscode.window.createTreeView("csharpSolutionExplorer.view", {
     treeDataProvider: provider,
     dragAndDropController: new SolutionTreeDragAndDropController(provider),
+    // The title-bar Collapse All button, as in Visual Studio's Solution Explorer.
+    showCollapseAll: true,
   });
 
   registerSolutionExplorerCommands(context, provider, treeView);
+  registerRunControls(context, provider, treeView);
   registerAutoReveal(context, provider, treeView);
 
   context.subscriptions.push(

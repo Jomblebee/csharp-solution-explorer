@@ -8,6 +8,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **Run & Search bar** above the Solution Explorer: ▶ start, startup project and build
+  configuration in the first row; a file filter that narrows the whole solution to matching file
+  names, plus Show Current File and Track Active Item, in the second. The solution is walked once
+  per search and filtered in memory while typing; `bin/`/`obj/` churn during a build does not
+  re-walk it. The filtered tree arrives expanded in a single render (up to 300 matches) and the
+  normal tree keeps its own expansion. The tree also gets VS Code's **Collapse All** button. Adopted from the community fork
+  by Andrea Bruno (webview and search), with the indexed search added here.
+- **Startup project and favorites in the Run & Search bar.** The bar's startup project is now a
+  dropdown that switches it directly, with favorite projects (kept per workspace) on top and
+  **Choose project…** for the full picker. A star button next to it adds or removes the current
+  startup project from the favorites.
+- **Launch profile row in the Run & Search bar.** A dropdown for the startup project's launch
+  profile (Default, No launch profile, the file's profiles, Edit profiles…) fills the space VS Code
+  reserves for the view anyway, so the whole "what starts, and how" choice sits in one place.
 - **Build configuration picker.** A status bar item left of the startup project shows the active
   configuration (`Debug` by default) and switches it, like Visual Studio's toolbar dropdown:
   `Debug`, `Release` and any `<Configurations>` the startup project declares. The choice is kept per
