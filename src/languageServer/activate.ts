@@ -8,6 +8,8 @@ import { LanguageServerController } from "./languageServerController.js";
 import { showLanguageServerMenu } from "./languageServerMenu.js";
 import { LanguageServerStatusBar, LanguageServerStatusView } from "./languageServerStatusView.js";
 import { ServerStateStore } from "./serverState.js";
+import { FORMATTER_LANGUAGES } from "./formatterContribution.js";
+import { fallbackMessage, shouldRegisterFallbackFormatter } from "./formattingFallback.js";
 
 const MS_EXTENSION_ID = "ms-dotnettools.csharp";
 
@@ -72,7 +74,67 @@ export function activateLanguageServer(context: vscode.ExtensionContext): void {
     }),
   );
 
+  registerFallbackFormatter(state, context.subscriptions);
+
   void controller.start();
+}
+
+/**
+ * Keeps a no-op formatter registered whenever the language server is not running.
+ *
+ * The manifest names this extension as `editor.defaultFormatter` for C# and Razor unconditionally,
+ * but the real providers only exist while the server runs — and it deliberately stands down when the
+ * Microsoft C# extension is installed. Without a stand-in, every format request in that state fails
+ * with VS Code's "Extension … is configured as formatter but it cannot format 'csharp'-files", which
+ * names no cause and offers no way out. So we answer with no edits and, the first time it actually
+ * matters in a session, say why.
+ *
+ * The stand-in and the real providers must never be registered at once: VS Code's default-formatter
+ * lookup takes the first provider matching the extension id, so overlapping them would pick by chance.
+ */
+function registerFallbackFormatter(state: ServerStateStore, subscriptions: vscode.Disposable[]): void {
+  const selector = FORMATTER_LANGUAGES.map((language) => ({ language }));
+  let registration: vscode.Disposable | undefined;
+  let explained = false;
+
+  const provideEdits = (): vscode.TextEdit[] => {
+    const message = fallbackMessage(state.status.phase);
+    if (message && !explained) {
+      explained = true;
+      void vscode.window.showWarningMessage(message, "Show Server Status").then((choice) => {
+        if (choice) {
+          void vscode.commands.executeCommand("csharpSolutionExplorer.languageServerView.focus");
+        }
+      });
+    }
+    return [];
+  };
+
+  const sync = (): void => {
+    const wanted = shouldRegisterFallbackFormatter(state.status.phase);
+    if (wanted === Boolean(registration)) {
+      return;
+    }
+    if (wanted) {
+      const provider = { provideDocumentFormattingEdits: provideEdits };
+      registration = vscode.Disposable.from(
+        vscode.languages.registerDocumentFormattingEditProvider(selector, provider),
+        vscode.languages.registerDocumentRangeFormattingEditProvider(selector, {
+          provideDocumentRangeFormattingEdits: provideEdits,
+        }),
+      );
+    } else {
+      registration?.dispose();
+      registration = undefined;
+      explained = false; // A server that came up and went down again is worth explaining afresh.
+    }
+  };
+
+  sync();
+  subscriptions.push(
+    state.onDidChange(sync),
+    { dispose: () => registration?.dispose() },
+  );
 }
 
 /** Confirms, then resets the server cache (stop → delete → re-download the current version). */

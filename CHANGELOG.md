@@ -8,6 +8,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **The extension is now the default formatter for C# and Razor.** `contributes.configurationDefaults`
+  points `[csharp]` and `[aspnetcorerazor]` at this extension, so `editor.defaultFormatter` no longer
+  has to name `ms-dotnettools.csharp`. C# formatting comes from Roslyn directly; Razor formatting is
+  newly implemented — the server delegates the HTML half back to the client and formats nothing at
+  all when that goes unanswered, which is why `.razor` files were never formatted before. See
+  [docs/razor-formatting.md](docs/razor-formatting.md). **Note:** contributed defaults lose to your
+  own settings, so an existing `[csharp]` block keeps naming whatever it names until you delete the
+  `editor.defaultFormatter` key.
+- `editor.formatOnType` now defaults to `true` for `[aspnetcorerazor]`. This is a behaviour change for
+  existing users who had not set it; the Razor server registers on-type triggers (`}`, `;`, newline,
+  `{`) specifically for this. Set it back to `false` in your settings if you would rather not have it.
+- While the language server is not running, a placeholder formatter stands in and explains why
+  formatting is unavailable — most often that the Microsoft C# extension is installed, which makes
+  the bundled server stand down on purpose.
 - **Hide unwanted solutions.** The new `csharpSolutionExplorer.solutionDiscovery.exclude` setting takes
   globs (e.g. `artifacts/**`, `**/.claude/worktrees/**`) for folders and files to skip when the
   extension looks for solutions and projects. It applies to the Solution Explorer tree, the language
