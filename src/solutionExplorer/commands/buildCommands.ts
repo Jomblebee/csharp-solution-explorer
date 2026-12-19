@@ -7,36 +7,41 @@ import { getStartupProjectFsPath, NO_PROFILE } from "../launchProfiles/launchPro
 import { getBuildConfiguration } from "../buildConfiguration/buildConfigurationState.js";
 import { ProjectTreeItem, SolutionTreeItem } from "../tree/treeItems.js";
 import { maxCpuArgs, msbuildNodeEnv } from "../../shared/msbuild.js";
+import { runDotnetInTerminal } from "../buildProblems/buildTerminal.js";
 
 // Build/Rebuild/Test/Restore/Clean accept both a project (.csproj) and a solution (.sln/.slnx) path;
-// both tree items carry `info.uri`.
+// both tree items carry `info.uri`. They run in the extension's own build terminal, whose output
+// feeds the Problems panel (see buildProblems/buildTerminal.ts).
 export function buildTarget(item: ProjectTreeItem | SolutionTreeItem): void {
-  runInTerminal("C# Solution Explorer: Build", `dotnet build "${item.info.uri.fsPath}"${configurationSwitch()}${cpuSwitch()}`);
+  runDotnetInTerminal("C# Solution Explorer: Build", {
+    args: ["build", item.info.uri.fsPath, ...configurationArgs(), ...maxCpuArgs()],
+    reportProblems: true,
+  });
 }
 
-// `--no-incremental` forces a full recompile in a single command, so it works in every shell
-// (cmd, PowerShell 5/7, bash, zsh) unlike a chained `clean && build`.
+// `--no-incremental` forces a full recompile in a single command.
 export function rebuildTarget(item: ProjectTreeItem | SolutionTreeItem): void {
-  runInTerminal(
-    "C# Solution Explorer: Build",
-    `dotnet build "${item.info.uri.fsPath}" --no-incremental${configurationSwitch()}${cpuSwitch()}`,
-  );
+  runDotnetInTerminal("C# Solution Explorer: Build", {
+    args: ["build", item.info.uri.fsPath, "--no-incremental", ...configurationArgs(), ...maxCpuArgs()],
+    reportProblems: true,
+  });
 }
 
-/** ` -c "<configuration>"` — the configuration chosen in the status bar (Debug by default). */
+/** `-c <configuration>` — the configuration chosen in the status bar (Debug by default). */
+function configurationArgs(): string[] {
+  return ["-c", getBuildConfiguration()];
+}
+
+/** ` -c "<configuration>"` for command lines typed into a shell terminal (`dotnet run`). */
 function configurationSwitch(): string {
   return ` -c "${getBuildConfiguration()}"`;
 }
 
-/** `-m:N` (as a command-line suffix) when the parallelism cap is set, otherwise nothing. */
-function cpuSwitch(): string {
-  return maxCpuArgs()
-    .map((arg) => ` ${arg}`)
-    .join("");
-}
-
 export function testTarget(item: ProjectTreeItem | SolutionTreeItem): void {
-  runInTerminal("C# Solution Explorer: Test", `dotnet test "${item.info.uri.fsPath}"${configurationSwitch()}`);
+  runDotnetInTerminal("C# Solution Explorer: Test", {
+    args: ["test", item.info.uri.fsPath, ...configurationArgs()],
+    reportProblems: true,
+  });
 }
 
 /**
@@ -101,12 +106,16 @@ async function resolveRunTarget(item: unknown): Promise<TargetProject | undefine
   return (await promptForStartupProject()) ?? undefined;
 }
 
+// Restore and Clean produce no compile results, so they leave the Problems panel as it is.
 export function restoreTarget(item: ProjectTreeItem | SolutionTreeItem): void {
-  runInTerminal("C# Solution Explorer: Restore", `dotnet restore "${item.info.uri.fsPath}"`);
+  runDotnetInTerminal("C# Solution Explorer: Build", { args: ["restore", item.info.uri.fsPath], reportProblems: false });
 }
 
 export function cleanTarget(item: ProjectTreeItem | SolutionTreeItem): void {
-  runInTerminal("C# Solution Explorer: Clean", `dotnet clean "${item.info.uri.fsPath}"${configurationSwitch()}`);
+  runDotnetInTerminal("C# Solution Explorer: Build", {
+    args: ["clean", item.info.uri.fsPath, ...configurationArgs()],
+    reportProblems: false,
+  });
 }
 
 function runInTerminal(name: string, command: string): void {

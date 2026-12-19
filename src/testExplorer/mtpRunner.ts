@@ -23,6 +23,7 @@ import {
   type MessageConnection,
 } from "vscode-jsonrpc/node";
 import { build } from "../solutionExplorer/dotnetCli.js";
+import { reportBuildProblems } from "../solutionExplorer/buildProblems/buildProblems.js";
 import { msbuildNodeEnv } from "../shared/msbuild.js";
 import { makeReporter } from "../shared/httpDownload.js";
 import { queryProjectOutput } from "../debug/projectOutput.js";
@@ -132,6 +133,7 @@ async function buildAndResolve(
     (progress) => build(project.uri.fsPath, { framework, configuration: "Debug", onProgress: makeReporter(progress) }),
   );
   output.appendLine(buildResult.output);
+  reportBuildProblems(buildResult.output);
   if (!buildResult.ok) {
     return { ok: false, program: "", output: buildResult.output };
   }

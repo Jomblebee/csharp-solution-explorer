@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { initBuildProblems } from "./solutionExplorer/buildProblems/buildProblems.js";
 import { activateDebugger } from "./debug/activate.js";
 import { activateLanguageServer } from "./languageServer/activate.js";
 import { NUGET_MANAGER_VIEW_TYPE, NugetManagerPanel } from "./nuget/nugetManagerPanel.js";
@@ -32,6 +33,8 @@ export function activate(context: vscode.ExtensionContext): void {
   // Must precede everything that spawns `dotnet`: the build settings decide the environment those
   // processes get (see shared/msbuild.ts for why worker-node reuse is off by default).
   registerBuildSettings(context);
+  // Before anything can build: every build reports its errors and warnings to the Problems panel.
+  initBuildProblems(context);
 
   // Must precede the provider: it reads the startup project synchronously while building nodes,
   // so hydrating later would leave the first render undecorated.

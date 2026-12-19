@@ -4,6 +4,11 @@
 import * as vscode from "vscode";
 import { CANCELLED, resolveRunFramework } from "../solutionExplorer/commandUtils.js";
 import { build } from "../solutionExplorer/dotnetCli.js";
+import {
+  buildProblemsEnabled,
+  describeCounts,
+  reportBuildProblems,
+} from "../solutionExplorer/buildProblems/buildProblems.js";
 import { resolveActiveProfile } from "../solutionExplorer/launchProfiles/launchProfileCommands.js";
 import {
   findWorkspaceProjects,
@@ -298,14 +303,20 @@ export class NetcoredbgConfigurationProvider implements vscode.DebugConfiguratio
       },
     );
     this.output.appendLine(result.output);
+    const counts = reportBuildProblems(result.output);
     if (!result.ok) {
       this.state.set({ phase: "failed", detail: "The build failed." });
+      const inProblems = buildProblemsEnabled() && counts.errors > 0;
       const choice = await vscode.window.showErrorMessage(
-        `Build failed for ${project.name}. Debugging was not started.`,
-        "Show Output",
+        inProblems
+          ? `Build failed for ${project.name} with ${describeCounts(counts)}. Debugging was not started.`
+          : `Build failed for ${project.name}. Debugging was not started.`,
+        ...(inProblems ? ["Show Problems", "Show Output"] : ["Show Output"]),
       );
       if (choice === "Show Output") {
         this.output.show(true);
+      } else if (choice === "Show Problems") {
+        void vscode.commands.executeCommand("workbench.actions.view.problems");
       }
     }
     return result.ok;

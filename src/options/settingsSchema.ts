@@ -65,6 +65,7 @@ const LABEL_OVERRIDES: Record<string, string> = {
   "csharpSolutionExplorer.debug.externalTerminalAttachDelayMs": "External terminal attach delay (ms)",
   "csharpSolutionExplorer.build.reuseMsBuildNodes": "Reuse MSBuild worker nodes",
   "csharpSolutionExplorer.build.maxCpuCount": "Maximum parallel projects",
+  "csharpSolutionExplorer.build.showProblems": "Show build errors in Problems",
   "csharpSolutionExplorer.solutionDiscovery.exclude": "Exclude from solution discovery",
 };
 
