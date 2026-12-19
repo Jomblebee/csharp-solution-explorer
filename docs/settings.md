@@ -9,6 +9,7 @@
 | `csharpSolutionExplorer.fileNesting.enabled`       | `true`        | Group related files under a parent (e.g. `appsettings.*.json`, `.xaml.cs`).                        |
 | `csharpSolutionExplorer.autoReveal`                | `true`        | Automatically select the active editor's file in the Solution Explorer tree.                       |
 | `csharpSolutionExplorer.solutionDiscovery.exclude` | `[]`         | Globs for files and folders to skip when looking for solutions and projects, on top of the enabled `files.exclude` entries — see [Hiding solutions](#hiding-solutions). |
+| `csharpSolutionExplorer.solutionDiscovery.respectGitIgnore` | `true` | Leave out solutions and projects that git ignores — see [Hiding solutions](#hiding-solutions). |
 | `csharpSolutionExplorer.debug.enabled`             | `true`        | Provide C# debugging via the bundled netcoredbg debugger; turn off to use another C# debug extension instead. |
 | `csharpSolutionExplorer.debug.handleF5`            | `true`        | Let F5 start the startup project directly, with no `launch.json` and no debugger picker.            |
 | `csharpSolutionExplorer.debug.ignoreLaunchJson`    | `true`        | Keep F5 on the startup project even when the workspace has its own `launch.json`; turn off to make `launch.json` the escape hatch again. |
@@ -54,7 +55,15 @@ Clearing a template setting causes an error to be shown instead of creating the 
 
 ## Hiding solutions
 
-The Solution Explorer lists every `.sln`/`.slnx` it finds anywhere in the workspace. Copies you do not want to see — a git-ignored `artifacts/` folder full of old builds, git worktrees under `.claude/worktrees/` — are hidden with `csharpSolutionExplorer.solutionDiscovery.exclude`:
+The Solution Explorer lists the `.sln`/`.slnx` files it finds in the workspace, except those git ignores. Copies of the repository in ignored folders — git worktrees under `.claude/worktrees/`, an `artifacts/` folder full of old builds and backups — therefore do not show up at all.
+
+- Git itself decides (`git check-ignore`), so `.gitignore` files at any depth, `!` exceptions, `.git/info/exclude` and your global excludes count exactly as for `git status`.
+- A file git tracks is never hidden, even inside an ignored folder.
+- Without git, outside a repository, or when the opened folder itself lies in an ignored part of a larger repository, nothing is filtered.
+- A build that drops a generated solution into an ignored folder you do want to see: turn `csharpSolutionExplorer.solutionDiscovery.respectGitIgnore` off (per workspace if you like).
+- After editing `.gitignore`, press **Refresh** in the Solution Explorer.
+
+Anything else you do not want to see is hidden with `csharpSolutionExplorer.solutionDiscovery.exclude`, whether git ignores it or not:
 
 ```json
 "csharpSolutionExplorer.solutionDiscovery.exclude": [
@@ -67,7 +76,6 @@ The Solution Explorer lists every `.sln`/`.slnx` it finds anywhere in the worksp
 - A folder name or path without a trailing `/**` hides everything below it as well, the way `files.exclude` does.
 - Enabled entries of VS Code's own `files.exclude` are honoured too, and `bin`, `obj`, `node_modules`, `.git` and `.vs` are always skipped.
 - The same exclusions apply wherever the extension scans the workspace: the tree, the language server's choice of solution, the Test Explorer's projects, the NuGet manager's solution list and the .NET SDK check. The tree refreshes as soon as the setting changes; the language server and the Test Explorer pick it up the next time they scan (restart the server to re-pick a solution).
-- `.gitignore` is not consulted. A git-ignored folder can be exactly where a build drops a generated solution you want to see, and VS Code's file search API offers no stable way to apply ignore files — list the folders here instead.
 
 ## MSBuild worker nodes
 

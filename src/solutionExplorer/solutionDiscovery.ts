@@ -1,7 +1,9 @@
 import * as vscode from "vscode";
 import { buildDiscoveryExcludeGlob } from "./discoveryExclude.js";
+import { filterGitIgnored } from "./gitIgnoreFilter.js";
 
 export const DISCOVERY_EXCLUDE_SETTING = "csharpSolutionExplorer.solutionDiscovery.exclude";
+export const RESPECT_GITIGNORE_SETTING = "csharpSolutionExplorer.solutionDiscovery.respectGitIgnore";
 
 /**
  * The exclude pattern for scanning `folder`: built-in defaults, the extension's own exclude setting
@@ -25,7 +27,10 @@ export async function findWorkspaceFiles(globs: readonly string[]): Promise<vsco
   return found;
 }
 
-/** Finds files matching any of `globs` inside `folder`, honouring `discoveryExclude`. */
+/**
+ * Finds files matching any of `globs` inside `folder`, honouring `discoveryExclude` and, unless
+ * `solutionDiscovery.respectGitIgnore` is off, leaving out what git ignores there.
+ */
 export async function findFilesInFolder(
   folder: vscode.WorkspaceFolder,
   globs: readonly string[],
@@ -35,7 +40,14 @@ export async function findFilesInFolder(
   for (const glob of globs) {
     found.push(...(await vscode.workspace.findFiles(new vscode.RelativePattern(folder, glob), exclude)));
   }
-  return found;
+  const respectGitIgnore = vscode.workspace
+    .getConfiguration("csharpSolutionExplorer", folder.uri)
+    .get<boolean>("solutionDiscovery.respectGitIgnore", true);
+  if (!respectGitIgnore || found.length === 0 || folder.uri.scheme !== "file") {
+    return found;
+  }
+  const kept = new Set(await filterGitIgnored(folder.uri.fsPath, found.map((uri) => uri.fsPath)));
+  return found.filter((uri) => kept.has(uri.fsPath));
 }
 
 /** The `.sln`/`.slnx` files in `folder`, sorted by path. */
@@ -47,5 +59,9 @@ export async function findSolutionsInFolder(folder: vscode.WorkspaceFolder): Pro
 
 /** Whether a configuration change alters which files discovery finds. */
 export function affectsDiscovery(event: vscode.ConfigurationChangeEvent): boolean {
-  return event.affectsConfiguration(DISCOVERY_EXCLUDE_SETTING) || event.affectsConfiguration("files.exclude");
+  return (
+    event.affectsConfiguration(DISCOVERY_EXCLUDE_SETTING) ||
+    event.affectsConfiguration(RESPECT_GITIGNORE_SETTING) ||
+    event.affectsConfiguration("files.exclude")
+  );
 }
