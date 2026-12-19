@@ -1,17 +1,57 @@
 name: Release
 
+# Releases the version in package.json once, when it reaches main without a tag yet. That happens
+# when the pull request from `npm run release:prepare` is merged (see CONTRIBUTING.md, "Releasing").
+# Every other push to main finds the version already tagged and stops after the first job.
+#
+# This workflow creates the tag itself: a tag pushed from a workflow with GITHUB_TOKEN would not
+# start another workflow, and the VS Marketplace trusted-publishing policy names this file.
+#
+# The two publish jobs are separate so that "Re-run failed jobs" retries only the store that failed;
+# the tag and the GitHub release are not created twice.
+
 on:
   push:
-    tags:
-      - "v*"
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
 
 jobs:
-  release:
+  check:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      release: ${{ steps.check.outputs.release }}
+    steps:
+      - uses: actions/checkout@v7
 
+      - name: Is this version released yet?
+        id: check
+        run: |
+          version=$(node -p "require('./package.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if git ls-remote --exit-code --tags origin "refs/tags/v$version" > /dev/null; then
+            echo "v$version is already tagged: nothing to release."
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "v$version has no tag yet: releasing it."
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  release:
+    needs: check
+    if: needs.check.outputs.release == 'true'
+    runs-on: ubuntu-latest
     permissions:
       contents: write
-
+    outputs:
+      vsix: ${{ steps.vsix.outputs.name }}
     steps:
       - uses: actions/checkout@v7
 
@@ -22,23 +62,78 @@ jobs:
 
       - run: npm ci
 
+      - name: Release notes from CHANGELOG.md
+        run: |
+          node --import tsx scripts/release/notes.ts release-notes.md | tee notes.env
+          if ! grep -q "has-notes=true" notes.env; then
+            echo "::error::CHANGELOG.md has no section for ${{ needs.check.outputs.version }}. Use npm run release:prepare."
+            exit 1
+          fi
+
       - run: npm run package
 
       # Same script as locally, so both write the VSIX to artifacts/.
       - name: Package VSIX
         run: npm run vsix
 
-      - name: Get VSIX filename
+      - name: VSIX file name
         id: vsix
-        run: echo "file=$(ls artifacts/*.vsix)" >> $GITHUB_OUTPUT
+        run: echo "name=$(basename artifacts/*.vsix)" >> "$GITHUB_OUTPUT"
 
-      - name: Create GitHub Release
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vsix
+          path: artifacts/${{ steps.vsix.outputs.name }}
+          if-no-files-found: error
+
+      # Creates the tag v<version> on the merged commit together with the release.
+      - name: Tag and GitHub release
         uses: softprops/action-gh-release@v3
         with:
-          files: ${{ steps.vsix.outputs.file }}
-          generate_release_notes: true
+          tag_name: v${{ needs.check.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: v${{ needs.check.outputs.version }}
+          body_path: release-notes.md
+          files: artifacts/${{ steps.vsix.outputs.name }}
+
+  marketplace:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Trusted publishing: vsce trades GitHub's OIDC token for a short-lived Marketplace token.
+      # The policy on the publisher page names this repository and release.yml; no secret needed.
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: vsix
+
+      - name: Publish to the VS Marketplace
+        run: npx vsce publish --oidc --packagePath "${{ needs.release.outputs.vsix }}"
+
+  open-vsx:
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: vsix
 
       - name: Publish to Open VSX
         env:
           OVSX_PAT: ${{ secrets.OVSX_PAT }}
-        run: npx ovsx publish ${{ steps.vsix.outputs.file }}
+        run: npx --yes ovsx publish "${{ needs.release.outputs.vsix }}"
