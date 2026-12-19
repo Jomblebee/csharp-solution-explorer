@@ -24,6 +24,7 @@ import { releaseDebugTerminal } from "./integratedTerminal.js";
 import { discardAttachToken, newAttachToken } from "./attachRestart.js";
 import { buildExternalAttachConfig, buildLaunchConfig } from "../debugConfig.js";
 import { CONFIG_SECTION } from "../debugSettings.js";
+import { canSkipBuild, outputMissing, recordingBuild } from "../buildSkip.js";
 import { DebuggerStateStore } from "../debugState.js";
 import { AmbiguousFrameworkError, queryProjectOutput } from "../projectOutput.js";
 import { errorText } from "../../shared/errorText.js";
@@ -63,8 +64,9 @@ export async function startDebuggingInExternalTerminal(
   };
 
   const configuration = "Debug";
-  try {
-    if (vscode.workspace.getConfiguration(CONFIG_SECTION).get<boolean>("buildBeforeLaunch", true)) {
+  // Returns false (after reporting) when the build failed and debugging must not start.
+  const buildFirst = (): Promise<boolean> =>
+    recordingBuild(project.uri.fsPath, configuration, framework, async () => {
       state.set({ phase: "building", activity: `Building ${project.name}…` });
       note(`Building ${project.name}…`);
       // Only the mid-build stage transitions are noted here — the "Building X…"/"Build succeeded."
@@ -102,13 +104,28 @@ export async function startDebuggingInExternalTerminal(
         if (choice === "Show Output") {
           output.show(true);
         }
-        return;
+        return false;
       }
       note("Build succeeded.");
+      return true;
+    });
+
+  try {
+    const shouldBuild = vscode.workspace.getConfiguration(CONFIG_SECTION).get<boolean>("buildBeforeLaunch", true);
+    const skipped = shouldBuild && (await canSkipBuild(project.uri.fsPath, configuration, framework, note));
+    if (shouldBuild && !skipped && !(await buildFirst())) {
+      return;
     }
 
     state.update({ phase: "debugging", activity: `Resolving ${project.name}…` });
-    const projectOutput = await queryProjectOutput(project.uri.fsPath, framework, configuration);
+    let projectOutput = await queryProjectOutput(project.uri.fsPath, framework, configuration);
+    if (skipped && outputMissing(projectOutput.program)) {
+      note(`Building after all: ${projectOutput.program} is missing.`);
+      if (!(await buildFirst())) {
+        return;
+      }
+      projectOutput = await queryProjectOutput(project.uri.fsPath, framework, configuration);
+    }
     const profile = await resolveActiveProfile(project);
     const launch = buildLaunchConfig({
       name: `C#: ${project.name}`,

@@ -49,6 +49,38 @@ takeover off.
   Windows show `Thread <id>` instead, since reading them natively would mean a per-platform native
   dependency for a label.
 
+## Skipping the build when nothing changed
+
+`dotnet build` only recompiles what changed, but finding that out still costs a full MSBuild run:
+every project in the reference graph is evaluated, restored and checked file by file — several
+seconds per start on a large solution, even when nothing was touched. So, like Visual Studio's fast
+up-to-date check, the extension first looks for itself. When the last successful build in this
+window started, it noted every input file of the startup project and everything it references;
+if none of them is newer now, none was added and none removed, the build is skipped and the program
+starts at once. The status bar shows *build skipped* for a few seconds.
+
+What counts as an input mirrors what the SDK builds from: source, Razor, `.resx`, `.json`, `.config`,
+scoped `.razor.css` / `.razor.js`, everything under `wwwroot`, any file a project item names
+(`<None Update="Data\**" CopyToOutputDirectory=…>`, `<Compile Include="..\Shared\X.cs">`), and the
+`Directory.Build.*`, `Directory.Packages.props`, `global.json`, `nuget.config` and `.editorconfig`
+files above the projects. Logs, databases and other runtime data an app writes into its own project
+folder do not count, so a running app does not force the next build; `bin`, `obj`, `.git`, `.vs` and
+`node_modules` are never looked at.
+
+It errs on the side of building. It builds as usual:
+
+- on the first debug start in a window (the record lives in memory, not on disk),
+- for a different configuration or target framework than the one last built,
+- when a project includes files through an MSBuild property it cannot resolve, or references a
+  project through one — those cannot be checked without MSBuild (simple properties the project
+  defines from its own folder are resolved),
+- when a project folder contains a symlinked directory, or more than 200,000 entries,
+- when the program it would launch is missing (after `dotnet clean`, say).
+
+A git branch switch rewrites the timestamps of every file it touches, so it builds after one. The
+**C# Debugger** output channel says on every start whether the build ran and why. To always build,
+turn off `csharpSolutionExplorer.debug.skipBuildWhenUpToDate`.
+
 ## Known limits of netcoredbg
 
 netcoredbg is not on par with the proprietary `vsdbg`: expression

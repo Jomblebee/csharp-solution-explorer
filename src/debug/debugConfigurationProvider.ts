@@ -18,6 +18,7 @@ import { CONFIG_SECTION, shouldOfferConfigurations } from "./debugSettings.js";
 import { DebuggerStateStore } from "./debugState.js";
 import { AmbiguousFrameworkError, queryProjectOutput } from "./projectOutput.js";
 import { restartHostFor } from "./externalTerminal/attachRestart.js";
+import { canSkipBuild, outputMissing, recordingBuild } from "./buildSkip.js";
 import type { TerminalHost } from "./externalTerminal/attachTerminal.js";
 import { errorText } from "../shared/errorText.js";
 
@@ -170,7 +171,11 @@ export class NetcoredbgConfigurationProvider implements vscode.DebugConfiguratio
     const configuration = partial.configuration ?? "Debug";
 
     try {
-      if (partial.build !== false && this.buildBeforeLaunch()) {
+      const log = (line: string): void => this.output.appendLine(line);
+      const shouldBuild = partial.build !== false && this.buildBeforeLaunch();
+      const skipped =
+        shouldBuild && (await canSkipBuild(project.uri.fsPath, configuration, partial.targetFramework, log));
+      if (shouldBuild && !skipped) {
         const ok = await this.buildProject(project, partial.targetFramework, configuration);
         if (!ok) {
           return undefined;
@@ -178,7 +183,14 @@ export class NetcoredbgConfigurationProvider implements vscode.DebugConfiguratio
       }
 
       this.state.update({ phase: "debugging", activity: `Resolving ${project.name}…` });
-      const output = await queryProjectOutput(project.uri.fsPath, partial.targetFramework, configuration);
+      let output = await queryProjectOutput(project.uri.fsPath, partial.targetFramework, configuration);
+      if (skipped && outputMissing(output.program)) {
+        log(`Building after all: ${output.program} is missing.`);
+        if (!(await this.buildProject(project, partial.targetFramework, configuration))) {
+          return undefined;
+        }
+        output = await queryProjectOutput(project.uri.fsPath, partial.targetFramework, configuration);
+      }
       const profile = await resolveActiveProfile(project, {
         noLaunchProfile: partial.noLaunchProfile,
         launchProfile: partial.launchProfile,
@@ -259,7 +271,13 @@ export class NetcoredbgConfigurationProvider implements vscode.DebugConfiguratio
     this.output.show(true);
   }
 
-  private async buildProject(project: TargetProject, framework: string | undefined, configuration: string): Promise<boolean> {
+  private buildProject(project: TargetProject, framework: string | undefined, configuration: string): Promise<boolean> {
+    return recordingBuild(project.uri.fsPath, configuration, framework, () =>
+      this.runBuild(project, framework, configuration),
+    );
+  }
+
+  private async runBuild(project: TargetProject, framework: string | undefined, configuration: string): Promise<boolean> {
     this.state.set({ phase: "building", activity: `Building ${project.name}…` });
     const result = await vscode.window.withProgress(
       { location: vscode.ProgressLocation.Notification, title: `Building ${project.name}…`, cancellable: false },
