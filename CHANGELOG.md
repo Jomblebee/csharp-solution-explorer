@@ -38,6 +38,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **The Problems panel no longer stops filling up partway through a large solution.** With
+  full-solution diagnostics, a project using a source generator such as `[GeneratedRegex]` made
+  every request for the remaining diagnostics fail after the first minute, and after six failures
+  the language client stopped asking: on a 167-project repository only the shared libraries ever
+  showed up (211 files instead of 1044), products and tests not at all. The addresses of generated
+  documents now reach the language server the way it sent them, which also makes Go to Definition
+  into generated code open it.
+
 - Test runs on Microsoft.Testing.Platform no longer leave an unhandled `ERR_STREAM_DESTROYED` error
   in the extension host log after every session. The test host was told to exit twice, the second
   time over a connection it had already closed; it is now told once. Test results were never

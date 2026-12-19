@@ -6,6 +6,7 @@ import { runAll } from "./harness";
 import "./activation";
 import "./activeSolution";
 import "./languageServer";
+import "./workspaceDiagnostics";
 import "./testExplorer";
 import "./debugging";
 import "./discovery";
