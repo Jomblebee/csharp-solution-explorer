@@ -33,6 +33,8 @@ export interface RunTestsOptions {
   env?: NodeJS.ProcessEnv;
   /** How chatty the run should be; drives the console logger's verbosity. Defaults to `full`. */
   level?: TestOutputLevel;
+  /** The project is already built: pass `--no-build`. */
+  noBuild?: boolean;
   /** Called for every complete stdout line (CR-trimmed) — drives PID capture and logging. */
   onLine?: (line: string) => void;
   /** Handed the spawned child so the caller can kill it on cancellation. */
@@ -40,7 +42,7 @@ export interface RunTestsOptions {
 }
 
 export async function runTests(opts: RunTestsOptions): Promise<TestRunOutcome> {
-  const args = buildTestArgs(opts.targetFsPath, opts.resultsDir, opts.framework, opts.filter, opts.coverage, opts.level);
+  const args = buildTestArgs(opts.targetFsPath, opts.resultsDir, opts.framework, opts.filter, opts.coverage, opts.level, opts.noBuild);
 
   return new Promise<TestRunOutcome>((resolve, reject) => {
     const child = spawn("dotnet", args, {

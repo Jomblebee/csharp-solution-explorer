@@ -2,6 +2,7 @@ import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import type { Reporter } from "../shared/httpDownload.js";
 import { maxCpuArgs, msbuildEnv } from "../shared/msbuild.js";
+import { createSerialQueue } from "../shared/serialQueue.js";
 import { computeProgress, countProjectGraph, createBuildProgressState, parseBuildLine } from "./buildProgress.js";
 
 const execFileAsync = promisify(execFile);
@@ -31,7 +32,7 @@ export interface BuildResult {
 }
 
 /**
- * Builds a project and waits for the result. Unlike the tree's Build command (which fires into the
+ * Builds a project and waits for the result, after any build of the extension still running. Unlike the tree's Build command (which fires into the
  * integrated terminal and cannot be awaited), the debugger has to know whether the build succeeded
  * before it launches anything.
  *
@@ -40,9 +41,25 @@ export interface BuildResult {
  * `execFile`'s buffer-then-return) so `opts.onProgress` can report live progress as MSBuild output
  * arrives — see `parseBuildLine`/`computeProgress` for the parsing/weighting logic.
  */
+/**
+ * Every build of the extension (F5, the Test Explorer, the debugger's external terminal) waits here
+ * for the one before it: concurrent builds of projects that share a reference collide in its obj/.
+ */
+const buildQueue = createSerialQueue();
+
 export async function build(
   targetFsPath: string,
   opts: { framework?: string; configuration?: string; onProgress?: Reporter } = {},
+): Promise<BuildResult> {
+  if (buildQueue.busy) {
+    opts.onProgress?.("Waiting for another build…", 0);
+  }
+  return buildQueue.run(() => runBuild(targetFsPath, opts));
+}
+
+async function runBuild(
+  targetFsPath: string,
+  opts: { framework?: string; configuration?: string; onProgress?: Reporter },
 ): Promise<BuildResult> {
   const args = ["build", targetFsPath, "-c", opts.configuration ?? "Debug", ...maxCpuArgs()];
   if (opts.framework) {

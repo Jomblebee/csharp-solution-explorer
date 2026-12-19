@@ -29,6 +29,13 @@ describe("buildTestArgs", () => {
     assert.ok(args.includes("trx"));
   });
 
+  it("adds --no-build only for a project that was already built", () => {
+    assert.ok(!buildTestArgs("/repo/A.csproj", "/tmp/out").includes("--no-build"));
+    const prebuilt = buildTestArgs("/repo/A.csproj", "/tmp/out", "net10.0", undefined, undefined, "full", true);
+    assert.ok(prebuilt.includes("--no-build"));
+    assert.equal(prebuilt[1], "/repo/A.csproj");
+  });
+
   it("adds -f only when a framework is given", () => {
     assert.ok(!buildTestArgs("/repo/A.csproj", "/tmp/out").includes("-f"));
     const multi = buildTestArgs("/repo/A.csproj", "/tmp/out", "net10.0");

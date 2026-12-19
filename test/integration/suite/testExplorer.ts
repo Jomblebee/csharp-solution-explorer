@@ -38,7 +38,8 @@ test("Test Explorer runs all test projects without build errors", 600_000, async
     return undefined;
   });
   const text = await settledTestOutput(400_000, 30_000);
-  for (const project of MTP_PROJECTS) {
+  // The classic VSTest project goes through the same build queue before `dotnet test --no-build`.
+  for (const project of [...MTP_PROJECTS, "TaskFlow.Tests"]) {
     assert.ok(text.includes(`Building ${project}…`), `${project} was not built`);
   }
   const sessionsEnded = text.match(/Finished test session|Testsitzung wurde beendet/g)?.length ?? 0;

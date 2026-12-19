@@ -47,6 +47,8 @@ export async function debugTestProject(opts: DebugTestOptions): Promise<TestRunO
       // Deliberately unfiltered: the attach handshake below reads the host's "Process Id: N" line
       // out of stdout, and a quiet console logger is free to swallow it.
       level: "full",
+      // projectTestRun built the project through the shared build queue before calling this.
+      noBuild: true,
       env: { ...process.env, VSTEST_HOST_DEBUG: "1" },
       onSpawn: (spawned) => {
         killChild = () => killTree(spawned);

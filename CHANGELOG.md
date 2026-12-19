@@ -88,6 +88,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- Running several test projects at once in the Test Explorer (Run All, or a selection across
+  projects) no longer fails with "used by another process" build errors (CS2012, MSB3883,
+  MSB4018). The projects used to build at the same time, and the projects they share collided in
+  their `obj/` folders. Builds of the extension now run one after another (the test runs themselves
+  stay parallel), which also covers pressing F5 during a test run; a waiting build says so in its
+  progress notification. Classic VSTest projects are built the same way first and then run with
+  `dotnet test --no-build`.
 - **`files.exclude` was ignored when looking for solutions.** Discovery passed its own fixed exclude
   list to VS Code's file search, which switches off `files.exclude`; enabled entries are now honoured
   alongside the built-in `bin`/`obj`/`node_modules`/`.git`/`.vs` defaults.
