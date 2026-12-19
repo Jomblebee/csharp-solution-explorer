@@ -12,6 +12,7 @@ const req = (overrides: Partial<AttachSpawnRequest> = {}): AttachSpawnRequest =>
   args: [],
   env: {},
   pidFilePath: "/tmp/cse-attach-abc/pid.txt",
+  pauseOnExit: true,
   ...overrides,
 });
 
@@ -69,6 +70,14 @@ describe("buildPosixWrapperScript", () => {
     // The early `exit` must come before the pause, so a signal-killed run never reaches `read`.
     assert.ok(script.indexOf("if [ $status -ge 128 ]") < script.indexOf("read -r _"));
   });
+
+  it("reports the exit code without waiting for a keypress when pauseOnExit is false", () => {
+    const script = buildPosixWrapperScript(req({ pauseOnExit: false }));
+    // An integrated terminal keeps the output on screen anyway, and a script parked at `read` would
+    // hold the terminal busy forever — nothing could ever hand it back for reuse.
+    assert.ok(!script.includes("read -r _"));
+    assert.ok(script.trimEnd().endsWith('echo "Process exited (exit code $status)."'));
+  });
 });
 
 describe("buildWindowsWrapperScript", () => {
@@ -117,5 +126,14 @@ describe("buildWindowsWrapperScript", () => {
   it("sets environment variables via $env: before Start-Process", () => {
     const script = buildWindowsWrapperScript(req({ env: { ASPNETCORE_ENVIRONMENT: "Development" } }));
     assert.ok(script.includes("$env:ASPNETCORE_ENVIRONMENT = 'Development'\r\n"));
+  });
+
+  it("pauses for a keypress by default, but not when pauseOnExit is false", () => {
+    assert.ok(buildWindowsWrapperScript(req()).includes("Read-Host | Out-Null"));
+    const script = buildWindowsWrapperScript(req({ pauseOnExit: false }));
+    assert.ok(!script.includes("Read-Host"));
+    assert.ok(script.includes('Write-Host "Process exited."\r\n'));
+    // The temp-directory cleanup must still run on the way out.
+    assert.ok(script.includes("\r\n} finally {\r\n"));
   });
 });

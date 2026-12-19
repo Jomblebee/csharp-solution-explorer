@@ -3,7 +3,7 @@ import * as fsp from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import * as vscode from "vscode";
-import { msbuildEnv, msbuildNodeEnv } from "../shared/msbuild.js";
+import { msbuildEnv } from "../shared/msbuild.js";
 
 export interface ExternalTerminalOptions {
   /**
@@ -37,22 +37,6 @@ export async function runInExternalTerminal(cwd: string, command: string, opts: 
       `Could not open an external terminal: ${err instanceof Error ? err.message : String(err)}`,
     );
   }
-}
-
-/**
- * Runs `command` in a fresh VS Code *integrated* terminal (a real pty, so a program spawned there can
- * read interactive input — unlike netcoredbg's Debug Console). Used by the integrated-terminal
- * spawn-then-attach debug flow, mirroring `runInExternalTerminal` but hosted inside the editor.
- *
- * A new terminal each call (not a reused named one) keeps each debug session's console isolated. The
- * wrapper script itself `cd`s too, but passing `cwd` makes the prompt correct if the script is slow to
- * start. `command` is a full `bash <script>` / `powershell -File <script>` line, so it runs correctly
- * regardless of the user's default shell.
- */
-export function runInIntegratedTerminal(name: string, cwd: string, command: string): void {
-  const terminal = vscode.window.createTerminal({ name, cwd, env: msbuildNodeEnv() });
-  terminal.show();
-  terminal.sendText(command);
 }
 
 /** POSIX-shell single-quote escaping. */
