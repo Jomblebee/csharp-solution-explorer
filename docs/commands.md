@@ -33,6 +33,7 @@
 | Clean                    | Project, Solution                      |
 | Copy / Cut               | Folder, File                           |
 | Paste                    | Project, Folder                        |
+| Copy Path                | Solution, Project, Folder, File        |
 | Rename…                  | Project, Solution Folder, Folder, File |
 | Delete                   | Project, Solution Folder, Folder, File |
 | Remove from Solution     | Project                                |
@@ -55,6 +56,7 @@
 - **New Project…**: scaffolds a new project from a `dotnet new` template (Console, Class Library, Web API, Blazor, test projects, and more), creates it in a folder next to the solution, and registers it in the `.sln`/`.slnx` file.
 - **Build / Rebuild / Run / Test / Restore / Clean**: runs the matching `dotnet` command in a dedicated VS Code terminal. Build, Rebuild, Test, Restore, and Clean work on both project and solution nodes; Run is project-only. **Rebuild** uses `dotnet build --no-incremental` to force a full recompile. **Test** is the plain `dotnet test` transcript in a terminal; for per-test results, single-test runs, debugging and coverage use the [Test Explorer](test-explorer.md) in VS Code's Testing view instead.
 - **Copy / Cut / Paste**: copies or moves files and folders on disk. Paste targets a folder or a project's root. Copy into a location that already has a file of that name appends a `… copy` suffix instead of overwriting; Cut moves the item and clears the clipboard.
+- **Copy Path**: copies the item's absolute path on disk to the clipboard — the `.sln`/`.slnx` file for a solution, the `.csproj` for a project, the folder or file otherwise.
 - **Open in Terminal**: opens an integrated terminal whose working directory is the solution folder, the project root, or the selected folder.
 - **Reveal in Finder / File Explorer**: opens the selected item in the operating system's file manager (Finder on macOS, File Explorer on Windows, the default file manager on Linux). The menu label matches your platform.
 - **Show in Solution Explorer**: reveals and selects a file in the tree — from the editor tab's context menu or the Command Palette.
