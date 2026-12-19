@@ -11,8 +11,7 @@ import {
 import { ASPNETCORE_ENVIRONMENT } from "./parsers/launchSettingsReader.js";
 import { getStartupProjectFsPath, setStartupProject } from "./launchProfiles/launchProfileState.js";
 import { describeActiveProfile } from "./launchProfiles/launchProfileCommands.js";
-
-const EXCLUDE_GLOB = "**/{bin,obj,node_modules,.git,.vs}/**";
+import { findWorkspaceFiles } from "./solutionDiscovery.js";
 
 export interface TargetProject {
   name: string;
@@ -22,7 +21,7 @@ export interface TargetProject {
 
 /** All projects in the workspace, sorted by name. Shared with the debugger's project picker. */
 export async function findWorkspaceProjects(): Promise<TargetProject[]> {
-  const uris = await vscode.workspace.findFiles("**/*.{csproj,fsproj,vbproj}", EXCLUDE_GLOB);
+  const uris = await findWorkspaceFiles(["**/*.{csproj,fsproj,vbproj}"]);
   return uris.map(toTargetProject).sort((a, b) => a.name.localeCompare(b.name));
 }
 

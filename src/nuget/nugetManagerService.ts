@@ -8,6 +8,7 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 import { addPackage, removePackage, restore } from "../solutionExplorer/dotnetCli.js";
 import { getAssetsFilePath } from "../solutionExplorer/parsers/projectAssetsReader.js";
+import { findWorkspaceFiles } from "../solutionExplorer/solutionDiscovery.js";
 import {
   ApplyProgress,
   applyPackageWith,
@@ -217,16 +218,7 @@ export function applyUpdates(
  * opened without a solution context (e.g. the command palette).
  */
 export async function findWorkspaceSolutions(): Promise<vscode.Uri[]> {
-  const folders = vscode.workspace.workspaceFolders ?? [];
-  const found: vscode.Uri[] = [];
-  for (const folder of folders) {
-    const exclude = new vscode.RelativePattern(folder, "**/{node_modules,bin,obj,.git,.vs}/**");
-    found.push(
-      ...(await vscode.workspace.findFiles(new vscode.RelativePattern(folder, "**/*.sln"), exclude)),
-      ...(await vscode.workspace.findFiles(new vscode.RelativePattern(folder, "**/*.slnx"), exclude)),
-    );
-  }
-  return found.sort((a, b) => a.fsPath.localeCompare(b.fsPath));
+  return (await findWorkspaceFiles(["**/*.sln", "**/*.slnx"])).sort((a, b) => a.fsPath.localeCompare(b.fsPath));
 }
 
 function basename(uri: vscode.Uri): string {

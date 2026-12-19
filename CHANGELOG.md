@@ -8,12 +8,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **Hide unwanted solutions.** The new `csharpSolutionExplorer.solutionDiscovery.exclude` setting takes
+  globs (e.g. `artifacts/**`, `**/.claude/worktrees/**`) for folders and files to skip when the
+  extension looks for solutions and projects. It applies to the Solution Explorer tree, the language
+  server's solution pick, the Test Explorer, the NuGet manager and the .NET SDK check, and the tree
+  refreshes as soon as it changes.
 - **Set as Startup Project** on a class library now warns that it cannot be started, with **Set
   Anyway** for projects whose `OutputType` comes from a `Directory.Build.props`. Idea from the
   community fork by Andrea Bruno, which refuses outright.
 
 ### Fixed
 
+- **`files.exclude` was ignored when looking for solutions.** Discovery passed its own fixed exclude
+  list to VS Code's file search, which switches off `files.exclude`; enabled entries are now honoured
+  alongside the built-in `bin`/`obj`/`node_modules`/`.git`/`.vs` defaults.
 - **A project no longer shows twice in the tree** in a multi-root workspace where one folder holds a
   solution and another folder is the directory of a project that solution already contains: such a
   project used to appear nested in its solution and again as a root of its own. A project already

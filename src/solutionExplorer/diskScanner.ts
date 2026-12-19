@@ -16,7 +16,7 @@ export function shouldExcludeDir(
   return dirName.startsWith(".") || excluded.includes(dirName);
 }
 
-/** Directory names no watcher should react to, mirroring the `EXCLUDE_GLOB` used with `findFiles`. */
+/** Directory names no watcher should react to, mirroring `DEFAULT_DISCOVERY_EXCLUDES` used with `findFiles`. */
 const UNWATCHED_DIR_NAMES: readonly string[] = [...DEFAULT_EXCLUDED_DIR_NAMES, ".git", ".vs"];
 
 /**

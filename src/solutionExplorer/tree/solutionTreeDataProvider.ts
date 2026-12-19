@@ -4,6 +4,7 @@ import { ProjectFileTreeBuilder } from "./projectFileTree.js";
 import { getProjectItems, getRootItems, nodesToTreeItems } from "./solutionNodes.js";
 import { findTreeItem } from "./treeReveal.js";
 import { parseNestedProjects } from "../parsers/slnParser.js";
+import { affectsDiscovery } from "../solutionDiscovery.js";
 import { ProjectInfo } from "../types.js";
 import {
   DependenciesTreeItem,
@@ -27,6 +28,7 @@ export class SolutionTreeDataProvider implements vscode.TreeDataProvider<Solutio
 
   private readonly watcher: vscode.FileSystemWatcher;
   private readonly workspaceFoldersListener: vscode.Disposable;
+  private readonly configurationListener: vscode.Disposable;
   private refreshTimeout: NodeJS.Timeout | undefined;
 
   private readonly dependencies = new DependencyTreeResolver();
@@ -43,6 +45,11 @@ export class SolutionTreeDataProvider implements vscode.TreeDataProvider<Solutio
     this.watcher.onDidDelete(() => this.scheduleRefresh());
 
     this.workspaceFoldersListener = vscode.workspace.onDidChangeWorkspaceFolders(() => this.refresh());
+    this.configurationListener = vscode.workspace.onDidChangeConfiguration((event) => {
+      if (affectsDiscovery(event)) {
+        this.refresh();
+      }
+    });
   }
 
   private scheduleRefresh(): void {
@@ -147,6 +154,7 @@ export class SolutionTreeDataProvider implements vscode.TreeDataProvider<Solutio
     }
     this.watcher.dispose();
     this.workspaceFoldersListener.dispose();
+    this.configurationListener.dispose();
     this._onDidChangeTreeData.dispose();
   }
 }

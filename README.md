@@ -30,6 +30,7 @@ The long-term goal is a VS Code extension that gives C# (and Razor) developers e
 - **Auto-sync**: the active editor's file is selected (and its parents expanded) in the tree automatically — plus **Show in Solution Explorer** on demand.
 - **Copy / Cut / Paste** files and folders between folders and projects, and **drag and drop** projects between Solution Folders.
 - Manual refresh button and automatic refresh via a file system watcher.
+- **Hide solutions** you do not want listed (build artifacts, worktrees) with `csharpSolutionExplorer.solutionDiscovery.exclude`; enabled `files.exclude` entries are honoured as well — see [Hiding solutions](docs/settings.md#hiding-solutions).
 
 ## Debugging
 

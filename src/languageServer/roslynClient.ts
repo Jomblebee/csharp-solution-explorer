@@ -17,14 +17,13 @@ import {
   ServerOptions,
 } from "vscode-languageclient/node";
 import { restore } from "../solutionExplorer/dotnetCli.js";
+import { findWorkspaceFiles } from "../solutionExplorer/solutionDiscovery.js";
 import { msbuildEnv } from "../shared/msbuild.js";
 import { ResolvedServer } from "./roslynDownloader.js";
 import { registerAttachDebuggerHandler, registerRunTestsCommand } from "./runTests.js";
 import { decideHandshake, LoadMode } from "./roslynHandshake.js";
 import { buildServerLaunch, RazorLaunch } from "./roslynServer.js";
 import { ServerStateStore } from "./serverState.js";
-
-const EXCLUDE_GLOB = "**/{node_modules,bin,obj,.git,.vs}/**";
 
 /**
  * Builds the LSP client for the Roslyn server. When `razor` is supplied, the server is launched with
@@ -426,10 +425,7 @@ function nearestProject(file: string, projects: string[]): string | undefined {
 
 /** Finds files for the given globs across workspace folders, shallowest path first. */
 async function findFiles(globs: string[]): Promise<string[]> {
-  const uris: vscode.Uri[] = [];
-  for (const glob of globs) {
-    uris.push(...(await vscode.workspace.findFiles(glob, EXCLUDE_GLOB)));
-  }
+  const uris = await findWorkspaceFiles(globs);
   return uris
     .map((u) => u.fsPath)
     .sort((a, b) => depth(a) - depth(b) || a.localeCompare(b));
