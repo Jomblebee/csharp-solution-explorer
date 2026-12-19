@@ -135,6 +135,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Security
 
+- The build and release workflows pin every GitHub Action to a commit SHA, leave no git token in
+  their checkouts, and publish to Open VSX with a locked `ovsx` instead of the latest one npm
+  serves at release time.
 - The NuGet Package Manager no longer inserts a package README as HTML. The extension sends the
   README as parsed blocks and the panel builds every element itself, with all README text inserted
   as plain text; link and image addresses must be http(s). READMEs look the same as before, linked

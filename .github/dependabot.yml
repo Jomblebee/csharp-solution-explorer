@@ -29,7 +29,8 @@ updates:
       # editors lag behind VS Code) does not have. Raise both together, on purpose.
       - dependency-name: "@types/vscode"
 
-  # The workflows pin floating major tags (@v4, @v2), which do not pick up new majors.
+  # The workflows pin every action to a commit SHA with its version in a comment; Dependabot
+  # updates both together.
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
