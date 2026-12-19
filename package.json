@@ -334,6 +334,11 @@
             "default": false,
             "markdownDescription": "Let MSBuild worker nodes outlive the build that started them, so a later build can reuse them (the .NET SDK default). Off by default: a reused pool saves about a second per build, but every build that does *not* get reused leaves one process per core behind — each holding 150-250 MB — until it times out, which an edit/build/test loop turns into many gigabytes. When off, the extension passes `MSBUILDDISABLENODEREUSE=1` to every `dotnet` process it starts."
           },
+          "csharpSolutionExplorer.build.showProblems": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "Show the errors and warnings of builds started by this extension (Build, Rebuild and Test in the Solution Explorer, F5, test runs) in the Problems panel, like Visual Studio's Error List. Each build replaces the previous build's entries; editing a file removes that file's build entries, since the language server reports its live state, and a problem the language server reports as well (same line and code) is listed only once."
+          },
           "csharpSolutionExplorer.build.maxCpuCount": {
             "type": "number",
             "default": 0,

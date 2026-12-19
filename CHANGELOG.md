@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **Build errors in the Problems panel.** Build, Rebuild and Test from the tree, F5 and test runs put
+  their errors and warnings into the Problems panel, like Visual Studio's Error List; a failed build
+  opens it. A problem the language server already reports is not listed a second time. The tree's build commands now run in a terminal the extension drives (Ctrl+C stops
+  them). Turn it off with `csharpSolutionExplorer.build.showProblems`.
 - **Run & Search bar** above the Solution Explorer: ▶ start, startup project and build
   configuration in the first row; a file filter that narrows the whole solution to matching file
   names, plus Show Current File and Track Active Item, in the second. The solution is walked once
