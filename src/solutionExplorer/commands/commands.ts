@@ -31,6 +31,7 @@ import {
   RUN_IN_EXTERNAL_TERMINAL_COMMAND_ID,
   SELECT_LAUNCH_PROFILE_COMMAND_ID,
   SELECT_STARTUP_PROJECT_COMMAND_ID,
+  SELECT_BUILD_CONFIGURATION_COMMAND_ID,
   SET_STARTUP_PROJECT_COMMAND_ID,
   CLEAR_STARTUP_PROJECT_COMMAND_ID,
   ADD_EXISTING_PROJECT_COMMAND_ID,
@@ -107,6 +108,7 @@ import {
 import { copyToClipboard, paste } from "./clipboardCommands.js";
 import { copyPathToClipboard, openInTerminal, revealInOS, revealInTree } from "./revealCommands.js";
 import { OptionsPanel } from "../../options/optionsPanel.js";
+import { selectBuildConfigurationCommand } from "../buildConfiguration/buildConfigurationStatusBar.js";
 import { openProjectProperties } from "./propertiesCommands.js";
 
 export function registerSolutionExplorerCommands(
@@ -195,6 +197,9 @@ export function registerSolutionExplorerCommands(
     vscode.commands.registerCommand(CLEAR_STARTUP_PROJECT_COMMAND_ID, () => clearStartupProjectCommand()),
     vscode.commands.registerCommand(SELECT_LAUNCH_PROFILE_COMMAND_ID, (item?: unknown) =>
       withErrorHandling(() => selectLaunchProfileCommand(item)),
+    ),
+    vscode.commands.registerCommand(SELECT_BUILD_CONFIGURATION_COMMAND_ID, () =>
+      withErrorHandling(() => selectBuildConfigurationCommand()),
     ),
     vscode.commands.registerCommand(SELECT_STARTUP_PROJECT_COMMAND_ID, () =>
       withErrorHandling(() => selectStartupProjectCommand()),

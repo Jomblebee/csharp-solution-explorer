@@ -4,13 +4,14 @@ import { runInExternalTerminal } from "../externalTerminal.js";
 import { resolveActiveProfileName } from "../launchProfiles/launchProfileCommands.js";
 import { projectFromUri, promptForStartupProject, TargetProject } from "../workspaceProjects.js";
 import { getStartupProjectFsPath, NO_PROFILE } from "../launchProfiles/launchProfileState.js";
+import { getBuildConfiguration } from "../buildConfiguration/buildConfigurationState.js";
 import { ProjectTreeItem, SolutionTreeItem } from "../tree/treeItems.js";
 import { maxCpuArgs, msbuildNodeEnv } from "../../shared/msbuild.js";
 
 // Build/Rebuild/Test/Restore/Clean accept both a project (.csproj) and a solution (.sln/.slnx) path;
 // both tree items carry `info.uri`.
 export function buildTarget(item: ProjectTreeItem | SolutionTreeItem): void {
-  runInTerminal("C# Solution Explorer: Build", `dotnet build "${item.info.uri.fsPath}"${cpuSwitch()}`);
+  runInTerminal("C# Solution Explorer: Build", `dotnet build "${item.info.uri.fsPath}"${configurationSwitch()}${cpuSwitch()}`);
 }
 
 // `--no-incremental` forces a full recompile in a single command, so it works in every shell
@@ -18,8 +19,13 @@ export function buildTarget(item: ProjectTreeItem | SolutionTreeItem): void {
 export function rebuildTarget(item: ProjectTreeItem | SolutionTreeItem): void {
   runInTerminal(
     "C# Solution Explorer: Build",
-    `dotnet build "${item.info.uri.fsPath}" --no-incremental${cpuSwitch()}`,
+    `dotnet build "${item.info.uri.fsPath}" --no-incremental${configurationSwitch()}${cpuSwitch()}`,
   );
+}
+
+/** ` -c "<configuration>"` — the configuration chosen in the status bar (Debug by default). */
+function configurationSwitch(): string {
+  return ` -c "${getBuildConfiguration()}"`;
 }
 
 /** `-m:N` (as a command-line suffix) when the parallelism cap is set, otherwise nothing. */
@@ -30,7 +36,7 @@ function cpuSwitch(): string {
 }
 
 export function testTarget(item: ProjectTreeItem | SolutionTreeItem): void {
-  runInTerminal("C# Solution Explorer: Test", `dotnet test "${item.info.uri.fsPath}"`);
+  runInTerminal("C# Solution Explorer: Test", `dotnet test "${item.info.uri.fsPath}"${configurationSwitch()}`);
 }
 
 /**
@@ -69,7 +75,7 @@ async function buildRunCommand(uri: vscode.Uri, name: string, rootDir: vscode.Ur
   }
   const profile = await resolveActiveProfileName(uri, rootDir);
 
-  const parts = [`dotnet run --project "${uri.fsPath}"`];
+  const parts = [`dotnet run --project "${uri.fsPath}"${configurationSwitch()}`];
   if (framework) {
     parts.push(`--framework ${framework}`);
   }
@@ -100,7 +106,7 @@ export function restoreTarget(item: ProjectTreeItem | SolutionTreeItem): void {
 }
 
 export function cleanTarget(item: ProjectTreeItem | SolutionTreeItem): void {
-  runInTerminal("C# Solution Explorer: Clean", `dotnet clean "${item.info.uri.fsPath}"`);
+  runInTerminal("C# Solution Explorer: Clean", `dotnet clean "${item.info.uri.fsPath}"${configurationSwitch()}`);
 }
 
 function runInTerminal(name: string, command: string): void {

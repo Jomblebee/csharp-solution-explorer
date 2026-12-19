@@ -34,6 +34,7 @@ export const SET_STARTUP_PROJECT_COMMAND_ID = "csharpSolutionExplorer.setStartup
 export const CLEAR_STARTUP_PROJECT_COMMAND_ID = "csharpSolutionExplorer.clearStartupProject";
 export const SELECT_LAUNCH_PROFILE_COMMAND_ID = "csharpSolutionExplorer.selectLaunchProfile";
 export const SELECT_STARTUP_PROJECT_COMMAND_ID = "csharpSolutionExplorer.selectStartupProject";
+export const SELECT_BUILD_CONFIGURATION_COMMAND_ID = "csharpSolutionExplorer.selectBuildConfiguration";
 export const NEW_PROJECT_COMMAND_ID = "csharpSolutionExplorer.newProject";
 export const OPEN_SOLUTION_FILE_COMMAND_ID = "csharpSolutionExplorer.openSolutionFile";
 export const OPEN_PROJECT_FILE_COMMAND_ID = "csharpSolutionExplorer.openProjectFile";

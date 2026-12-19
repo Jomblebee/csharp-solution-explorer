@@ -1474,6 +1474,12 @@
         "category": "C# Solution Explorer"
       },
       {
+        "command": "csharpSolutionExplorer.selectBuildConfiguration",
+        "title": "Select Build Configuration...",
+        "icon": "$(gear)",
+        "category": "C# Solution Explorer"
+      },
+      {
         "command": "csharpSolutionExplorer.selectStartupProject",
         "title": "Select Startup Project...",
         "icon": "$(play-circle)",

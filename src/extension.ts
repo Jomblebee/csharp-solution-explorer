@@ -18,6 +18,12 @@ import {
   onDidChangeLaunchProfileState,
 } from "./solutionExplorer/launchProfiles/launchProfileState.js";
 import { LaunchProfileStatusBar } from "./solutionExplorer/launchProfiles/launchProfileStatusBar.js";
+import { BuildConfigurationStatusBar } from "./solutionExplorer/buildConfiguration/buildConfigurationStatusBar.js";
+import {
+  disposeBuildConfiguration,
+  initBuildConfiguration,
+} from "./solutionExplorer/buildConfiguration/buildConfigurationState.js";
+import { SELECT_BUILD_CONFIGURATION_COMMAND_ID } from "./solutionExplorer/types.js";
 import { SolutionTreeDataProvider } from "./solutionExplorer/tree/solutionTreeDataProvider.js";
 import { SolutionExplorerTreeItem } from "./solutionExplorer/tree/treeItems.js";
 
@@ -29,6 +35,8 @@ export function activate(context: vscode.ExtensionContext): void {
   // Must precede the provider: it reads the startup project synchronously while building nodes,
   // so hydrating later would leave the first render undecorated.
   initLaunchProfileState(context);
+  // Same for the build configuration that every build/run/test/debug start reads.
+  initBuildConfiguration(context);
 
   const provider = new SolutionTreeDataProvider();
   const treeView = vscode.window.createTreeView("csharpSolutionExplorer.view", {
@@ -43,9 +51,11 @@ export function activate(context: vscode.ExtensionContext): void {
     provider,
     treeView,
     new LaunchProfileStatusBar(),
+    new BuildConfigurationStatusBar(SELECT_BUILD_CONFIGURATION_COMMAND_ID),
     // Redraw the startup decoration when the startup project changes.
     onDidChangeLaunchProfileState(() => provider.refresh()),
     { dispose: disposeLaunchProfileState },
+    { dispose: disposeBuildConfiguration },
     // Bring the NuGet manager back with its solution after a window reload, instead of an empty panel.
     vscode.window.registerWebviewPanelSerializer(NUGET_MANAGER_VIEW_TYPE, {
       deserializeWebviewPanel: (panel, state: unknown) =>
