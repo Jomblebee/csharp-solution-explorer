@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { takeStartupProject, withStartupProject } from "./startupScope.js";
 
 /**
  * The workspace's startup project and the launch profile picked per project — the state behind the
@@ -7,8 +8,13 @@ import * as vscode from "vscode";
  * startup project synchronously while building every project node.
  */
 
-/** Persisted fsPath of the startup project. */
+/**
+ * Persisted fsPath of the startup project from before it was kept per solution; moved to the first
+ * solution that becomes active (see `takeStartupProject`).
+ */
 const STARTUP_KEY = "csharpSolutionExplorer.startupProject";
+/** Persisted map of solution fsPath (`""` without a solution) → its startup project's fsPath. */
+const STARTUP_BY_SOLUTION_KEY = "csharpSolutionExplorer.startupProjects";
 /** Persisted map of project fsPath → chosen launch profile name. */
 const PROFILES_KEY = "csharpSolutionExplorer.launchProfiles";
 /** Persisted list of favorite startup-project fsPaths (the Run & Search bar's quick switch). */
@@ -24,6 +30,9 @@ export const NO_PROFILE = " none";
 
 let workspaceState: vscode.Memento | undefined;
 let startupProjectFsPath: string | undefined;
+let startupBySolution: Record<string, string> = {};
+/** The solution whose startup project is current (`""`: none); undefined until the first scope. */
+let scope: string | undefined;
 let profileNames: Record<string, string> = {};
 let favorites: string[] = [];
 
@@ -43,6 +52,8 @@ export const onDidChangeLaunchProfileState = emitter.event;
  */
 export function initLaunchProfileState(context: vscode.ExtensionContext): void {
   workspaceState = context.workspaceState;
+  startupBySolution = context.workspaceState.get<Record<string, string>>(STARTUP_BY_SOLUTION_KEY) ?? {};
+  // Until the active solution is known, the pre-per-solution value keeps the first render decorated.
   startupProjectFsPath = context.workspaceState.get<string>(STARTUP_KEY);
   profileNames = context.workspaceState.get<Record<string, string>>(PROFILES_KEY) ?? {};
   favorites = context.workspaceState.get<string[]>(FAVORITES_KEY) ?? [];
@@ -61,8 +72,34 @@ export function getStartupProjectFsPath(): string | undefined {
 
 export function setStartupProject(projectFsPath: string | undefined): void {
   startupProjectFsPath = projectFsPath;
-  void workspaceState?.update(STARTUP_KEY, projectFsPath);
+  startupBySolution = withStartupProject(startupBySolution, scope ?? "", projectFsPath);
+  void workspaceState?.update(STARTUP_BY_SOLUTION_KEY, startupBySolution);
   void vscode.commands.executeCommand("setContext", CONTEXT_KEY, projectFsPath !== undefined);
+  emitter.fire();
+}
+
+/**
+ * Makes `solution` (undefined: no solution) the scope of the startup project, as in Visual Studio,
+ * where every solution has its own: switching solutions brings that solution's startup project back.
+ */
+export function setStartupScope(solution: string | undefined): void {
+  const next = solution ?? "";
+  if (next === scope) {
+    return;
+  }
+  scope = next;
+  const legacy = workspaceState?.get<string>(STARTUP_KEY);
+  const taken = takeStartupProject(startupBySolution, next, legacy);
+  startupBySolution = taken.map;
+  if (taken.migrated) {
+    void workspaceState?.update(STARTUP_BY_SOLUTION_KEY, startupBySolution);
+    void workspaceState?.update(STARTUP_KEY, undefined);
+  }
+  if (taken.project === startupProjectFsPath) {
+    return;
+  }
+  startupProjectFsPath = taken.project;
+  void vscode.commands.executeCommand("setContext", CONTEXT_KEY, startupProjectFsPath !== undefined);
   emitter.fire();
 }
 
@@ -97,3 +134,4 @@ export function disposeLaunchProfileState(): void {
   emitter.dispose();
   favoritesEmitter.dispose();
 }
+

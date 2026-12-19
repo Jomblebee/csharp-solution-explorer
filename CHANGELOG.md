@@ -20,6 +20,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - The tree shows only the active solution instead of every solution found, and Build Solution and
   the NuGet manager no longer ask which solution each time.
+- The Test Explorer, the startup project and debug pickers, Properties, New File and Add Project
+  Reference offer only the projects of the active solution (and of workspace folders without any
+  solution), as in Visual Studio; a project in no solution is no longer listed while one is active.
+- Every solution keeps its own startup project: switching solutions brings that solution's startup
+  project back. The startup project chosen before this release goes to the first solution opened.
 - `csharpSolutionExplorer.languageServer.solutionPath` is deprecated in favour of
   `csharpSolutionExplorer.solution`; it is still read while the new setting is empty.
 

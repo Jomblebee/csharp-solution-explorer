@@ -64,8 +64,10 @@ export function initActiveSolution(context: vscode.ExtensionContext): ActiveSolu
         scheduleRefresh();
       }
     }),
-    vscode.commands.registerCommand(SWITCH_SOLUTION_COMMAND_ID, async () => {
-      const file = await pickSolution(active);
+    // A solution file path as argument switches without asking (keybindings, tests); from the
+    // palette, the title bar or a tree node it asks.
+    vscode.commands.registerCommand(SWITCH_SOLUTION_COMMAND_ID, async (target?: unknown) => {
+      const file = typeof target === "string" && /\.slnx?$/i.test(target) ? target : await pickSolution(active);
       if (file) {
         await active.switchTo(file);
       }

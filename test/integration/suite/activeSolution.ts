@@ -70,9 +70,15 @@ test("several solutions: the start page shows and the language server waits", 60
 
 test("several solutions: Open Solution… opens the picked one in the tree and the language server", 300_000, async () => {
   // The real quick pick: run the start page's command and accept its first entry (the shallowest).
-  const picking = vscode.commands.executeCommand("csharpSolutionExplorer.switchSolution");
-  await new Promise((resolve) => setTimeout(resolve, 1_500));
-  await vscode.commands.executeCommand("workbench.action.acceptSelectedQuickOpenItem");
+  // Accept until the pick arrives: when the list opens depends on the machine.
+  let picked = false;
+  const picking = vscode.commands.executeCommand("csharpSolutionExplorer.switchSolution").then(() => {
+    picked = true;
+  });
+  await waitFor("the quick pick to accept an entry", 20_000, async () => {
+    await vscode.commands.executeCommand("workbench.action.acceptSelectedQuickOpenItem");
+    return picked ? true : undefined;
+  });
   await picking;
 
   await expectActive("TaskFlow.sln");

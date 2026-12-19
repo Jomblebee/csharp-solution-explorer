@@ -9,7 +9,7 @@ import {
 } from "../parsers/csprojWriter.js";
 import { ProjectReferenceTreeItem } from "../tree/treeItems.js";
 import { resolveOwningProjectUri, toPosixRelative } from "../commandUtils.js";
-import { findWorkspaceFiles } from "../solutionDiscovery.js";
+import { findWorkspaceProjects } from "../workspaceProjects.js";
 
 export async function addProjectReference(item: unknown, provider: SolutionTreeDataProvider): Promise<void> {
   const ownerUri = resolveOwningProjectUri(item);
@@ -22,8 +22,8 @@ export async function addProjectReference(item: unknown, provider: SolutionTreeD
     parseProjectReferences(ownerText).map((ref) => path.resolve(ownerDir, ref.relativePath).toLowerCase()),
   );
 
-  // Same discovery as the tree: no projects from excluded or git-ignored copies of the repository.
-  const candidateUris = await findWorkspaceFiles(["**/*.{csproj,fsproj,vbproj}"]);
+  // The active solution's projects, as in Visual Studio's Reference Manager.
+  const candidateUris = (await findWorkspaceProjects()).map((project) => project.uri);
   const candidates = candidateUris
     .filter((uri) => uri.fsPath.toLowerCase() !== ownerUri.fsPath.toLowerCase())
     .filter((uri) => !alreadyReferenced.has(uri.fsPath.toLowerCase()))
