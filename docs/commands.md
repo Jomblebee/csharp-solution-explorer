@@ -68,6 +68,33 @@
   after the tab was closed. See [Test Explorer](test-explorer.md).
 - **Options...**: opens this extension's settings as an editor tab, grouped into cards with a User/Workspace switcher, search and per-setting reset. The gear icon next to it opens VS Code's built-in Settings editor instead — see [Settings](settings.md).
 
+## Run & Search bar
+
+A slim bar docked above the Solution Explorer (its own **Run & Search** view, so it can be collapsed
+or moved like any view). It starts small; if VS Code shows it taller, drag the divider above the
+Solution Explorer up once and VS Code keeps that height:
+
+- **▶** debugs the startup project, the same as F5.
+- **Startup project dropdown** switches the startup project directly: your favorites first (under a *Favorites* heading), then
+  the current startup project if it is not a favorite, and **Choose project…** for the full picker
+  with every project in the workspace.
+- **The star** next to it adds the current startup project to the favorites or removes it. Favorites are
+  kept per workspace; a favorite whose project file is gone is hidden until it comes back.
+- **Build configuration dropdown**, which shares its value with the status bar item.
+- **Launch profile dropdown** (second row) for the startup project: the `Project` profiles from
+  `Properties/launchSettings.json`, **Default** (what the .NET SDK picks), **No launch profile**,
+  unsupported profiles such as IIS Express greyed out, and **Edit profiles…** for the full picker
+  with edit, duplicate, delete and new. It shares its value with the status bar item and follows
+  changes to `launchSettings.json`.
+- **Filter files** narrows the tree to files whose name contains the text (case-insensitive,
+  extension included, like Visual Studio). The filtered tree arrives fully expanded in one step; above
+  300 matches its folders stay collapsed until you type more. The solution is walked once when a
+  search starts; further typing filters that snapshot in memory, and only source changes re-walk it —
+  build output in `bin/` and `obj/` does not. **Esc**, the ✕ in the box or the ✕ in the Solution
+  Explorer title bar clear the filter, and the tree returns to how it was before the search.
+- **Show Current File** clears an active filter and reveals the active editor's file in the tree once (a notification says so when the file belongs to no project); **Track Active Item**
+  toggles `csharpSolutionExplorer.autoReveal`.
+
 ## Drag and drop
 
 Projects can be dragged between Solution Folders (or to the solution root) directly in the tree. A confirmation dialog is shown before the move (`csharpSolutionExplorer.confirmMove`).

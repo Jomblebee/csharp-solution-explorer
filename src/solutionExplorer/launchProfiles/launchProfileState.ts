@@ -11,6 +11,8 @@ import * as vscode from "vscode";
 const STARTUP_KEY = "csharpSolutionExplorer.startupProject";
 /** Persisted map of project fsPath → chosen launch profile name. */
 const PROFILES_KEY = "csharpSolutionExplorer.launchProfiles";
+/** Persisted list of favorite startup-project fsPaths (the Run & Search bar's quick switch). */
+const FAVORITES_KEY = "csharpSolutionExplorer.startupFavorites";
 /** Context key so "Clear Startup Project" only shows once one is set. */
 const CONTEXT_KEY = "csharpSolutionExplorer.hasStartupProject";
 
@@ -23,8 +25,14 @@ export const NO_PROFILE = " none";
 let workspaceState: vscode.Memento | undefined;
 let startupProjectFsPath: string | undefined;
 let profileNames: Record<string, string> = {};
+let favorites: string[] = [];
 
 const emitter = new vscode.EventEmitter<void>();
+// Separate from `emitter`: a favorite changes nothing the tree draws, so it must not refresh the tree.
+const favoritesEmitter = new vscode.EventEmitter<void>();
+
+/** Fires whenever the favorite startup projects change. */
+export const onDidChangeStartupFavorites = favoritesEmitter.event;
 
 /** Fires whenever the startup project or a project's launch profile changes. */
 export const onDidChangeLaunchProfileState = emitter.event;
@@ -37,6 +45,7 @@ export function initLaunchProfileState(context: vscode.ExtensionContext): void {
   workspaceState = context.workspaceState;
   startupProjectFsPath = context.workspaceState.get<string>(STARTUP_KEY);
   profileNames = context.workspaceState.get<Record<string, string>>(PROFILES_KEY) ?? {};
+  favorites = context.workspaceState.get<string[]>(FAVORITES_KEY) ?? [];
   // Mirror the context key immediately so menus are correct on the first render after a reload.
   void vscode.commands.executeCommand("setContext", CONTEXT_KEY, startupProjectFsPath !== undefined);
 }
@@ -73,6 +82,18 @@ export function setActiveProfileName(projectFsPath: string, name: string | undef
   emitter.fire();
 }
 
+/** The favorite startup projects' fsPaths, in the order they were added. */
+export function getStartupFavorites(): readonly string[] {
+  return favorites;
+}
+
+export function setStartupFavorites(next: readonly string[]): void {
+  favorites = [...next];
+  void workspaceState?.update(FAVORITES_KEY, favorites);
+  favoritesEmitter.fire();
+}
+
 export function disposeLaunchProfileState(): void {
   emitter.dispose();
+  favoritesEmitter.dispose();
 }

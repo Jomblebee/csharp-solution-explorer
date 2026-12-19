@@ -8,7 +8,7 @@ import {
 import { mergeBuildConfigurations, parseDeclaredConfigurations } from "./buildConfigurations.js";
 
 /** Configurations the startup project declares via `<Configurations>` ([] when none or unreadable). */
-async function readDeclaredConfigurations(): Promise<string[]> {
+export async function readDeclaredConfigurations(): Promise<string[]> {
   const startup = getStartupProjectFsPath();
   if (!startup) {
     return [];

@@ -38,19 +38,62 @@ export async function copyPathToClipboard(item: unknown): Promise<void> {
   }
 }
 
-/** Reveals the active editor's file (or the passed URI) in the Solution Explorer tree. */
+/**
+ * The file shown in the active editor tab. Falls back from `activeTextEditor` to the tab itself, so
+ * non-text editors (images, previews, custom editors) and the modified side of a diff count too.
+ */
+export function activeEditorUri(): vscode.Uri | undefined {
+  const fromText = vscode.window.activeTextEditor?.document.uri;
+  if (fromText) {
+    return fromText;
+  }
+  const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
+  if (input instanceof vscode.TabInputText || input instanceof vscode.TabInputCustom || input instanceof vscode.TabInputNotebook) {
+    return input.uri;
+  }
+  if (input instanceof vscode.TabInputTextDiff || input instanceof vscode.TabInputNotebookDiff) {
+    return input.modified;
+  }
+  return undefined;
+}
+
+/** How long to wait before the one retry when the tree changed under a reveal. */
+const REVEAL_RETRY_DELAY_MS = 300;
+
+/**
+ * Reveals the active editor's file (or the passed URI) in the Solution Explorer tree. Says so in a
+ * notification instead of doing nothing when there is no file or the file belongs to no project.
+ */
 export async function revealInTree(
   uri: vscode.Uri | undefined,
   provider: SolutionTreeDataProvider,
   treeView: vscode.TreeView<SolutionExplorerTreeItem>,
 ): Promise<void> {
-  const target = uri ?? vscode.window.activeTextEditor?.document.uri;
+  const target = uri ?? activeEditorUri();
   if (!target || target.scheme !== "file") {
+    void vscode.window.showInformationMessage("C# Solution Explorer: no file is open to show.");
     return;
   }
-  const item = await provider.findTreeItem(target);
-  if (item) {
+  const reveal = async (): Promise<boolean> => {
+    const item = await provider.findTreeItem(target);
+    if (!item) {
+      return false;
+    }
     await treeView.reveal(item, { select: true, focus: false, expand: true });
+    return true;
+  };
+  let found: boolean;
+  try {
+    found = await reveal();
+  } catch {
+    // A refresh (file watcher, build output) replaced the tree items mid-reveal; walk it once more.
+    await new Promise((resolve) => setTimeout(resolve, REVEAL_RETRY_DELAY_MS));
+    found = await reveal();
+  }
+  if (!found) {
+    void vscode.window.showInformationMessage(
+      `C# Solution Explorer: "${path.basename(target.fsPath)}" is not part of a project in the solution, so it has no place in the tree.`,
+    );
   }
 }
 
