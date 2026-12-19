@@ -33,6 +33,22 @@ not silence a rule repo-wide to get past it; either fix the code or add a target
 Anything user-visible also needs a pass in the Extension Development Host — the tree view, context
 menus and commands are not covered by the unit tests.
 
+### Integration tests in a real VS Code
+
+```bash
+npm run test:integration
+```
+
+starts a real VS Code with the extension, its own profile under `.vscode-test/` and a copy of
+`samples/TaskFlow`, and checks what otherwise needs a manual pass: activation, the language server
+(symbols, a compile error, C# and Razor formatting), Run All in the Test Explorer, and F5 under the
+debugger including the skipped second build. On Linux it runs on a virtual display (`xvfb-run`) when
+one is installed; `CSE_IT_SHOW=1` shows the window instead. It needs the .NET SDK. The first run
+downloads VS Code (unless `CSE_VSCODE_PATH` points to an installed one), the Roslyn server and
+netcoredbg into `.vscode-test/`; later runs reuse them. `CSE_IT_GREP=<text>` runs only the tests
+whose name contains the text. The log of every output channel ends up under `.vscode-test/logs/`,
+and the run prints their paths.
+
 Optional:
 
 ```bash
