@@ -135,6 +135,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Security
 
+- The NuGet Package Manager no longer inserts a package README as HTML. The extension sends the
+  README as parsed blocks and the panel builds every element itself, with all README text inserted
+  as plain text; link and image addresses must be http(s). READMEs look the same as before, linked
+  badges included. Resolves the CodeQL `js/xss` alert on the README view.
 - The build and packaging tools move to patched releases, so `npm audit` reports no
   vulnerabilities for the repository at all. `@vscode/vsce` 4 (packaging) drops `glob` and `cheerio`
   and with them the vulnerable `glob` 13 and `css-what` 6; its `minimatch` is pinned to the

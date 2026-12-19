@@ -1,99 +1,122 @@
-// A deliberately tiny, safe Markdown -> HTML renderer for package READMEs. NuGet READMEs are
-// untrusted third-party content rendered inside a webview, so correctness matters less than safety:
-// every text run is HTML-escaped first, only a fixed subset of constructs is emitted, and link/image
-// URLs are restricted to http(s). This avoids pulling in a Markdown runtime dependency (OSS rule) and
-// keeps the attack surface to what we explicitly produce. Not CommonMark-complete by design.
+// A deliberately tiny Markdown parser for package READMEs. NuGet READMEs are untrusted third-party
+// content shown in a webview, so correctness matters less than safety. The parser produces plain
+// data (blocks and inline runs), never HTML: the webview builds the elements itself and puts every
+// piece of README text in through textContent, so no README can inject markup, whatever it
+// contains. Link and image URLs are restricted to http(s) here and checked again in the webview.
+// This avoids a Markdown runtime dependency (OSS rule). Not CommonMark-complete by design.
 
-/** Escapes the five HTML-significant characters so raw README text can never inject markup. */
-export function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
+export type ReadmeInline =
+  | { kind: "text"; text: string; bold?: boolean; italic?: boolean }
+  | { kind: "code"; text: string }
+  | { kind: "link"; href: string; children: ReadmeInline[] }
+  | { kind: "image"; src: string; alt: string };
+
+export type ReadmeBlock =
+  | { kind: "heading"; level: 1 | 2 | 3 | 4 | 5 | 6; inlines: ReadmeInline[] }
+  | { kind: "paragraph"; inlines: ReadmeInline[] }
+  | { kind: "list"; ordered: boolean; items: ReadmeInline[][] }
+  | { kind: "code"; text: string };
+
+/** The URL when it is an absolute http(s) URL, else undefined (javascript:, data:, relative, …). */
+export function safeUrl(url: string): string | undefined {
+  const trimmed = url.trim();
+  return /^https?:\/\//i.test(trimmed) ? trimmed : undefined;
 }
 
-/**
- * Allows only http(s) URLs through; anything else (javascript:, data:, …) becomes an empty href.
- * Expects text that `renderInline` has already HTML-escaped, so it must not escape again — a second
- * pass would turn a `&` in a query string into `&amp;amp;` and break the link.
- */
-function safeUrl(escapedUrl: string): string {
-  const trimmed = escapedUrl.trim();
-  return /^https?:\/\//i.test(trimmed) ? trimmed : "";
+// One alternative per construct, tried left to right at each position. A linked image (the usual
+// README badge) comes first: its label contains `]`, which the plain link pattern does not allow.
+const INLINE =
+  /\[!\[([^\]]*)\]\(([^)\s]+)\)\]\(([^)\s]+)\)|`([^`]+)`|!\[([^\]]*)\]\(([^)\s]+)\)|\[([^\]]+)\]\(([^)\s]+)\)|\*\*([^*]+)\*\*|(^|[^*])\*([^*]+)\*/g;
+
+function image(alt: string, url: string): ReadmeInline {
+  const src = safeUrl(url);
+  return src ? { kind: "image", src, alt } : { kind: "text", text: alt };
 }
 
-/** Renders inline constructs (code, images, links, bold, italic) within an already-block-split line. */
-function renderInline(text: string): string {
-  // Inline code first: its content is escaped but not further parsed.
-  const codeSplit = text.split(/(`[^`]+`)/g);
-  return codeSplit
-    .map((chunk) => {
-      if (chunk.startsWith("`") && chunk.endsWith("`") && chunk.length >= 2) {
-        return `<code>${escapeHtml(chunk.slice(1, -1))}</code>`;
+/** Splits one line (or a joined paragraph) into inline runs: code, images, links, bold, italic. */
+export function parseInline(text: string): ReadmeInline[] {
+  const out: ReadmeInline[] = [];
+  const pushText = (value: string, style?: { bold?: boolean; italic?: boolean }): void => {
+    if (value === "") {
+      return;
+    }
+    const previous = out[out.length - 1];
+    // Plain text next to plain text is one run (the character before `*italic*` is matched with it).
+    if (!style && previous?.kind === "text" && !previous.bold && !previous.italic) {
+      previous.text += value;
+      return;
+    }
+    out.push({ kind: "text", text: value, ...style });
+  };
+  let last = 0;
+  for (const m of text.matchAll(INLINE)) {
+    const start = m.index;
+    const [whole, badgeAlt, badgeSrc, badgeHref, code, imgAlt, imgSrc, linkText, linkHref, bold, italicLead, italic] = m;
+    pushText(text.slice(last, start));
+    last = start + whole.length;
+    if (badgeSrc !== undefined) {
+      const badge = image(badgeAlt, badgeSrc);
+      const href = safeUrl(badgeHref);
+      out.push(href ? { kind: "link", href, children: [badge] } : badge);
+    } else if (code !== undefined) {
+      out.push({ kind: "code", text: code });
+    } else if (imgSrc !== undefined) {
+      out.push(image(imgAlt, imgSrc));
+    } else if (linkHref !== undefined) {
+      const href = safeUrl(linkHref);
+      if (href) {
+        out.push({ kind: "link", href, children: [{ kind: "text", text: linkText }] });
+      } else {
+        pushText(linkText);
       }
-      let out = escapeHtml(chunk);
-      // Images: ![alt](url) — emit only with a safe URL, else drop to the alt text.
-      out = out.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_m, alt: string, url: string) => {
-        const safe = safeUrl(url);
-        return safe ? `<img src="${safe}" alt="${alt}" />` : alt;
-      });
-      // Links: [text](url) — emit only with a safe URL, else keep the link text.
-      out = out.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, label: string, url: string) => {
-        const safe = safeUrl(url);
-        return safe ? `<a href="${safe}">${label}</a>` : label;
-      });
-      out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-      out = out.replace(/(^|[^*])\*([^*]+)\*/g, "$1<em>$2</em>");
-      return out;
-    })
-    .join("");
+    } else if (bold !== undefined) {
+      pushText(bold, { bold: true });
+    } else if (italic !== undefined) {
+      pushText(italicLead);
+      pushText(italic, { italic: true });
+    }
+  }
+  pushText(text.slice(last));
+  return out;
 }
 
 /**
- * Renders a Markdown subset to HTML: ATX headings (`#`..`######`), fenced code blocks (``` ```),
- * unordered (`-`/`*`) and ordered (`1.`) lists, and paragraphs, plus the inline constructs above.
- * Everything else degrades to escaped paragraph text.
+ * Parses a Markdown subset: ATX headings (`#`..`######`), fenced code blocks (``` ```), unordered
+ * (`-`/`*`) and ordered (`1.`) lists, and paragraphs, plus the inline constructs of `parseInline`.
+ * Everything else stays paragraph text.
  */
-export function renderMarkdown(markdown: string): string {
+export function parseMarkdown(markdown: string): ReadmeBlock[] {
   const lines = markdown.replace(/\r\n?/g, "\n").split("\n");
-  const html: string[] = [];
+  const blocks: ReadmeBlock[] = [];
 
-  let inCode = false;
-  let codeBuffer: string[] = [];
-  let listType: "ul" | "ol" | undefined;
+  let code: string[] | undefined;
+  let list: Extract<ReadmeBlock, { kind: "list" }> | undefined;
   let paragraph: string[] = [];
 
   const flushParagraph = (): void => {
     if (paragraph.length > 0) {
-      html.push(`<p>${renderInline(paragraph.join(" "))}</p>`);
+      blocks.push({ kind: "paragraph", inlines: parseInline(paragraph.join(" ")) });
       paragraph = [];
     }
   };
   const closeList = (): void => {
-    if (listType) {
-      html.push(`</${listType}>`);
-      listType = undefined;
-    }
+    list = undefined;
   };
 
   for (const line of lines) {
-    const fence = /^```/.test(line);
-    if (fence) {
-      if (inCode) {
-        html.push(`<pre><code>${escapeHtml(codeBuffer.join("\n"))}</code></pre>`);
-        codeBuffer = [];
-        inCode = false;
+    if (/^```/.test(line)) {
+      if (code) {
+        blocks.push({ kind: "code", text: code.join("\n") });
+        code = undefined;
       } else {
         flushParagraph();
         closeList();
-        inCode = true;
+        code = [];
       }
       continue;
     }
-    if (inCode) {
-      codeBuffer.push(line);
+    if (code) {
+      code.push(line);
       continue;
     }
 
@@ -101,22 +124,21 @@ export function renderMarkdown(markdown: string): string {
     if (heading) {
       flushParagraph();
       closeList();
-      const level = heading[1].length;
-      html.push(`<h${level}>${renderInline(heading[2].trim())}</h${level}>`);
+      const level = heading[1].length as 1 | 2 | 3 | 4 | 5 | 6;
+      blocks.push({ kind: "heading", level, inlines: parseInline(heading[2].trim()) });
       continue;
     }
 
     const unordered = /^\s*[-*]\s+(.*)$/.exec(line);
     const ordered = /^\s*\d+\.\s+(.*)$/.exec(line);
-    if (unordered || ordered) {
+    const item = unordered ?? ordered;
+    if (item) {
       flushParagraph();
-      const wanted: "ul" | "ol" = unordered ? "ul" : "ol";
-      if (listType !== wanted) {
-        closeList();
-        html.push(`<${wanted}>`);
-        listType = wanted;
+      if (!list || list.ordered !== !unordered) {
+        list = { kind: "list", ordered: !unordered, items: [] };
+        blocks.push(list);
       }
-      html.push(`<li>${renderInline((unordered ?? ordered)![1])}</li>`);
+      list.items.push(parseInline(item[1]));
       continue;
     }
 
@@ -130,10 +152,9 @@ export function renderMarkdown(markdown: string): string {
     paragraph.push(line.trim());
   }
 
-  if (inCode) {
-    html.push(`<pre><code>${escapeHtml(codeBuffer.join("\n"))}</code></pre>`);
+  if (code) {
+    blocks.push({ kind: "code", text: code.join("\n") });
   }
   flushParagraph();
-  closeList();
-  return html.join("\n");
+  return blocks;
 }

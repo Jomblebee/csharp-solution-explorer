@@ -8,7 +8,7 @@ import * as vscode from "vscode";
 import { SolutionTreeDataProvider } from "../solutionExplorer/tree/solutionTreeDataProvider.js";
 import { errorMessage } from "../solutionExplorer/commandUtils.js";
 import { searchPackages } from "./nugetApi.js";
-import { renderMarkdown } from "./markdown.js";
+import { parseMarkdown } from "./markdown.js";
 import {
   aggregateInstalled,
   computeConsolidation,
@@ -153,7 +153,7 @@ export class NugetManagerPanel {
             requestId: msg.requestId,
             metadata: details.metadata,
             versions: details.versions,
-            readmeHtml: details.readme ? renderMarkdown(details.readme) : undefined,
+            readme: details.readme ? parseMarkdown(details.readme) : undefined,
           });
           break;
         }
