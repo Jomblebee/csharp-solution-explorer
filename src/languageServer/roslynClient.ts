@@ -24,6 +24,7 @@ import { registerAttachDebuggerHandler, registerRunTestsCommand } from "./runTes
 import { decideHandshake, LoadMode } from "./roslynHandshake.js";
 import { buildServerLaunch, RazorLaunch } from "./roslynServer.js";
 import { ServerStateStore } from "./serverState.js";
+import { toProtocolUri } from "./protocolUri.js";
 
 /**
  * Builds the LSP client for the Roslyn server. When `razor` is supplied, the server is launched with
@@ -58,6 +59,7 @@ export function createLanguageClient(
   const documentSelector = [{ language: "csharp" }];
   const clientOptions: LanguageClientOptions = {
     documentSelector,
+    uriConverters: { code2Protocol: toProtocolUri, protocol2Code: (value) => vscode.Uri.parse(value) },
     outputChannel,
     progressOnInitialization: true,
     // vscode-languageclient pops window.showErrorMessage for every failed LSP request by default
