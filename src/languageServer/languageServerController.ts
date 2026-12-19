@@ -41,6 +41,7 @@ type RazorResolution =
 
 const MS_EXTENSION_ID = "ms-dotnettools.csharp";
 const CONTEXT_RUNNING = "csharpSolutionExplorer.languageServer.running";
+const CONTEXT_MS_CONFLICT = "csharpSolutionExplorer.languageServer.msConflict";
 const MS_CONFLICT_NOTIFIED_KEY = "languageServer.msConflictNotified";
 
 export class LanguageServerController {
@@ -393,8 +394,18 @@ export class LanguageServerController {
     }
   }
 
+  /**
+   * Publishes the phase to `when`-clause context. The conflict key is derived from the state the
+   * caller has just set, so the welcome view can tell "switched off" apart from "stood down for the
+   * Microsoft C# extension" — the two need very different advice.
+   */
   private async setRunningContext(running: boolean): Promise<void> {
     await vscode.commands.executeCommand("setContext", CONTEXT_RUNNING, running);
+    await vscode.commands.executeCommand(
+      "setContext",
+      CONTEXT_MS_CONFLICT,
+      this.state.status.phase === "msExtConflict",
+    );
   }
 
   private async notifyMsConflictOnce(): Promise<void> {

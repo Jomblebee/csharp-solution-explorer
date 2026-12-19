@@ -12,6 +12,34 @@ The extension can provide C# language features — IntelliSense, diagnostics, ho
 - **Test CodeLens.** The **Run Test** / **Debug Test** lenses the server puts above a test method work: the run happens inside the server and streams its stages into a progress notification and the **C# Tests (Language Server)** output channel, and **Debug Test** attaches the bundled debugger to the test host. These are separate from the [Test Explorer](test-explorer.md), which keeps its own `dotnet test` / MTP runs and reports results into the test tree.
 - **Razor language features via cohosting (on by default).** The open-source Razor language service ships **inside** the Roslyn server package and loads **into the same Roslyn process** (no second server), with Roslyn handling the C# parts and VS Code's built-in HTML service the HTML parts. It is **enabled by default** (`csharpSolutionExplorer.languageServer.razor.enabled`): the bundled `5.10` server has built-in Razor support that the server wires up itself, so `.razor` / `.cshtml` files get hover, completion, semantic highlighting and diagnostics with no extra setup. An older server set via a `version` / `serverPath` override falls back to syntax highlighting and the language mode.
 
+- **Formatting for C# and Razor.** The extension contributes itself as `editor.defaultFormatter` for `csharp` and `aspnetcorerazor`, so **Format Document**, **Format Selection** and format-on-save work without the Microsoft C# extension. C# formatting comes from Roslyn's own handlers. Razor is a round trip: the server has no HTML formatter, so it asks the extension to format the projected HTML with VS Code's built-in HTML service and then adds the Razor and C# parts. One consequence worth knowing: with `html.format.enable` set to `false` there is no HTML formatter to ask, and the server then formats Razor files **not at all** rather than partially. The protocol and the versions it was verified against are written up in [Razor formatting](razor-formatting.md).
+
 Settings live under `csharpSolutionExplorer.languageServer.*` (see [Settings](settings.md)): toggle the server or Razor cohosting, pin a version, point at a locally installed server (`serverPath`, for offline/enterprise use), or change the log level.
 
 > Razor **debugging** is **not** included yet. The current Razor status (cohosting vs. highlighting only, with the reason) is shown in the **C# Language Server** view.
+
+## Migrating from the Microsoft C# extension
+
+Contributed defaults **lose to your own settings**, and VS Code merges language-override blocks
+key by key — so trimming a block is not enough, the `editor.defaultFormatter` key itself has to go.
+Delete these from your `settings.json`:
+
+```jsonc
+"[csharp]":          { "editor.formatOnSave": false, "editor.defaultFormatter": "ms-dotnettools.csharp" },
+"[aspnetcorerazor]": { "editor.formatOnSave": true, "editor.formatOnType": true, "editor.defaultFormatter": "ms-dotnettools.csharp" },
+"[razor]":           { "editor.formatOnSave": true, "editor.formatOnType": true, "editor.defaultFormatter": "ms-dotnettools.csharp" },
+```
+
+Then add back only what is a genuine preference of yours — the formatter and Razor's
+format-on-type now come from the extension:
+
+```jsonc
+"[aspnetcorerazor]": { "editor.formatOnSave": true },
+```
+
+The `[razor]` block can go entirely: that language id is not contributed by this extension
+(`.cshtml` files use `aspnetcorerazor`), and with `ms-dotnettools.csharp` gone nothing defines it.
+
+Finally, **disable or uninstall `ms-dotnettools.csharp`**. While it is installed the bundled server
+stays off by design, and formatting has nothing behind it — the extension will say so the first time
+you try to format rather than leaving you with VS Code's bare "cannot format" error.

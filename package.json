@@ -41,7 +41,9 @@
   "icon": "resources/icon.png",
   "main": "./dist/extension.js",
   "activationEvents": [
-    "workspaceContains:**/*.{sln,slnx,csproj,fsproj,vbproj}"
+    "workspaceContains:**/*.{sln,slnx,csproj,fsproj,vbproj}",
+    "onLanguage:csharp",
+    "onLanguage:aspnetcorerazor"
   ],
   "contributes": {
     "configuration": [
@@ -327,6 +329,15 @@
         }
       }
     ],
+    "configurationDefaults": {
+      "[csharp]": {
+        "editor.defaultFormatter": "jomblebee.jomblebee-csharp-solution-explorer"
+      },
+      "[aspnetcorerazor]": {
+        "editor.defaultFormatter": "jomblebee.jomblebee-csharp-solution-explorer",
+        "editor.formatOnType": true
+      }
+    },
     "breakpoints": [
       {
         "language": "csharp"
@@ -1267,7 +1278,12 @@
       {
         "view": "csharpSolutionExplorer.languageServerView",
         "contents": "The C# language server is not running.\nEnable it with the `csharpSolutionExplorer.languageServer.enabled` setting. It will be downloaded on first use.\n[Open Settings](command:csharpSolutionExplorer.openSettings)",
-        "when": "!csharpSolutionExplorer.languageServer.running"
+        "when": "!csharpSolutionExplorer.languageServer.running && !csharpSolutionExplorer.languageServer.msConflict"
+      },
+      {
+        "view": "csharpSolutionExplorer.languageServerView",
+        "contents": "The C# language server stays off while the Microsoft C# extension is installed, so the two do not run at once.\nDisable `ms-dotnettools.csharp` to use the bundled server for IntelliSense and formatting.\n[Manage Extensions](command:workbench.view.extensions)",
+        "when": "csharpSolutionExplorer.languageServer.msConflict"
       }
     ],
     "commands": [

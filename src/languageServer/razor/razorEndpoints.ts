@@ -9,6 +9,14 @@
 import * as vscode from "vscode";
 import { InsertTextFormat, InsertTextMode, LanguageClient } from "vscode-languageclient/node";
 import { HtmlDocument, HtmlDocumentManager } from "./htmlDocumentManager.js";
+import {
+  documentExtent,
+  sanitizeTextEdits,
+  toEditorFormattingOptions,
+  toLspTextEdits,
+  wholeDocumentRange,
+  type FormattingOptionsLike,
+} from "./formattingSupport.js";
 
 interface Pos {
   line: number;
@@ -40,6 +48,15 @@ interface Color {
 interface ColorPresentationRequest {
   color: Color;
   range: Range;
+}
+interface DocumentFormattingRequest {
+  options?: FormattingOptionsLike;
+}
+interface OnTypeFormattingRequest {
+  position: Pos;
+  /** LSP calls the typed character `ch`, not `character`. */
+  ch: string;
+  options?: FormattingOptionsLike;
 }
 
 type Logger = (message: string) => void;
@@ -149,7 +166,43 @@ export function registerRazorEndpoints(
     return (ranges ?? []).map((r) => ({ startLine: r.start, endLine: r.end, kind: foldingKind(r.kind) }));
   });
 
+  // Formatting. The server has no HTML formatter of its own: it seeds its Razor and C# passes with
+  // the edits we return here, and bails out entirely (formatting nothing at all) if we answer with
+  // nothing. Note there is no `textDocument/rangeFormatting` handler on purpose — the server's range
+  // endpoint asks us for *whole-document* formatting and narrows the result itself, because its
+  // formatting engine cannot work from relative results. See docs/razor-formatting.md.
+  forward("textDocument/formatting", null, async (doc, req: DocumentFormattingRequest) => {
+    // Deliberately the *range* formatter over a full-document range rather than
+    // `vscode.executeFormatDocumentProvider`: the document formatter ignores the user's HTML
+    // settings (microsoft/vscode#191395).
+    const { lineCount, lastLineLength } = documentExtent(doc.getContent());
+    const edits = await exec<vscode.TextEdit[]>(
+      "vscode.executeFormatRangeProvider",
+      doc.uri,
+      toVsRange(wholeDocumentRange(lineCount, lastLineLength)),
+      toEditorFormattingOptions(req.options),
+    );
+    return edits ? clampToDocument(edits, doc) : null;
+  });
+
+  forward("textDocument/onTypeFormatting", null, async (doc, req: OnTypeFormattingRequest) => {
+    const edits = await exec<vscode.TextEdit[]>(
+      "vscode.executeFormatOnTypeProvider",
+      doc.uri,
+      toPos(req.position),
+      req.ch,
+      toEditorFormattingOptions(req.options),
+    );
+    return edits ? clampToDocument(edits, doc) : null;
+  });
+
   return vscode.Disposable.from(...disposables);
+}
+
+/** The HTML service can return positions past the end of the buffer; the server throws on those. */
+function clampToDocument(edits: readonly vscode.TextEdit[], doc: HtmlDocument): { range: Range; newText: string }[] {
+  const { lineCount, lastLineLength } = documentExtent(doc.getContent());
+  return sanitizeTextEdits(toLspTextEdits(edits), lineCount, lastLineLength);
 }
 
 // --- helpers ---------------------------------------------------------------
