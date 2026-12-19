@@ -56,6 +56,8 @@ Every project gets a Visual Studio-style **Dependencies** tree with live outdate
 
 The extension can host the open-source **Roslyn** language server itself: IntelliSense, diagnostics, hover, go-to-definition for C# — and Razor language features via cohosting, on by default. It stays off automatically when the Microsoft C# extension is installed.
 
+It also acts as the **default formatter** for C# and Razor, so `editor.defaultFormatter` no longer has to name a Microsoft extension. If your settings already point `[csharp]` or `[aspnetcorerazor]` at `ms-dotnettools.csharp`, delete those entries — see [Migrating from the Microsoft C# extension](docs/language-server.md#migrating-from-the-microsoft-c-extension).
+
 **[C# Language Server in detail →](docs/language-server.md)**
 
 ## Commands & Settings
