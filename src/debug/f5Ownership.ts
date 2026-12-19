@@ -10,12 +10,11 @@
 // `editor/title`), for the mouse route.
 
 import * as vscode from "vscode";
-import { runProjectInExternalTerminal } from "../solutionExplorer/commands/buildCommands.js";
 import { findWorkspaceProjects } from "../solutionExplorer/workspaceProjects.js";
 import { getStartupProjectFsPath } from "../solutionExplorer/launchProfiles/launchProfileState.js";
 import { DEBUG_TYPE } from "./debugConfig.js";
 import { CONFIG_SECTION, isMsCsharpInstalled, readF5ConsoleMode, readOfferConfigurationsMode } from "./debugSettings.js";
-import { computeOwnsF5 } from "./f5Policy.js";
+import { computeOwnsF5, terminalHostFor } from "./f5Policy.js";
 
 const CONTEXT_KEY = "csharpSolutionExplorer.debug.ownsF5";
 /** Gates the editor-title buttons — see `registerF5Ownership`. */
@@ -66,7 +65,9 @@ export function registerF5Ownership(
     vscode.commands.registerCommand(START_COMMAND, () =>
       startDebugging(options.debuggerEnabled, options.startInTerminal),
     ),
-    vscode.commands.registerCommand(START_WITHOUT_DEBUGGING_COMMAND, () => startWithoutDebugging()),
+    vscode.commands.registerCommand(START_WITHOUT_DEBUGGING_COMMAND, () =>
+      startWithoutDebugging(options.startInTerminal),
+    ),
   );
 }
 
@@ -105,15 +106,21 @@ async function startDebugging(
 }
 
 /**
- * Ctrl+F5, Visual-Studio-style. Runs via `dotnet run` in a real OS terminal instead of passing
- * `noDebug` to netcoredbg, which would still funnel the program's output into the Debug Console.
+ * Ctrl+F5, Visual-Studio-style. Uses the terminal attach flow so the program keeps its real console
+ * while VS Code still owns a session and can show its Stop/Restart toolbar. The attach is
+ * intentional: a plain `dotnet run` process cannot be controlled by that toolbar.
+ *
+ * The terminal follows `f5Console` just as F5 does — hard-coding the external window would strand
+ * anyone whose VS Code has no OS terminal to open, a dev container being the obvious case.
  */
-async function startWithoutDebugging(): Promise<void> {
+async function startWithoutDebugging(
+  startInTerminal: (host: "external" | "integrated") => Promise<void>,
+): Promise<void> {
   if (!(await hasSomethingToDebug(getStartupProjectFsPath()))) {
     await vscode.commands.executeCommand("workbench.action.debug.run");
     return;
   }
-  await runProjectInExternalTerminal();
+  await startInTerminal(terminalHostFor(readF5ConsoleMode()));
 }
 
 /**

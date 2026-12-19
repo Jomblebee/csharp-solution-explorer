@@ -1,5 +1,8 @@
-// The single decision behind "does F5 belong to us?". Kept free of `vscode` imports so it can be
-// unit-tested — everything else in `src/debug/` talks to the API and therefore cannot be.
+// The single decision behind "does F5 belong to us?", plus the console routing both F5 and Ctrl+F5
+// share. Kept free of `vscode` imports so it can be unit-tested — everything else in `src/debug/`
+// talks to the API and therefore cannot be.
+
+import type { F5ConsoleMode } from "./debugSettings.js";
 
 export interface OwnsF5Input {
   /** `csharpSolutionExplorer.debug.handleF5`. */
@@ -39,4 +42,13 @@ export function computeOwnsF5(input: OwnsF5Input): boolean {
     return false;
   }
   return true;
+}
+
+/**
+ * Which terminal `startDebuggingInExternalTerminal` should use for Ctrl+F5. That flow always needs a
+ * real console to spawn into, so `internalConsole` — which has none — keeps the Visual-Studio-style
+ * external window rather than silently doing nothing.
+ */
+export function terminalHostFor(mode: F5ConsoleMode): "external" | "integrated" {
+  return mode === "integratedTerminal" ? "integrated" : "external";
 }

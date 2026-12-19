@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { computeOwnsF5, OwnsF5Input } from "../../src/debug/f5Policy.js";
+import { computeOwnsF5, OwnsF5Input, terminalHostFor } from "../../src/debug/f5Policy.js";
 
 /** The case where F5 should be taken over; every test flips one field away from it. */
 const owning = (overrides: Partial<OwnsF5Input> = {}): OwnsF5Input => ({
@@ -48,5 +48,19 @@ describe("computeOwnsF5", () => {
   it("never takes F5 from the Microsoft C# extension, not even under 'always'", () => {
     assert.equal(computeOwnsF5(owning({ msCsharpInstalled: true, offerMode: "always" })), false);
     assert.equal(computeOwnsF5(owning({ msCsharpInstalled: true, offerMode: "auto" })), false);
+  });
+});
+
+describe("terminalHostFor", () => {
+  it("keeps Ctrl+F5 in the external window by default", () => {
+    assert.equal(terminalHostFor("externalTerminal"), "external");
+  });
+
+  it("follows f5Console into the integrated terminal", () => {
+    assert.equal(terminalHostFor("integratedTerminal"), "integrated");
+  });
+
+  it("falls back to the external window for internalConsole, which has no terminal to run in", () => {
+    assert.equal(terminalHostFor("internalConsole"), "external");
   });
 });

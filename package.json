@@ -234,7 +234,7 @@
           "csharpSolutionExplorer.debug.handleF5": {
             "type": "boolean",
             "default": true,
-            "description": "Start the Solution Explorer's startup project when you press F5, with no launch.json and no debugger picker (Ctrl+F5 runs it in an external terminal, without debugging). Applies only while the Microsoft C# extension is not installed and 'offerConfigurations' is not 'never' — otherwise F5 keeps its normal VS Code behaviour. See 'csharpSolutionExplorer.debug.ignoreLaunchJson' for what happens when the workspace also defines its own launch.json. Changes to 'csharpSolutionExplorer.debug.enabled' need a window reload before they apply here."
+            "description": "Start the Solution Explorer's startup project when you press F5, with no launch.json and no debugger picker (Ctrl+F5 starts it in the terminal 'csharpSolutionExplorer.debug.f5Console' selects, with VS Code holding a session so Stop and Restart keep working). Applies only while the Microsoft C# extension is not installed and 'offerConfigurations' is not 'never' — otherwise F5 keeps its normal VS Code behaviour. See 'csharpSolutionExplorer.debug.ignoreLaunchJson' for what happens when the workspace also defines its own launch.json. Changes to 'csharpSolutionExplorer.debug.enabled' need a window reload before they apply here."
           },
           "csharpSolutionExplorer.debug.ignoreLaunchJson": {
             "type": "boolean",
@@ -254,7 +254,7 @@
               "F5 spawns the program in a real external OS terminal first, then attaches the debugger to it — same mechanism as 'Debug Startup Project in External Terminal'. If the runtime isn't ready for the attach yet, the debugger retries automatically and, if it keeps failing, offers a Retry/Abort notification."
             ],
             "default": "externalTerminal",
-            "description": "Where F5's program output appears. netcoredbg cannot show real console output (or accept input) for a program it launches directly, so 'integratedTerminal' and 'externalTerminal' work around that by spawning the program in a real terminal first and attaching instead — the only way interactive input works."
+            "description": "Where the program started by F5 or Ctrl+F5 writes its output. netcoredbg cannot show real console output (or accept input) for a program it launches directly, so 'integratedTerminal' and 'externalTerminal' work around that by spawning the program in a real terminal first and attaching instead — the only way interactive input works. Ctrl+F5 always needs a real terminal, so it treats 'internalConsole' as 'externalTerminal'."
           },
           "csharpSolutionExplorer.debug.buildBeforeLaunch": {
             "type": "boolean",

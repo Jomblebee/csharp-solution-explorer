@@ -13,7 +13,7 @@
 | `csharpSolutionExplorer.debug.handleF5`            | `true`        | Let F5 start the startup project directly, with no `launch.json` and no debugger picker.            |
 | `csharpSolutionExplorer.debug.ignoreLaunchJson`    | `true`        | Keep F5 on the startup project even when the workspace has its own `launch.json`; turn off to make `launch.json` the escape hatch again. |
 | `csharpSolutionExplorer.debug.offerConfigurations` | `always`      | Whether this debugger's configurations appear in the F5 picker and Run and Debug dropdown (`always` / `auto` / `never`). |
-| `csharpSolutionExplorer.debug.f5Console`           | `internalConsole` | Where F5's program output appears; `externalTerminal` spawns it in a real terminal and attaches instead — see [Debugging](debugging.md). |
+| `csharpSolutionExplorer.debug.f5Console`           | `externalTerminal` | Where the program F5 and Ctrl+F5 start writes its output (`internalConsole` / `integratedTerminal` / `externalTerminal`); the two terminal modes spawn it in a real terminal and attach instead, which is the only way interactive input works — see [Debugging](debugging.md). |
 | `csharpSolutionExplorer.debug.buildBeforeLaunch`   | `true`        | Build the project before starting a debug session, so breakpoints match the running code.          |
 | `csharpSolutionExplorer.debug.externalTerminalAttachDelayMs` | `0` | Delay before attaching in the external-terminal flow, biasing (not guaranteeing) catching breakpoints hit very early in `Main()`. |
 | `csharpSolutionExplorer.debug.version`             | *(bundled)*   | Pin a specific netcoredbg release tag instead of the one bundled with this extension.               |
