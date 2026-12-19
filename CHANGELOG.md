@@ -119,6 +119,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Security
 
+- The language client moves to `vscode-languageclient` 12 and `vscode-jsonrpc` 10, so the extension
+  no longer ships `minimatch` 10.2.6 (denial of service via crafted glob patterns) inside the client
+  and picks up `semver` 7.8.6 (regular expression denial of service in range parsing). The client
+  and the Test Explorer's Microsoft.Testing.Platform runner now share one `vscode-jsonrpc`. The
+  protocol is unchanged; the new client also fixes start and shutdown races when the language
+  server exits early.
 - Dependencies refreshed to patched releases. In the shipped extension this moves `minimatch` to
   11.0.19 (denial of service via crafted glob patterns, which a `.csproj` can supply, and a
   cache-key bypass in its shared matcher cache) and `brace-expansion` to 5.0.13; the build and test
