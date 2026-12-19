@@ -76,6 +76,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- `@types/vscode` is pinned to 1.91.0, the oldest editor the extension supports (`engines.vscode`).
+  The lockfile had drifted to 1.125, which would have let code compile against editor APIs that
+  VSCodium, Cursor and other Open VSX editors on an older base do not have. Dependabot no longer
+  proposes updates for it; it moves together with `engines.vscode`.
 - The bundled C# language server moves from Roslyn `5.10.0-1.26359.5` to `5.12.0-1.26452.1`, the
   build the stable Microsoft C# extension (2.160.x) ships. It is downloaded once on first start after
   the update; set `csharpSolutionExplorer.languageServer.version` to the old value to stay on it.
