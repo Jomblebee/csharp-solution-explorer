@@ -9,6 +9,7 @@ import { showLanguageServerMenu } from "./languageServerMenu.js";
 import { LanguageServerStatusBar, LanguageServerStatusView } from "./languageServerStatusView.js";
 import { ServerStateStore } from "./serverState.js";
 import { FORMATTER_LANGUAGES } from "./formatterContribution.js";
+import { getActiveSolution } from "../solutionExplorer/activeSolution/activeSolution.js";
 import { fallbackMessage, shouldRegisterFallbackFormatter } from "./formattingFallback.js";
 
 const MS_EXTENSION_ID = "ms-dotnettools.csharp";
@@ -34,6 +35,8 @@ export function activateLanguageServer(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("csharpSolutionExplorer.languageServer.showMenu", () =>
       showLanguageServerMenu(state),
     ),
+    // Read-only view of the server status for the integration tests (hidden from the palette).
+    vscode.commands.registerCommand("csharpSolutionExplorer.internal.languageServerStatus", () => ({ ...state.status })),
     vscode.commands.registerCommand("csharpSolutionExplorer.languageServer.restart", () =>
       controller.restart(),
     ),
@@ -64,6 +67,17 @@ export function activateLanguageServer(context: vscode.ExtensionContext): void {
         void controller.restart();
       }
     }),
+    // Open Solution… / Switch Solution…: reload the server with the new solution. Only once a
+    // handshake has run: a server still starting reads the active solution when it gets there.
+    { dispose: getActiveSolution().onDidChange(() => {
+      const status = state.status;
+      const handshakeDone = status.solution !== undefined || status.projects !== undefined || status.awaitingSolution === true;
+      const mode = vscode.workspace.getConfiguration("csharpSolutionExplorer.languageServer").get<string>("loadMode", "auto");
+      const usesSolution = mode === "auto" || mode === "solution";
+      if (handshakeDone && usesSolution && status.solution !== getActiveSolution().activeSolution) {
+        void controller.restart();
+      }
+    }) },
     // Re-evaluate only when the Microsoft C# extension appears/disappears, to avoid needless restarts.
     vscode.extensions.onDidChange(() => {
       const present = Boolean(vscode.extensions.getExtension(MS_EXTENSION_ID));

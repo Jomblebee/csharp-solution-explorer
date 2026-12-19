@@ -7,6 +7,7 @@ import { buildSolutionTree, parseNestedProjects, parseSolutionFile, SolutionTree
 import { parseSlnxFile } from "../parsers/slnxParser.js";
 import { parseSolutionProjects } from "../../nuget/solutionProjects.js";
 import { findSolutionsInFolder } from "../solutionDiscovery.js";
+import { getActiveSolution } from "../activeSolution/activeSolution.js";
 import { ProjectInfo, SolutionInfo } from "../types.js";
 import {
   ProjectTreeItem,
@@ -16,8 +17,10 @@ import {
 } from "./treeItems.js";
 
 /**
- * The tree roots: every `.sln`/`.slnx` in the workspace folders, or — when a folder has no solution
- * at all — the `.csproj` files sitting directly in it (a "pseudo solution").
+ * The tree roots: the active solution (docs/design/active-solution.md), plus — for every workspace
+ * folder without any solution — the `.csproj` files sitting directly in it (a "pseudo solution").
+ * While several solutions exist and none is chosen there are no roots, so the view shows its start
+ * page with Open Solution….
  *
  * A project already shown nested under a solution root is never shown again as a pseudo-solution
  * root. This matters because auto-include (and multi-root workspaces) can add a project's own
@@ -25,32 +28,36 @@ import {
  * at the root while it is also nested under its solution, duplicating every such project.
  */
 export async function getRootItems(): Promise<SolutionExplorerTreeItem[]> {
+  const active = getActiveSolution();
+  const resolution = await active.refresh();
+  if (resolution.kind === "choose") {
+    return [];
+  }
   const folders = vscode.workspace.workspaceFolders ?? [];
   const items: SolutionExplorerTreeItem[] = [];
   // `.csproj` files already shown inside a solution root, so the pseudo-solution pass skips them.
   const coveredCsproj = new Set<string>();
   const foldersWithoutSolution: vscode.WorkspaceFolder[] = [];
 
-  for (const folder of folders) {
-    const slnUris = await findSolutionsInFolder(folder);
-
-    if (slnUris.length === 0) {
-      foldersWithoutSolution.push(folder);
-      continue;
+  if (resolution.kind === "active") {
+    const slnUri = vscode.Uri.file(resolution.solution);
+    const folder = vscode.workspace.getWorkspaceFolder(slnUri);
+    const relativeDir = folder ? toPosixRelative(folder.uri.fsPath, path.dirname(slnUri.fsPath)) : path.dirname(slnUri.fsPath);
+    const info: SolutionInfo = {
+      kind: "solution",
+      name: basenameWithoutExtension(slnUri.fsPath),
+      uri: slnUri,
+      relativeDir: relativeDir || undefined,
+    };
+    items.push(new SolutionTreeItem(info));
+    for (const key of await coveredCsprojKeys(slnUri)) {
+      coveredCsproj.add(key);
     }
+  }
 
-    for (const slnUri of slnUris) {
-      const relativeDir = toPosixRelative(folder.uri.fsPath, path.dirname(slnUri.fsPath));
-      const info: SolutionInfo = {
-        kind: "solution",
-        name: basenameWithoutExtension(slnUri.fsPath),
-        uri: slnUri,
-        relativeDir: relativeDir || undefined,
-      };
-      items.push(new SolutionTreeItem(info));
-      for (const key of await coveredCsprojKeys(slnUri)) {
-        coveredCsproj.add(key);
-      }
+  for (const folder of folders) {
+    if ((await findSolutionsInFolder(folder)).length === 0) {
+      foldersWithoutSolution.push(folder);
     }
   }
 

@@ -8,7 +8,6 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 import { addPackage, removePackage, restore } from "../solutionExplorer/dotnetCli.js";
 import { getAssetsFilePath } from "../solutionExplorer/parsers/projectAssetsReader.js";
-import { findWorkspaceFiles } from "../solutionExplorer/solutionDiscovery.js";
 import {
   ApplyProgress,
   applyPackageWith,
@@ -211,14 +210,6 @@ export function applyUpdates(
   token?: vscode.CancellationToken,
 ): Promise<BatchEntryResult[]> {
   return applyUpdatesWith(dotnetOps, entries, onProgress, token);
-}
-
-/**
- * Finds the solution files in the workspace (matching the tree's discovery). Used when the manager is
- * opened without a solution context (e.g. the command palette).
- */
-export async function findWorkspaceSolutions(): Promise<vscode.Uri[]> {
-  return (await findWorkspaceFiles(["**/*.sln", "**/*.slnx"])).sort((a, b) => a.fsPath.localeCompare(b.fsPath));
 }
 
 function basename(uri: vscode.Uri): string {

@@ -79,7 +79,7 @@ The Visual Studio keys, in the Solution Explorer tree unless noted:
 | Delete (macOS: Cmd+Backspace) | Delete the selected node |
 | Shift+F2 | Quick Add — also from the editor, next to the open file |
 | Ctrl+; (macOS: Cmd+;) | Jump into the Run & Search bar's filter, from anywhere |
-| Ctrl+Shift+B (macOS: Cmd+Shift+B) | Build Solution, from anywhere. Without a `.sln`/`.slnx` it runs VS Code's own *Run Build Task*, as before. To keep VS Code's binding, remove this one in *Keyboard Shortcuts* |
+| Ctrl+Shift+B (macOS: Cmd+Shift+B) | Build Solution (the active solution), from anywhere. Without a `.sln`/`.slnx` it runs VS Code's own *Run Build Task*, as before. To keep VS Code's binding, remove this one in *Keyboard Shortcuts* |
 | Ctrl+C / Ctrl+X / Ctrl+V | Copy, cut, paste files and folders |
 | F5 / Ctrl+F5 | Debug / start the startup project |
 

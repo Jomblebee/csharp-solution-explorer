@@ -71,6 +71,12 @@
             "default": true,
             "description": "Automatically select the file of the active editor in the Solution Explorer tree."
           },
+          "csharpSolutionExplorer.solution": {
+            "type": "string",
+            "default": "",
+            "scope": "resource",
+            "markdownDescription": "The solution (`.sln`/`.slnx`) to open when you have not chosen one in this workspace yet, relative to the workspace folder or absolute — the repository's default, e.g. for a fresh clone or a rebuilt dev container. **Switch Solution…** remembers your own choice per workspace and wins over this setting. Leave empty to open the only solution, or to choose on the start page when there are several."
+          },
           "csharpSolutionExplorer.solutionDiscovery.exclude": {
             "type": "array",
             "items": {
@@ -188,7 +194,8 @@
           "csharpSolutionExplorer.languageServer.solutionPath": {
             "type": "string",
             "default": "",
-            "description": "Path to the specific solution (.sln / .slnx) to load, absolute or relative to the workspace root. Useful when several solutions exist. Leave empty to auto-pick the shallowest one. A non-existent path is ignored. Has no effect in the 'projects' or 'openProjects' load modes."
+            "markdownDescription": "Deprecated: use `#csharpSolutionExplorer.solution#`. Still read when that setting is empty.",
+            "markdownDeprecationMessage": "Use `#csharpSolutionExplorer.solution#` instead: the Solution Explorer and the language server now share one active solution."
           },
           "csharpSolutionExplorer.languageServer.diagnosticsScope": {
             "type": "string",
@@ -1286,7 +1293,8 @@
           "id": "csharpSolutionExplorer.runControlsView",
           "name": "Run & Search",
           "type": "webview",
-          "initialSize": 1
+          "initialSize": 1,
+          "when": "!csharpSolutionExplorer.solutionChoicePending"
         },
         {
           "id": "csharpSolutionExplorer.view",
@@ -1305,7 +1313,13 @@
     "viewsWelcome": [
       {
         "view": "csharpSolutionExplorer.view",
-        "contents": "No .sln file was found in this workspace.\n[Open Folder](command:vscode.openFolder)\nIf you have a solution file, open the folder that contains it."
+        "contents": "This folder contains several solutions. Choose the one to work on; it is remembered for this workspace.\n[Open Solution…](command:csharpSolutionExplorer.switchSolution)\nSwitch to another one later with the Switch Solution button in this view's title bar.",
+        "when": "csharpSolutionExplorer.solutionChoicePending"
+      },
+      {
+        "view": "csharpSolutionExplorer.view",
+        "contents": "No .sln file was found in this workspace.\n[Open Folder](command:vscode.openFolder)\nIf you have a solution file, open the folder that contains it.",
+        "when": "!csharpSolutionExplorer.solutionChoicePending"
       },
       {
         "view": "csharpSolutionExplorer.languageServerView",
@@ -1319,6 +1333,12 @@
       }
     ],
     "commands": [
+      {
+        "command": "csharpSolutionExplorer.switchSolution",
+        "title": "Switch Solution…",
+        "icon": "$(arrow-swap)",
+        "category": "C# Solution Explorer"
+      },
       {
         "command": "csharpSolutionExplorer.refresh",
         "title": "Refresh",
@@ -1701,6 +1721,11 @@
           "group": "navigation@10"
         },
         {
+          "command": "csharpSolutionExplorer.switchSolution",
+          "when": "view == csharpSolutionExplorer.view && !csharpSolutionExplorer.solutionChoicePending",
+          "group": "navigation@1"
+        },
+        {
           "command": "csharpSolutionExplorer.refresh",
           "when": "view == csharpSolutionExplorer.view",
           "group": "navigation"
@@ -1959,6 +1984,11 @@
           "command": "csharpSolutionExplorer.copyPath",
           "when": "view == csharpSolutionExplorer.view && (viewItem == csharpSolutionExplorer.solution || viewItem == csharpSolutionExplorer.folder || viewItem =~ /^csharpSolutionExplorer\\.file(\\.excluded)?$/ || viewItem =~ /^csharpSolutionExplorer\\.project(\\.nested)?$/)",
           "group": "5_clipboard@4"
+        },
+        {
+          "command": "csharpSolutionExplorer.switchSolution",
+          "when": "view == csharpSolutionExplorer.view && viewItem == csharpSolutionExplorer.solution",
+          "group": "9_solution"
         }
       ],
       "editor/title": [
