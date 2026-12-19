@@ -121,8 +121,10 @@ describe("serverSupportsRazorCohost", () => {
     assert.equal(serverSupportsRazorCohost("4.12.0-3.26274.2"), false);
   });
 
-  it("accepts the cohost-capable 5.8 / 5.9 / 5.10 lines at or above the minimum build", () => {
-    assert.equal(serverSupportsRazorCohost("5.10.0-1.26359.5"), true); // pinned default
+  it("accepts the cohost-capable 5.8 / 5.9 / 5.10 / 5.12 lines at or above the minimum build", () => {
+    assert.equal(serverSupportsRazorCohost(ROSLYN_LS_VERSION), true); // pinned default
+    assert.equal(serverSupportsRazorCohost("5.12.0-1.26452.1"), true);
+    assert.equal(serverSupportsRazorCohost("5.10.0-1.26359.5"), true);
     assert.equal(serverSupportsRazorCohost(RAZOR_COHOST_MIN_SERVER_VERSION), true); // 5.8.0-1.26262.10
     assert.equal(serverSupportsRazorCohost("5.8.0-1.26262.10"), true);
     assert.equal(serverSupportsRazorCohost("5.8.0-2.26300.1"), true);
