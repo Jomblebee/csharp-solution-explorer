@@ -19,11 +19,15 @@ updates:
         update-types: [minor, patch]
     ignore:
       # @types/node must describe the runtime the extension actually runs in — the VS Code
-      # extension host, which on the oldest editor we support (1.88) is Node 18. Types newer
-      # than the host let code compile against APIs that are missing at runtime, so major
-      # bumps here are a decision to make with an engines change, not a routine update.
+      # extension host, which on the oldest editor we support (engines.vscode 1.91) is Node 20.
+      # Types newer than the host let code compile against APIs that are missing at runtime, so
+      # major bumps here are a decision to make with an engines change, not a routine update.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+      # @types/vscode is pinned to engines.vscode for the same reason: newer types would let code
+      # call editor APIs that the oldest supported editor (VSCodium, Cursor and other Open VSX
+      # editors lag behind VS Code) does not have. Raise both together, on purpose.
+      - dependency-name: "@types/vscode"
 
   # The workflows pin floating major tags (@v4, @v2), which do not pick up new majors.
   - package-ecosystem: github-actions
