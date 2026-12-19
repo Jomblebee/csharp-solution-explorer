@@ -4,6 +4,14 @@ All notable changes to the "csharp-solution-explorer" extension will be document
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- **The Options panel opens again.** In 0.16.0 it failed with "Cannot destructure property
+  'renderNav' of 'window.CseOptionsNav'" because it loaded its navigation script from a path that
+  does not exist ([#57](https://github.com/Jomblebee/csharp-solution-explorer/issues/57)).
+
 ## [0.16.0] - 2026-08-08
 
 ### Added
