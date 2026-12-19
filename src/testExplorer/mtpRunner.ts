@@ -37,6 +37,7 @@ import { isActionNode, mtpNodesToResults } from "./mtpResults.js";
 import type { TrxTestResult } from "./trxParser.js";
 import { detachedSpawnOptions, killTree } from "../shared/killProcess.js";
 import { createTailBuffer } from "./hostOutput.js";
+import { createExitNotifier } from "./mtpExitNotifier.js";
 import { QUIET_ENV } from "./outputFilter.js";
 import { buildTestProject } from "./testProjectBuild.js";
 
@@ -161,6 +162,9 @@ function runMtpSession(program: string, params: MtpSessionParams, collected: Mtp
     let settled = false;
     let cancelSub: vscode.Disposable | undefined;
     let connectTimer: NodeJS.Timeout | undefined;
+    const notifyExit = createExitNotifier(async () => {
+      await connection?.sendNotification(MTP_METHODS.exit, {});
+    });
 
     const cleanup = (): void => {
       cancelSub?.dispose();
@@ -168,12 +172,8 @@ function runMtpSession(program: string, params: MtpSessionParams, collected: Mtp
         clearTimeout(connectTimer);
       }
       // Ask the host to exit gracefully before we tear down (important on cancel, where the normal
-      // `exit` send in onConnected never ran). Best-effort — the connection may already be closing.
-      try {
-        void connection?.sendNotification(MTP_METHODS.exit, {});
-      } catch {
-        /* ignore */
-      }
+      // `exit` send in onConnected never ran). A no-op when onConnected already sent it.
+      void notifyExit();
       try {
         connection?.dispose();
       } catch {
@@ -329,13 +329,8 @@ function runMtpSession(program: string, params: MtpSessionParams, collected: Mtp
       // cannot hang the session.
       await Promise.race([completed, delay(2000)]);
 
-      // Await the exit send before tearing down the socket, so the write can't race the dispose into
-      // an unhandled ERR_STREAM_DESTROYED. A failure here just means the host already went away.
-      try {
-        await connection.sendNotification(MTP_METHODS.exit, {});
-      } catch {
-        /* host already closing */
-      }
+      // Await the exit send before tearing down the socket, so the write can't race the dispose.
+      await notifyExit();
       done(true);
     }
   });
