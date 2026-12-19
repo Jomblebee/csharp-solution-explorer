@@ -12,6 +12,7 @@ import {
   TargetProject,
 } from "../solutionExplorer/workspaceProjects.js";
 import { getStartupProjectFsPath } from "../solutionExplorer/launchProfiles/launchProfileState.js";
+import { getBuildConfiguration } from "../solutionExplorer/buildConfiguration/buildConfigurationState.js";
 import { makeReporter } from "../shared/httpDownload.js";
 import { buildLaunchConfig, DEBUG_TYPE, NetcoredbgLaunchConfig } from "./debugConfig.js";
 import { CONFIG_SECTION, shouldOfferConfigurations } from "./debugSettings.js";
@@ -168,7 +169,8 @@ export class NetcoredbgConfigurationProvider implements vscode.DebugConfiguratio
       return undefined;
     }
     const project = projectFromUri(vscode.Uri.file(partial.project));
-    const configuration = partial.configuration ?? "Debug";
+    // A launch.json "configuration" outranks the configuration chosen in the status bar.
+    const configuration = partial.configuration ?? getBuildConfiguration();
 
     try {
       const log = (line: string): void => this.output.appendLine(line);

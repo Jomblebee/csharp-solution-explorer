@@ -19,6 +19,7 @@ import {
   TargetProject,
 } from "../../solutionExplorer/workspaceProjects.js";
 import { getStartupProjectFsPath } from "../../solutionExplorer/launchProfiles/launchProfileState.js";
+import { getBuildConfiguration } from "../../solutionExplorer/buildConfiguration/buildConfigurationState.js";
 import { spawnForAttach, TerminalHost } from "./attachTerminal.js";
 import { releaseDebugTerminal } from "./integratedTerminal.js";
 import { discardAttachToken, newAttachToken } from "./attachRestart.js";
@@ -63,7 +64,7 @@ export async function startDebuggingInExternalTerminal(
     output.appendLine(line);
   };
 
-  const configuration = "Debug";
+  const configuration = getBuildConfiguration();
   // Returns false (after reporting) when the build failed and debugging must not start.
   const buildFirst = (): Promise<boolean> =>
     recordingBuild(project.uri.fsPath, configuration, framework, async () => {

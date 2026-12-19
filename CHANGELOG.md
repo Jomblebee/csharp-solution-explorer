@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **Build configuration picker.** A status bar item left of the startup project shows the active
+  configuration (`Debug` by default) and switches it, like Visual Studio's toolbar dropdown:
+  `Debug`, `Release` and any `<Configurations>` the startup project declares. The choice is kept per
+  workspace and passed as `-c` to debug starts and to Build, Rebuild, Run, Test and Clean. Adopted
+  from the community fork by Andrea Bruno, with a status bar item instead of its webview toolbar.
 - **F5 skips the build when nothing changed.** A fast up-to-date check, like Visual Studio's,
   compares the input files of the startup project and everything it references with what the last
   successful build saw before calling `dotnet build`; when none changed, appeared or disappeared,

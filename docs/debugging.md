@@ -33,6 +33,12 @@ takeover off.
   Project**. "Run without a launch profile" and "Use the default profile" are offered too. Profiles
   whose `commandName` isn't `Project` (e.g. `IISExpress`) are listed but can't be selected — they
   need Windows-only tooling.
+- **Build configuration**: a third status bar item, left of the startup project, shows the active
+  configuration (`Debug` by default) and opens a picker on click (**Select Build Configuration…** in
+  the Command Palette). It offers `Debug`, `Release` and whatever the startup project declares in
+  `<Configurations>`. The choice is kept per workspace and passed as `-c` to every debug start and to
+  Build, Rebuild, Run, Test and Clean from the tree. A `"configuration"` field in `launch.json` still
+  wins for that configuration.
 - **Debug Startup Project in External Terminal** (editor title bar, view toolbar, Command
   Palette): netcoredbg has no way to show a *debugged* program's real console — everything it
   launches funnels into the Debug Console, breaking interactive input (`Console.ReadLine()`) and
