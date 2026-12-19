@@ -79,6 +79,12 @@
             "default": [],
             "scope": "resource",
             "markdownDescription": "Glob patterns, relative to the workspace folder, for files and folders to skip when looking for solutions and projects — e.g. `artifacts/**` or `**/.claude/worktrees/**`. A folder name or path without `/**` also hides everything below it. Applies to the Solution Explorer tree, the language server's solution pick, the test explorer, the NuGet manager and the .NET SDK check. Enabled `#files.exclude#` entries and `bin`, `obj`, `node_modules`, `.git` and `.vs` folders are always skipped."
+          },
+          "csharpSolutionExplorer.solutionDiscovery.respectGitIgnore": {
+            "type": "boolean",
+            "default": true,
+            "scope": "resource",
+            "markdownDescription": "Leave out solutions and projects that git ignores (`.gitignore`, `.git/info/exclude`, global excludes), such as git worktrees under `.claude/worktrees` or copies under an ignored `artifacts` folder. Git itself decides, so the rules apply exactly as for `git status`; a file git tracks is never hidden. Without git or outside a repository nothing is filtered. Applies wherever `#csharpSolutionExplorer.solutionDiscovery.exclude#` does."
           }
         }
       },

@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Solutions and projects that git ignores are left out.** A repository with git worktrees under
+  `.claude/worktrees` or old copies under an ignored `artifacts` folder showed each copy as a
+  solution of its own in the tree, and the Test Explorer, the NuGet manager, the language server's
+  solution pick and Add Project Reference saw them too. Git decides (`git check-ignore`), so
+  `.gitignore` at any depth, `.git/info/exclude` and global excludes count as for `git status`; a
+  tracked file is never hidden, and without git or outside a repository nothing changes. Turn it off
+  with `csharpSolutionExplorer.solutionDiscovery.respectGitIgnore`.
+
 ### Fixed
 
 - Test runs on Microsoft.Testing.Platform no longer leave an unhandled `ERR_STREAM_DESTROYED` error
