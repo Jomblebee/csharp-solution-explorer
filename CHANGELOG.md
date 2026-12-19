@@ -126,6 +126,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Security
 
+- The build and packaging tools move to patched releases, so `npm audit` reports no
+  vulnerabilities for the repository at all. `@vscode/vsce` 4 (packaging) drops `glob` and `cheerio`
+  and with them the vulnerable `glob` 13 and `css-what` 6; its `minimatch` is pinned to the
+  project's 11.0.19 through an npm override. `typescript-eslint` 8.76 and `eslint` 10.17 bring
+  `minimatch` 11 and `cross-spawn` 7.1. None of these ship in the extension; the packaged VSIX
+  contains the same files as before.
 - The language client moves to `vscode-languageclient` 12 and `vscode-jsonrpc` 10, so the extension
   no longer ships `minimatch` 10.2.6 (denial of service via crafted glob patterns) inside the client
   and picks up `semver` 7.8.6 (regular expression denial of service in range parsing). The client
