@@ -1,0 +1,111 @@
+import * as assert from "node:assert/strict";
+import { rmSync, writeFileSync } from "node:fs";
+import * as path from "node:path";
+import * as vscode from "vscode";
+import { outputChannelText, test, waitFor } from "./harness";
+
+const workspace = (): string => process.env.CSE_IT_WORKSPACE ?? "";
+const FORMAT_OPTIONS: vscode.FormattingOptions = { tabSize: 4, insertSpaces: true };
+
+async function openFile(relative: string, text?: string): Promise<vscode.TextDocument> {
+  const file = path.join(workspace(), relative);
+  if (text !== undefined) {
+    writeFileSync(file, text);
+  }
+  const document = await vscode.workspace.openTextDocument(vscode.Uri.file(file));
+  await vscode.window.showTextDocument(document);
+  return document;
+}
+
+/**
+ * Runs `body` against a scratch file and removes the file afterwards, so later tests (the Test
+ * Explorer builds the whole solution) never see a deliberately broken or messy source.
+ */
+async function withScratchFile(relative: string, text: string, body: (document: vscode.TextDocument) => Promise<void>): Promise<void> {
+  const document = await openFile(relative, text);
+  try {
+    await body(document);
+  } finally {
+    await vscode.commands.executeCommand("workbench.action.revertAndCloseActiveEditor");
+    rmSync(document.fileName, { force: true });
+  }
+}
+
+async function format(document: vscode.TextDocument): Promise<string> {
+  const edits = await waitFor(`format edits for ${path.basename(document.fileName)}`, 60_000, async () => {
+    const result = await vscode.commands.executeCommand<vscode.TextEdit[] | undefined>(
+      "vscode.executeFormatDocumentProvider",
+      document.uri,
+      FORMAT_OPTIONS,
+    );
+    return result && result.length > 0 ? result : undefined;
+  });
+  const edit = new vscode.WorkspaceEdit();
+  edit.set(document.uri, edits);
+  assert.ok(await vscode.workspace.applyEdit(edit), "applying the format edits failed");
+  return document.getText().replace(/\r\n/g, "\n");
+}
+
+test("language server loads the solution and answers for a C# file", 600_000, async () => {
+  const document = await openFile("src/TaskFlow.Domain/Entities/Tag.cs");
+  const symbols = await waitFor("document symbols from the language server", 590_000, async () => {
+    const result = await vscode.commands.executeCommand<vscode.DocumentSymbol[] | undefined>(
+      "vscode.executeDocumentSymbolProvider",
+      document.uri,
+    );
+    return result && result.length > 0 ? result : undefined;
+  });
+  const names: string[] = [];
+  const collect = (list: vscode.DocumentSymbol[]): void => {
+    for (const symbol of list) {
+      names.push(symbol.name.split(" : ")[0]);
+      collect(symbol.children);
+    }
+  };
+  collect(symbols);
+  for (const expected of ["Tag", "Id", "Name", "Tasks"]) {
+    assert.ok(names.includes(expected), `symbol ${expected} missing in ${names.join(", ")}`);
+  }
+  assert.match(outputChannelText("C# Language Server"), /\S/, "the C# Language Server channel wrote nothing");
+});
+
+test("reports a compile error in a new file", 180_000, async () => {
+  await withScratchFile(
+    "src/TaskFlow.Domain/Broken.cs",
+    'namespace TaskFlow.Domain;\n\npublic class Broken\n{\n    public int Count() => "text";\n}\n',
+    async (document) => {
+      const diagnostic = await waitFor("CS0029 in Broken.cs", 170_000, () =>
+        vscode.languages.getDiagnostics(document.uri).find((d) => {
+          const code = typeof d.code === "object" ? d.code.value : d.code;
+          return String(code) === "CS0029";
+        }),
+      );
+      assert.equal(diagnostic.severity, vscode.DiagnosticSeverity.Error);
+      assert.equal(diagnostic.range.start.line, 4);
+    },
+  );
+});
+
+test("formats a C# file", 120_000, async () => {
+  await withScratchFile(
+    "src/TaskFlow.Domain/Messy.cs",
+    "namespace TaskFlow.Domain;\n\npublic class Messy\n{\npublic int One( )\n{\nreturn 1 ;\n}\n}\n",
+    async (document) => {
+      const text = await format(document);
+      assert.match(text, /public class Messy\n\{\n {4}public int One\(\)\n {4}\{\n {8}return 1;\n {4}\}\n\}/);
+    },
+  );
+});
+
+test("formats a Razor file", 180_000, async () => {
+  await withScratchFile(
+    "src/TaskFlow.Web/Components/Messy.razor",
+    "<div>\n<p>@count</p>\n</div>\n\n@code {\nprivate int count=1;\n}\n",
+    async (document) => {
+      assert.equal(document.languageId, "aspnetcorerazor");
+      const text = await format(document);
+      assert.match(text, /^ {4}<p>@count<\/p>$/m, "the HTML part was not indented");
+      assert.match(text, /^ {4}private int count = 1;$/m, "the C# part was not formatted");
+    },
+  );
+});

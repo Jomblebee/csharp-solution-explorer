@@ -1,0 +1,13 @@
+// Entry point VS Code loads through --extensionTestsPath. The imports register the tests in the
+// order they run: the language-server tests rely on the activation test having waited for the
+// extension, the later ones on the server that the first language-server test waited for.
+
+import { runAll } from "./harness";
+import "./activation";
+import "./languageServer";
+import "./testExplorer";
+import "./debugging";
+
+export async function run(): Promise<void> {
+  await runAll(process.env.CSE_IT_GREP ?? "");
+}
