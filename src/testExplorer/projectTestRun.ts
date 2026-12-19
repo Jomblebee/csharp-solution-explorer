@@ -16,6 +16,7 @@ import { runTests, type TestRunOutcome } from "./dotnetTestRunner.js";
 import { buildFqnFilter } from "./dotnetTestArgs.js";
 import { debugTestProject } from "./debugTestRun.js";
 import { runMtpTests } from "./mtpRunner.js";
+import { buildTestProject } from "./testProjectBuild.js";
 import { CoverageStore, readCoverageReports } from "./coverageReport.js";
 import { createLineSplitter, type TestOutputLevel } from "./outputFilter.js";
 import { reportNode, reportResults, type TestReportContext } from "./testItems.js";
@@ -99,6 +100,17 @@ export async function runProjectSelection(ctx: RunContext, mtp: boolean): Promis
   // runs but writes no report), keeping behaviour consistent with the MTP branch's coverage gate.
   const collectCoverage = coverage && coverageSupported;
   const filter = selection === "ALL" ? undefined : buildFqnFilter(index.fqnsFor(selection));
+  // Built through the shared queue first, then `dotnet test --no-build`: left to itself, `dotnet test`
+  // would build next to the other projects of the same run and collide on their shared references.
+  const built = await buildTestProject(project, framework, output);
+  if (!built.ok) {
+    reportResults(ctx, [], false, built.output);
+    announce(summaryLine([], Date.now() - startedAt));
+    return;
+  }
+  if (token.isCancellationRequested) {
+    return;
+  }
   const resultsDir = await makeResultsDir();
   try {
     const outcome = debug
@@ -166,6 +178,7 @@ async function runVsTest(opts: RunVsTestOptions): Promise<TestRunOutcome> {
       filter: opts.filter,
       coverage: opts.coverage,
       level: opts.level,
+      noBuild: true,
       onSpawn: (child) => {
         killChild = () => killTree(child);
       },

@@ -22,10 +22,7 @@ import {
   SocketMessageWriter,
   type MessageConnection,
 } from "vscode-jsonrpc/node";
-import { build } from "../solutionExplorer/dotnetCli.js";
-import { reportBuildProblems } from "../solutionExplorer/buildProblems/buildProblems.js";
 import { msbuildNodeEnv } from "../shared/msbuild.js";
-import { makeReporter } from "../shared/httpDownload.js";
 import { queryProjectOutput } from "../debug/projectOutput.js";
 import type { TargetProject } from "../solutionExplorer/workspaceProjects.js";
 import {
@@ -41,6 +38,7 @@ import type { TrxTestResult } from "./trxParser.js";
 import { detachedSpawnOptions, killTree } from "../shared/killProcess.js";
 import { createTailBuffer } from "./hostOutput.js";
 import { QUIET_ENV } from "./outputFilter.js";
+import { buildTestProject } from "./testProjectBuild.js";
 
 export interface MtpRunResult {
   ok: boolean;
@@ -127,13 +125,7 @@ async function buildAndResolve(
   framework: string | undefined,
   output: vscode.OutputChannel,
 ): Promise<{ ok: boolean; program: string; output: string }> {
-  output.appendLine(`Building ${project.name}…`);
-  const buildResult = await vscode.window.withProgress(
-    { location: vscode.ProgressLocation.Notification, title: `Building ${project.name}…`, cancellable: false },
-    (progress) => build(project.uri.fsPath, { framework, configuration: "Debug", onProgress: makeReporter(progress) }),
-  );
-  output.appendLine(buildResult.output);
-  reportBuildProblems(buildResult.output);
+  const buildResult = await buildTestProject(project, framework, output);
   if (!buildResult.ok) {
     return { ok: false, program: "", output: buildResult.output };
   }

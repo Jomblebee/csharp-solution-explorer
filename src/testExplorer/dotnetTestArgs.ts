@@ -7,7 +7,8 @@ import type { TestOutputLevel } from "./outputFilter.js";
 /**
  * Argv for `dotnet test <target> --logger trx --results-directory <dir>`, adding `-f <framework>`
  * only when a framework is given (single-target projects must not receive a `--framework` flag) and
- * `--filter <expr>` only when a non-empty filter expression is given.
+ * `--filter <expr>` only when a non-empty filter expression is given, and `--no-build` when the
+ * project was already built.
  *
  * `level` controls how chatty the run is. `-v:q` silences the MSBuild half (restore + build spam);
  * because that also mutes the console logger, the logger's verbosity is set explicitly rather than
@@ -20,8 +21,14 @@ export function buildTestArgs(
   filter?: string,
   coverage?: boolean,
   level: TestOutputLevel = "full",
+  noBuild = false,
 ): string[] {
   const args = ["test", targetFsPath, "--logger", "trx", "--results-directory", resultsDir, "--nologo"];
+  if (noBuild) {
+    // The caller built the project through the shared build queue; `dotnet test` must not build
+    // again next to another project's build.
+    args.push("--no-build");
+  }
   if (level !== "full") {
     args.push("-v:q", "--logger", `console;verbosity=${level === "summary" ? "quiet" : "normal"}`);
   }
