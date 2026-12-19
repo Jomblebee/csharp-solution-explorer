@@ -15,8 +15,12 @@ its own `launch.json` — turn off `csharpSolutionExplorer.debug.ignoreLaunchJso
 `launch.json` the escape hatch again, or `csharpSolutionExplorer.debug.handleF5` to turn the whole
 takeover off.
 
-- **Ctrl+F5** (**Cmd+F5** on macOS) runs the startup project without debugging, in a real external
-  terminal.
+- **Ctrl+F5** (**Cmd+F5** on macOS) runs the startup project in the terminal
+  `csharpSolutionExplorer.debug.f5Console` selects — an external OS window by default, the
+  integrated terminal when it is set to `integratedTerminal`. VS Code still holds a session, so the
+  Stop and Restart toolbar works on the running program; a plain `dotnet run` could not be driven
+  from there. To run the program with nothing attached at all, use **Run in External Terminal** from
+  a project's context menu.
 - **Startup project & launch profile**: two status bar items — startup project on the left,
   launch profile on its right — each a single click into its own picker, or use **Set as Startup
   Project** / **Select Launch Profile…** from a project's context menu. Launch profiles come

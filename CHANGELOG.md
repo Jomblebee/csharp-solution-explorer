@@ -60,6 +60,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   cache-key bypass in its shared matcher cache) and `brace-expansion` to 5.0.13; the build and test
   tooling picks up fixes for `undici`, `qs`, `js-yaml`, `fast-uri`, `markdown-it` and others.
 
+### Changed
+
+- **Ctrl+F5 now follows `csharpSolutionExplorer.debug.f5Console`** instead of always opening an
+  external OS terminal, and VS Code keeps a session for the running program so the Stop and Restart
+  toolbar applies to it. `internalConsole` has no terminal to spawn into, so Ctrl+F5 treats it as
+  `externalTerminal`. Setting `f5Console` to `integratedTerminal` is what makes Ctrl+F5 usable where
+  no OS terminal can be opened, a dev container being the obvious case. **Run in External Terminal**
+  (project context menu) still runs the program with nothing attached.
+
 ## [0.16.0] - 2026-08-08
 
 ### Added
