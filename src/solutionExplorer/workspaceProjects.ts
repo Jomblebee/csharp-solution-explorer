@@ -11,7 +11,11 @@ import {
 import { ASPNETCORE_ENVIRONMENT } from "./parsers/launchSettingsReader.js";
 import { getStartupProjectFsPath, setStartupProject } from "./launchProfiles/launchProfileState.js";
 import { describeActiveProfile } from "./launchProfiles/launchProfileCommands.js";
-import { findWorkspaceFiles } from "./solutionDiscovery.js";
+import { existsSync } from "node:fs";
+import { findSolutionsInFolder, findWorkspaceFiles } from "./solutionDiscovery.js";
+import { getActiveSolution } from "./activeSolution/activeSolution.js";
+import { scopeProjects } from "./activeSolution/solutionScope.js";
+import { parseSolutionProjects } from "../nuget/solutionProjects.js";
 
 export interface TargetProject {
   name: string;
@@ -19,10 +23,42 @@ export interface TargetProject {
   rootDir: vscode.Uri;
 }
 
-/** All projects in the workspace, sorted by name. Shared with the debugger's project picker. */
+/**
+ * The projects of the active solution (plus those of workspace folders without any solution), or
+ * every project when the workspace has no solution; sorted by name. Shared by the Test Explorer, the
+ * startup and debug pickers, Properties, New File and Add Project Reference.
+ */
 export async function findWorkspaceProjects(): Promise<TargetProject[]> {
+  const resolution = await getActiveSolution().refresh();
   const uris = await findWorkspaceFiles(["**/*.{csproj,fsproj,vbproj}"]);
-  return uris.map(toTargetProject).sort((a, b) => a.name.localeCompare(b.name));
+  let solutionProjects: string[] = [];
+  const foldersWithoutSolution: string[] = [];
+  if (resolution.kind === "active") {
+    solutionProjects = await readSolutionProjects(resolution.solution);
+    for (const folder of vscode.workspace.workspaceFolders ?? []) {
+      if ((await findSolutionsInFolder(folder)).length === 0) {
+        foldersWithoutSolution.push(folder.uri.fsPath);
+      }
+    }
+  }
+  const files = scopeProjects({
+    resolution,
+    workspaceProjects: uris.map((uri) => uri.fsPath),
+    solutionProjects,
+    foldersWithoutSolution,
+    exists: existsSync,
+  });
+  return files.map((file) => toTargetProject(vscode.Uri.file(file))).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** The solution's project paths relative to its directory; empty when the file cannot be read. */
+async function readSolutionProjects(solution: string): Promise<string[]> {
+  try {
+    const text = new TextDecoder().decode(await vscode.workspace.fs.readFile(vscode.Uri.file(solution)));
+    return parseSolutionProjects(text, solution.toLowerCase().endsWith(".slnx")).map((p) => p.relativePath);
+  } catch {
+    return [];
+  }
 }
 
 export function projectFromUri(uri: vscode.Uri): TargetProject {

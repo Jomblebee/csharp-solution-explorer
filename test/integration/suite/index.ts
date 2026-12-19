@@ -9,6 +9,7 @@ import "./languageServer";
 import "./testExplorer";
 import "./debugging";
 import "./discovery";
+import "./activeSolutionSwitch";
 
 export async function run(): Promise<void> {
   await runAll(process.env.CSE_IT_GREP ?? "", process.env.CSE_IT_SCENARIO ?? "several");

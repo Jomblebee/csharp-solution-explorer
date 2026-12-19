@@ -2,9 +2,10 @@
 
 # Test Explorer
 
-C# test projects appear in VS Code's native **Testing** view. They are found by scanning the
-workspace for `*.csproj`, `*.fsproj` and `*.vbproj` — not by reading the `.sln`/`.slnx` — and a
-project counts as a test project when it sets `<IsTestProject>true</IsTestProject>` or references a
+C# test projects appear in VS Code's native **Testing** view. They are the test projects of the
+[active solution](settings.md#the-active-solution), plus those of workspace folders without any
+solution; a workspace with no solution at all is scanned for `*.csproj`, `*.fsproj` and `*.vbproj`
+instead. Switching the solution switches the list. A project counts as a test project when it sets `<IsTestProject>true</IsTestProject>` or references a
 package whose name contains `Microsoft.NET.Test.Sdk`, `xunit`, `nunit`, `mstest` or `tunit`. That
 covers xUnit (v2 and v3), MSTest, NUnit and TUnit. The check reads the project file as text, with no
 MSBuild evaluation, which keeps it cheap enough to redo whenever a project file changes.

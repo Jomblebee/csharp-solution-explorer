@@ -16,6 +16,7 @@ import { ensureCoveragePackages, type CoverageCandidate } from "./coverageProvis
 import { discoverMtpTests } from "./mtpRunner.js";
 import { isMtpProject } from "./mtpProjectClassifier.js";
 import { findTestProjects } from "./testProjects.js";
+import { getActiveSolution } from "../solutionExplorer/activeSolution/activeSolution.js";
 import { TestItemIndex, ensureMethodItem } from "./testItems.js";
 import { errorText } from "../shared/errorText.js";
 
@@ -38,6 +39,8 @@ export class TestProjectRegistry implements vscode.Disposable {
   // flight, which would then touch the disposed controller. `dispose` cancels both.
   private readonly debouncedRefresh: Debounced<[]>;
   private readonly debouncedInvalidate: DebouncedCollector<string>;
+  /** Stops listening for a switch of the active solution. */
+  private readonly stopFollowingSolution: () => void;
 
   constructor(
     private readonly controller: vscode.TestController,
@@ -54,6 +57,8 @@ export class TestProjectRegistry implements vscode.Disposable {
     this.projectWatcher.onDidCreate(onProjectEvent);
     this.projectWatcher.onDidDelete(onProjectEvent);
     this.projectWatcher.onDidChange(onProjectEvent);
+    // Open Solution… / Switch Solution…: list the test projects of the new solution.
+    this.stopFollowingSolution = getActiveSolution().onDidChange(() => this.debouncedRefresh());
 
     // Collecting rather than debouncing: saving two files at once is two events, and a plain debounce
     // would keep only the last path — leaving the other project on a stale discovery.
@@ -165,6 +170,7 @@ export class TestProjectRegistry implements vscode.Disposable {
     // it would run against a controller that is already gone.
     this.debouncedRefresh.cancel();
     this.debouncedInvalidate.cancel();
+    this.stopFollowingSolution();
     this.projectWatcher.dispose();
     this.sourceWatcher.dispose();
   }

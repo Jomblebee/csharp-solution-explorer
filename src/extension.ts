@@ -17,6 +17,8 @@ import { SolutionTreeDragAndDropController } from "./solutionExplorer/tree/dragA
 import {
   disposeLaunchProfileState,
   initLaunchProfileState,
+  setStartupScope,
+  getStartupProjectFsPath,
   onDidChangeLaunchProfileState,
 } from "./solutionExplorer/launchProfiles/launchProfileState.js";
 import { LaunchProfileStatusBar } from "./solutionExplorer/launchProfiles/launchProfileStatusBar.js";
@@ -28,7 +30,9 @@ import {
 import { SELECT_BUILD_CONFIGURATION_COMMAND_ID } from "./solutionExplorer/types.js";
 import { SolutionTreeDataProvider } from "./solutionExplorer/tree/solutionTreeDataProvider.js";
 import { SolutionExplorerTreeItem } from "./solutionExplorer/tree/treeItems.js";
+import { findWorkspaceProjects } from "./solutionExplorer/workspaceProjects.js";
 import { initActiveSolution } from "./solutionExplorer/activeSolution/activeSolution.js";
+import type { ActiveSolutionState } from "./solutionExplorer/activeSolution/activeSolutionState.js";
 
 export function activate(context: vscode.ExtensionContext): void {
   // Must precede everything that spawns `dotnet`: the build settings decide the environment those
@@ -66,10 +70,14 @@ export function activate(context: vscode.ExtensionContext): void {
     onDidChangeLaunchProfileState(() => provider.refresh()),
     // Show the chosen solution (or the start page) as soon as the choice changes.
     { dispose: activeSolution.onDidChange(() => provider.refresh()) },
+    // Every solution has its own startup project, as in Visual Studio.
+    { dispose: activeSolution.onDidChange(() => followStartupScope(activeSolution)) },
     // Read-only view of the active solution for the integration tests (hidden from the palette).
-    vscode.commands.registerCommand("csharpSolutionExplorer.internal.activeSolution", () => ({
+    vscode.commands.registerCommand("csharpSolutionExplorer.internal.activeSolution", async () => ({
       resolution: activeSolution.current,
       choicePending: activeSolution.choicePending,
+      projects: (await findWorkspaceProjects()).map((project) => project.name),
+      startupProject: getStartupProjectFsPath(),
     })),
     { dispose: disposeLaunchProfileState },
     { dispose: disposeBuildConfiguration },
@@ -92,6 +100,8 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
   );
 
+  void activeSolution.refresh().then(() => followStartupScope(activeSolution));
+
   // The bundled C# language server (Roslyn): downloads on first use and runs unless the Microsoft
   // C# extension is present. Best-effort — never blocks activation of the Solution Explorer.
   activateLanguageServer(context);
@@ -106,6 +116,16 @@ export function activate(context: vscode.ExtensionContext): void {
 
   // Non-blocking, best-effort: warn once at startup if no SDK matching the solution's needs is installed.
   void checkDotnetSdk();
+}
+
+/**
+ * Shows the active solution's own startup project. While a choice is pending nothing changes, so the
+ * solution picked next gets its own (or the one from before per-solution startup projects).
+ */
+function followStartupScope(activeSolution: ActiveSolutionState): void {
+  if (!activeSolution.choicePending) {
+    setStartupScope(activeSolution.activeSolution);
+  }
 }
 
 /**

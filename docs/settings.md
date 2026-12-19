@@ -73,7 +73,11 @@ the language server loads it, and Build Solution (Ctrl+Shift+B) and the NuGet ma
   container. Your own choice wins over it.
 - The deprecated `csharpSolutionExplorer.languageServer.solutionPath` is still read while the new
   setting is empty.
-- Folders without any solution still show their projects directly, as before.
+- The Test Explorer, the startup project and debug pickers, Properties, New File and Add Project
+  Reference offer the active solution's projects only; a project in no solution is not listed.
+- Every solution keeps its own startup project; switching brings it back.
+- Folders without any solution still show their projects directly, as before, and they stay in the
+  pickers and the Test Explorer.
 
 ## Hiding solutions
 
