@@ -1,6 +1,7 @@
 # Contributing
 
-Thanks for taking the time. This is a small project, so the process is short.
+Thanks for taking the time. This is a small project, so the process is short. Please keep to the
+[code of conduct](CODE_OF_CONDUCT.md).
 
 ## Setup
 
