@@ -53,6 +53,8 @@ import { readDeclaredConfigurations } from "../buildConfiguration/buildConfigura
 export const RUN_CONTROLS_VIEW_ID = "csharpSolutionExplorer.runControlsView";
 /** Clears an active file filter (title-bar ✕ and the bar's own ✕/Esc). */
 export const CLEAR_FILE_SEARCH_COMMAND_ID = "csharpSolutionExplorer.search.clear";
+/** Puts the cursor into the bar's filter input (Ctrl+;). */
+export const FOCUS_FILE_SEARCH_COMMAND_ID = "csharpSolutionExplorer.search.focus";
 /** Context key set while the file filter is active; drives the title-bar clear button. */
 export const SEARCH_ACTIVE_CONTEXT_KEY = "csharpSolutionExplorer.searchActive";
 /** The extension's own F5 path — debugs the startup project (VS Code's own start when the bundled debugger is off). */
@@ -86,6 +88,11 @@ export function registerRunControls(
       webviewOptions: { retainContextWhenHidden: true },
     }),
     vscode.commands.registerCommand(CLEAR_FILE_SEARCH_COMMAND_ID, () => applyFilter("")),
+    // Ctrl+; as in Visual Studio: jump into the Solution Explorer's search box.
+    vscode.commands.registerCommand(FOCUS_FILE_SEARCH_COMMAND_ID, async () => {
+      await vscode.commands.executeCommand(`${RUN_CONTROLS_VIEW_ID}.focus`);
+      bar.focusFilter();
+    }),
   );
 
   // Search/filter status → the tree's message line and the searchActive context key.
@@ -216,6 +223,8 @@ interface RunAndSearchState {
  */
 class RunAndSearchViewProvider implements vscode.WebviewViewProvider {
   private webviewView: vscode.WebviewView | undefined;
+  /** Set when Ctrl+; arrives before the view exists; the view's "ready" message delivers it. */
+  private focusFilterWhenReady = false;
 
   constructor(
     private readonly onFilterText: (text: string) => void,
@@ -252,6 +261,11 @@ class RunAndSearchViewProvider implements vscode.WebviewViewProvider {
           setBuildConfiguration(message.value);
         } else if (message.type === "filter" && typeof message.value === "string") {
           this.onFilterText(message.value);
+        } else if (message.type === "ready") {
+          if (this.focusFilterWhenReady) {
+            this.focusFilterWhenReady = false;
+            void webviewView.webview.postMessage({ type: "focusFilter" });
+          }
         } else if (message.type === "revealActive") {
           this.onRevealActive();
         } else if (message.type === "setAutoReveal" && typeof message.value === "boolean") {
@@ -268,6 +282,15 @@ class RunAndSearchViewProvider implements vscode.WebviewViewProvider {
   }
 
   /** Host → view: clear the filter input (after Esc/✕/title-bar clear). */
+  /** Host → view: put the cursor into the filter input (Ctrl+;), once the view's script runs. */
+  focusFilter(): void {
+    if (this.webviewView) {
+      void this.webviewView.webview.postMessage({ type: "focusFilter" });
+    } else {
+      this.focusFilterWhenReady = true;
+    }
+  }
+
   setFilter(text: string): void {
     this.webviewView?.webview.postMessage({ type: "filterText", text });
   }
@@ -638,8 +661,12 @@ function buildRunAndSearchHtml(): string {
         setTrack(message.autoReveal === true);
       } else if (message.type === "filterText") {
         setFilterValue(message.text || "");
+      } else if (message.type === "focusFilter") {
+        filter.focus();
+        filter.select();
       }
     });
+    vscode.postMessage({ type: "ready" });
   })();
 </script>
 </body>

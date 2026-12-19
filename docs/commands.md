@@ -50,6 +50,7 @@
 - **New Item submenu**: prompts for a name and creates the file in the target folder. The namespace is derived automatically from the project name and folder path. All templates are configurable — see [Settings](settings.md).
 - **New Razor Component…**: enforces the Blazor convention that component names start with an uppercase letter.
 - **New File…**: accepts any filename with extension and creates an empty file.
+- **Quick Add…** (Shift+F2, first entry of the New Item submenu): one input creates the file and any missing folders, like Visual Studio's *Add New File*. `Models/Order.cs` or just `Order` gives a class (with the namespace of its folder), `IOrderRepository` an interface, `Pages/OrderList.razor` a component, any other extension an empty file, and `Dto/` only folders. It adds to the selected node (a file's own folder), else to the active editor's folder, else to the startup project.
 - **Rename**: updates the solution file entry and root folder when renaming a project or Solution Folder.
 - **Delete**: moves files and folders to trash; removes the project or Solution Folder entry from the solution file.
 - **Remove from Solution**: removes the project reference from the solution file without deleting files on disk.
@@ -67,6 +68,20 @@
   `csharpSolutionExplorer.testExplorer.dashboard` says otherwise; the command exists for reopening it
   after the tab was closed. See [Test Explorer](test-explorer.md).
 - **Options...**: opens this extension's settings as an editor tab, grouped into cards with a User/Workspace switcher, search and per-setting reset. The gear icon next to it opens VS Code's built-in Settings editor instead — see [Settings](settings.md).
+
+## Keyboard shortcuts
+
+The Visual Studio keys, in the Solution Explorer tree unless noted:
+
+| Key | Does |
+| --- | --- |
+| F2 (macOS: Enter) | Rename the selected node |
+| Delete (macOS: Cmd+Backspace) | Delete the selected node |
+| Shift+F2 | Quick Add — also from the editor, next to the open file |
+| Ctrl+; (macOS: Cmd+;) | Jump into the Run & Search bar's filter, from anywhere |
+| Ctrl+Shift+B (macOS: Cmd+Shift+B) | Build Solution, from anywhere. Without a `.sln`/`.slnx` it runs VS Code's own *Run Build Task*, as before. To keep VS Code's binding, remove this one in *Keyboard Shortcuts* |
+| Ctrl+C / Ctrl+X / Ctrl+V | Copy, cut, paste files and folders |
+| F5 / Ctrl+F5 | Debug / start the startup project |
 
 ## Run & Search bar
 
