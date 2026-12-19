@@ -1,7 +1,7 @@
 // @ts-check
 // Webview client for the NuGet package manager. Pure vanilla DOM — no framework, no external code
-// (CSP forbids it). All third-party text is inserted via textContent; only the extension-sanitized
-// README arrives as HTML and is injected into an isolated container.
+// (CSP forbids it). All third-party text is inserted via textContent, the package README included:
+// it arrives as parsed blocks (src/nuget/markdown.ts), never as HTML, and renderReadme builds it.
 (function () {
   "use strict";
   const vscode = acquireVsCodeApi();
@@ -557,10 +557,74 @@
     // README
     if (state.loadingDetails) {
       detailEl.appendChild(el("div", { class: "loading", text: "Loading details…" }));
-    } else if (state.details && state.details.readmeHtml) {
-      const readme = el("div", { class: "readme" });
-      readme.innerHTML = state.details.readmeHtml; // sanitized subset produced by the extension
-      detailEl.appendChild(readme);
+    } else if (state.details && Array.isArray(state.details.readme) && state.details.readme.length) {
+      detailEl.appendChild(renderReadme(state.details.readme));
+    }
+  }
+
+  // ---- README: built from the parsed blocks of src/nuget/markdown.ts ----
+  // Every README string goes in through el()'s text/textContent; URLs pass toSafeImageUrl again
+  // (http/https only) even though the extension already filtered them.
+  function renderReadme(blocks) {
+    const root = el("div", { class: "readme" });
+    for (const block of blocks) {
+      const node = renderReadmeBlock(block);
+      if (node) root.appendChild(node);
+    }
+    return root;
+  }
+
+  function renderReadmeBlock(block) {
+    switch (block && block.kind) {
+      case "heading": {
+        const level = Math.min(6, Math.max(1, Number(block.level) || 1));
+        return el("h" + level, null, renderInlines(block.inlines));
+      }
+      case "paragraph":
+        return el("p", null, renderInlines(block.inlines));
+      case "list":
+        return el(
+          block.ordered ? "ol" : "ul",
+          null,
+          (block.items || []).map((item) => el("li", null, renderInlines(item))),
+        );
+      case "code":
+        return el("pre", null, [el("code", { text: String(block.text) })]);
+      default:
+        return null;
+    }
+  }
+
+  function renderInlines(inlines) {
+    return (inlines || []).map(renderInline);
+  }
+
+  function renderInline(inline) {
+    switch (inline && inline.kind) {
+      case "code":
+        return el("code", { text: String(inline.text) });
+      case "image": {
+        const src = toSafeImageUrl(inline.src);
+        if (!src) return el("span", { text: String(inline.alt || "") });
+        const img = el("img", { alt: String(inline.alt || "") });
+        img.src = src;
+        return img;
+      }
+      case "link": {
+        const href = toSafeImageUrl(inline.href);
+        if (!href) return el("span", null, renderInlines(inline.children));
+        const anchor = el("a", null, renderInlines(inline.children));
+        anchor.href = href;
+        return anchor;
+      }
+      case "text": {
+        const text = String(inline.text);
+        if (inline.bold) return el("strong", { text });
+        if (inline.italic) return el("em", { text });
+        return el("span", { text });
+      }
+      default:
+        return null;
     }
   }
 
@@ -719,7 +783,7 @@
       case "details":
         if (msg.requestId === state.detailsRequestId) {
           state.loadingDetails = false;
-          state.details = { metadata: msg.metadata, versions: msg.versions || [], readmeHtml: msg.readmeHtml };
+          state.details = { metadata: msg.metadata, versions: msg.versions || [], readme: msg.readme };
           renderDetail();
         }
         break;
@@ -812,7 +876,7 @@
   // README links are real anchors (the renderer only ever emits http(s) hrefs), and following one
   // inside a webview would navigate the panel away from the app with no way back. Send them to the
   // host instead. One delegated listener rather than one per render: `.readme` is rebuilt on every
-  // renderDetail, and this also covers any future innerHTML surface.
+  // renderDetail.
   document.addEventListener("click", (e) => {
     const anchor = e.target && e.target.closest && e.target.closest(".readme a[href]");
     if (!anchor) return;
