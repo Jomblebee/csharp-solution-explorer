@@ -7,6 +7,7 @@ import {
   parseGlobalJsonSdk,
 } from "./dotnetSdkCheck.js";
 import { listInstalledSdks } from "./dotnetCli.js";
+import { findWorkspaceFiles } from "./solutionDiscovery.js";
 
 // The canonical, open-source download page for the .NET SDK (MIT / .NET Foundation). Linking here
 // keeps the OSS-only constraint intact — no proprietary dependency is introduced.
@@ -15,7 +16,6 @@ const DOWNLOAD_ACTION = "Download .NET SDK";
 
 const PROJECT_GLOB = "**/*.{csproj,fsproj,vbproj}";
 const GLOBAL_JSON_GLOB = "**/global.json";
-const EXCLUDE_GLOB = "**/{node_modules,bin,obj,.git,.vs}/**";
 
 async function readText(uri: vscode.Uri): Promise<string | undefined> {
   try {
@@ -26,7 +26,7 @@ async function readText(uri: vscode.Uri): Promise<string | undefined> {
 }
 
 async function collectTfms(): Promise<string[]> {
-  const projectUris = await vscode.workspace.findFiles(PROJECT_GLOB, EXCLUDE_GLOB);
+  const projectUris = await findWorkspaceFiles([PROJECT_GLOB]);
   const tfms: string[] = [];
   for (const uri of projectUris) {
     const text = await readText(uri);
@@ -38,7 +38,7 @@ async function collectTfms(): Promise<string[]> {
 }
 
 async function findGlobalJson(): Promise<GlobalJsonSdk | undefined> {
-  const uris = (await vscode.workspace.findFiles(GLOBAL_JSON_GLOB, EXCLUDE_GLOB)).sort((a, b) =>
+  const uris = (await findWorkspaceFiles([GLOBAL_JSON_GLOB])).sort((a, b) =>
     a.fsPath.localeCompare(b.fsPath),
   );
   for (const uri of uris) {

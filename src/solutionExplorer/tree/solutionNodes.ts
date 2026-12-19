@@ -6,6 +6,7 @@ import { getStartupProjectFsPath } from "../launchProfiles/launchProfileState.js
 import { buildSolutionTree, parseNestedProjects, parseSolutionFile, SolutionTreeNode } from "../parsers/slnParser.js";
 import { parseSlnxFile } from "../parsers/slnxParser.js";
 import { parseSolutionProjects } from "../../nuget/solutionProjects.js";
+import { findSolutionsInFolder } from "../solutionDiscovery.js";
 import { ProjectInfo, SolutionInfo } from "../types.js";
 import {
   ProjectTreeItem,
@@ -31,11 +32,7 @@ export async function getRootItems(): Promise<SolutionExplorerTreeItem[]> {
   const foldersWithoutSolution: vscode.WorkspaceFolder[] = [];
 
   for (const folder of folders) {
-    const exclude = new vscode.RelativePattern(folder, "**/{node_modules,bin,obj,.git,.vs}/**");
-    const slnUris = [
-      ...(await vscode.workspace.findFiles(new vscode.RelativePattern(folder, "**/*.sln"), exclude)),
-      ...(await vscode.workspace.findFiles(new vscode.RelativePattern(folder, "**/*.slnx"), exclude)),
-    ].sort((a, b) => a.fsPath.localeCompare(b.fsPath));
+    const slnUris = await findSolutionsInFolder(folder);
 
     if (slnUris.length === 0) {
       foldersWithoutSolution.push(folder);
