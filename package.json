@@ -261,6 +261,11 @@
             "default": true,
             "description": "Build the project before starting a debug session, so breakpoints match the running code."
           },
+          "csharpSolutionExplorer.debug.skipBuildWhenUpToDate": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "Skip the build before a debug start when no file of the startup project or any project it references has changed since the last successful build in this window (a fast up-to-date check, like Visual Studio's). Whenever the check cannot be sure — first start in a window, inputs outside the project folders, paths built from MSBuild properties, missing build output — it builds as usual. The **C# Debugger** output channel says on every start whether and why it built. Only applies while `#csharpSolutionExplorer.debug.buildBeforeLaunch#` is on."
+          },
           "csharpSolutionExplorer.debug.version": {
             "type": "string",
             "default": "",

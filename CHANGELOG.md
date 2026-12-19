@@ -8,6 +8,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **F5 skips the build when nothing changed.** A fast up-to-date check, like Visual Studio's,
+  compares the input files of the startup project and everything it references with what the last
+  successful build saw before calling `dotnet build`; when none changed, appeared or disappeared,
+  debugging starts at once instead of waiting for MSBuild to confirm there is nothing to do. Logs and
+  other runtime data an app writes into its own folder are not inputs, so they do not force a build. It builds as usual whenever it
+  cannot be sure — first start in a window, inputs outside the project folders or built from MSBuild
+  properties, missing output — and the **C# Debugger** output channel says why on every start. Off
+  switch: `csharpSolutionExplorer.debug.skipBuildWhenUpToDate`. See
+  [docs/debugging.md](docs/debugging.md#skipping-the-build-when-nothing-changed).
 - **Copy Path** in the Solution Explorer context menu (solution, project, folder, file) puts the
   item's absolute path on the clipboard. Adopted from the community fork by Andrea Bruno.
 - **The extension is now the default formatter for C# and Razor.** `contributes.configurationDefaults`
@@ -38,6 +47,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - The bundled C# language server moves from Roslyn `5.10.0-1.26359.5` to `5.12.0-1.26452.1`, the
   build the stable Microsoft C# extension (2.160.x) ships. It is downloaded once on first start after
   the update; set `csharpSolutionExplorer.languageServer.version` to the old value to stay on it.
+- **Ctrl+F5 now follows `csharpSolutionExplorer.debug.f5Console`** instead of always opening an
+  external OS terminal, and VS Code keeps a session for the running program so the Stop and Restart
+  toolbar applies to it. `internalConsole` has no terminal to spawn into, so Ctrl+F5 treats it as
+  `externalTerminal`. Setting `f5Console` to `integratedTerminal` is what makes Ctrl+F5 usable where
+  no OS terminal can be opened, a dev container being the obvious case. **Run in External Terminal**
+  (project context menu) still runs the program with nothing attached.
 
 ### Fixed
 
@@ -52,25 +67,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **The Options panel opens again.** In 0.16.0 it failed with "Cannot destructure property
   'renderNav' of 'window.CseOptionsNav'" because it loaded its navigation script from a path that
   does not exist ([#57](https://github.com/Jomblebee/csharp-solution-explorer/issues/57)).
-
-### Security
-
-- Dependencies refreshed to patched releases. In the shipped extension this moves `minimatch` to
-  11.0.19 (denial of service via crafted glob patterns, which a `.csproj` can supply, and a
-  cache-key bypass in its shared matcher cache) and `brace-expansion` to 5.0.13; the build and test
-  tooling picks up fixes for `undici`, `qs`, `js-yaml`, `fast-uri`, `markdown-it` and others.
-
-### Changed
-
-- **Ctrl+F5 now follows `csharpSolutionExplorer.debug.f5Console`** instead of always opening an
-  external OS terminal, and VS Code keeps a session for the running program so the Stop and Restart
-  toolbar applies to it. `internalConsole` has no terminal to spawn into, so Ctrl+F5 treats it as
-  `externalTerminal`. Setting `f5Console` to `integratedTerminal` is what makes Ctrl+F5 usable where
-  no OS terminal can be opened, a dev container being the obvious case. **Run in External Terminal**
-  (project context menu) still runs the program with nothing attached.
-
-### Fixed
-
 - **Debugging in the integrated terminal no longer leaves a terminal behind on every start.** With
   `csharpSolutionExplorer.debug.f5Console` set to `integratedTerminal`, every F5/Ctrl+F5 opened
   another `C#: <Project>` terminal that nothing ever closed. The terminal for a project is now reused
@@ -88,6 +84,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   the process id it had just killed — so the debugger attached to a dead process. A restart now
   respawns the program (build, terminal, fresh process id) instead of re-attaching, reusing the same
   terminal.
+
+### Security
+
+- Dependencies refreshed to patched releases. In the shipped extension this moves `minimatch` to
+  11.0.19 (denial of service via crafted glob patterns, which a `.csproj` can supply, and a
+  cache-key bypass in its shared matcher cache) and `brace-expansion` to 5.0.13; the build and test
+  tooling picks up fixes for `undici`, `qs`, `js-yaml`, `fast-uri`, `markdown-it` and others.
 
 ## [0.16.0] - 2026-08-08
 
