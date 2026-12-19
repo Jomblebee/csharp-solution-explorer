@@ -12,12 +12,12 @@ import { Rid } from "./rid.js";
  * supported RIDs on the Azure `msft_consumption` feed (see `ROSLYN_FEED_INDEX`). Overridable via the
  * `csharpSolutionExplorer.languageServer.version` setting.
  *
- * This is on the `5.10` line, where Razor is a *built-in* feature of the server (dotnet/vscode-csharp
+ * This is on the `5.12` line (pinned by vscode-csharp 2.160.x); since `5.10` Razor is a *built-in* feature of the server (dotnet/vscode-csharp
  * PR #9277): the Razor service ships inside this package and the server auto-loads it, so Razor cohosting
  * works out of the box (nuget.org tops out at `5.9`, before this landed — hence the feed switch). See
  * `RazorLaunch` in `roslynServer.ts` for why we must NOT pass the Razor extension via `--extension`.
  */
-export const ROSLYN_LS_VERSION = "5.10.0-1.26359.5";
+export const ROSLYN_LS_VERSION = "5.12.0-1.26452.1";
 
 /**
  * The oldest Roslyn server build that actually *routes* `.razor`/`.cshtml` to the Razor cohost
