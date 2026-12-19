@@ -1,6 +1,6 @@
 # Design: one active solution
 
-Status: draft for discussion, nothing implemented.
+Status: agreed, not implemented yet.
 
 ## Goal
 
@@ -123,7 +123,9 @@ window too). Folders without any solution still show their loose projects, as to
 
 Each step is its own pull request with unit and integration tests.
 
-## Open questions
+## Decisions
 
-- Step 3 narrows the Test Explorer to the active solution. A test project that is in no solution
-  disappears from it. Visual Studio does the same; acceptable?
+- Several solutions and nothing remembered: a start page with **Open Solution…**, no automatic
+  pick. Exactly one solution loads directly, like C# Dev Kit.
+- The Test Explorer shows only the test projects of the active solution, like Visual Studio; a test
+  project in no solution is not listed while a solution is active.
