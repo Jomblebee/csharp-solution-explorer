@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **Copy Path** in the Solution Explorer context menu (solution, project, folder, file) puts the
+  item's absolute path on the clipboard. Adopted from the community fork by Andrea Bruno.
 - **The extension is now the default formatter for C# and Razor.** `contributes.configurationDefaults`
   points `[csharp]` and `[aspnetcorerazor]` at this extension, so `editor.defaultFormatter` no longer
   has to name `ms-dotnettools.csharp`. C# formatting comes from Roslyn directly; Razor formatting is
