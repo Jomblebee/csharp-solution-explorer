@@ -21,4 +21,5 @@ node_modules/**
 artifacts/**
 **/*.vsix
 CONTRIBUTING.md
+AGENTS.md
 SECURITY.md

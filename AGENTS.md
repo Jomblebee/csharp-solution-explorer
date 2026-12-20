@@ -1,0 +1,85 @@
+# Agent instructions
+
+For every coding agent in this repository. Keep it short: it is loaded into every session. Detail
+lives in `CONTRIBUTING.md` and `docs/`; this file says where, and what must not be broken.
+
+## Repository map
+
+A VS Code extension (TypeScript, bundled with esbuild) that brings a Visual Studio–style Solution
+Explorer, the Roslyn C# language server, netcoredbg debugging, a Test Explorer and NuGet to VS Code.
+
+- `src/<area>/`: `solutionExplorer`, `languageServer`, `debug`, `testExplorer`, `nuget`, `options`,
+  `shared`. Pure logic (no `vscode` import, no IO) sits in its own modules so it is unit-testable;
+  keep that split when adding code.
+- `test/` mirrors `src/`; `test/integration/` starts a real VS Code (see below); `test/scripts/`
+  tests `scripts/`.
+- `scripts/`: release (`release:prepare`), dependency pins (`deps:check` / `deps:apply`), notices.
+- `samples/TaskFlow`: the fixture solution the integration tests and F5 open.
+- `docs/`: user docs per feature; `docs/design/`: design notes written before a larger feature.
+
+## Read before working in…
+
+| When you touch… | Read first |
+| --- | --- |
+| Anything (setup, tests, what CI runs when, pinned versions, releasing) | `CONTRIBUTING.md` |
+| The language server, Razor | `docs/language-server.md`, `docs/razor-formatting.md` |
+| Debugging | `docs/debugging.md` |
+| The active solution, tree, pickers | `docs/design/active-solution.md` |
+| Code adapted from dotnet/vscode-csharp | `THIRD_PARTY_NOTICES.md` (MIT attribution) |
+
+## Commands
+
+```bash
+npm ci
+npm run check-types && npm run lint      # lint fails on any warning
+npm test                                 # unit tests (node:test), seconds
+npm run test:integration                 # real VS Code, three scenarios, ~2 min
+CSE_IT_SCENARIOS=several CSE_IT_GREP="formats a" npm run test:integration   # a few tests
+npm run notices:check                    # after adding or changing a runtime dependency
+```
+
+Integration variables: `CSE_VSCODE_PATH` (an installed VS Code), `CSE_VSCODE_VERSION`
+(`stable`, `insiders`, `minimum`), `CSE_IT_SCENARIOS`, `CSE_IT_GREP`, `CSE_IT_SHOW=1`.
+
+## Rules
+
+- **One home per version.** The oldest VS Code is `engines.vscode`, Node.js is `.nvmrc`, Roslyn is
+  `ROSLYN_LS_VERSION`, netcoredbg is `NETCOREDBG_VERSION`. Never write one of them again in code,
+  settings, workflows or the README; `test/scripts/versionPins.test.ts` fails if you do. Raising
+  the VS Code minimum is a decision for the maintainer, not a routine bump.
+- **Pins are deliberate.** Roslyn follows the build Microsoft's C# extension pins; never resolve
+  "latest" at run time. New Roslyn and netcoredbg versions arrive as pull requests from the nightly
+  dependency-updates workflow.
+- **Types match the minimum.** `@types/vscode` equals `engines.vscode`; an API newer than that
+  needs a runtime check or a raised minimum, never a cast that hides it.
+- **CHANGELOG.** Every change visible to users gets an entry under `## [Unreleased]`
+  (`Added` / `Changed` / `Fixed` / `Security`); the release flow takes the version from it.
+- **Adapted code.** Code or tests taken from dotnet/vscode-csharp (MIT) keep their attribution and
+  get an entry in `THIRD_PARTY_NOTICES.md`.
+- **Workflows.** Actions are pinned by commit SHA with the version in a comment; only GitHub-owned
+  actions and `softprops/action-gh-release` are allowed. Jobs that do not push use
+  `persist-credentials: false`; permissions start at `contents: read`.
+- **Commits.** Conventional Commits with the area as scope (`fix(debug): …`); one logical change
+  per pull request; merge commits only.
+
+## Tests
+
+- A bug fix starts with a test that reproduces it: a unit test when the logic is pure, otherwise an
+  integration test in `test/integration/suite/`.
+- Integration tests run on Linux, Windows and macOS in CI and are required to merge. Write them so
+  they pass on all three: compare text with normalised line endings, wait for state with
+  `waitFor` instead of sleeping, and do not depend on how fast the machine is.
+- A test that only works after the language server has loaded the solution belongs after the
+  scenario's `scenarioSetup` test; `CSE_IT_GREP` keeps setup tests, so a filtered run stays valid.
+- A known upstream bug is an inverted expectation with a link to the issue (see the netcoredbg
+  exit code on macOS arm64 in `debugging.ts`), so the test turns red once the fix arrives. Do not
+  skip or delete a failing test to get green.
+- The ported vscode-csharp tests check exact positions: leave `test/integration/assets/vscode-csharp/`
+  unchanged.
+
+## Before handing off
+
+1. `npm run check-types`, `npm run lint`, `npm test` pass; the relevant integration tests ran, or
+   say why not.
+2. CHANGELOG entry for user-visible changes; docs updated where behaviour changed.
+3. Report a real bug found on the way separately before fixing it, with what users see.
