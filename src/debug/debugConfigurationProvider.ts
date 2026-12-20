@@ -18,6 +18,7 @@ import {
 } from "../solutionExplorer/workspaceProjects.js";
 import { getStartupProjectFsPath } from "../solutionExplorer/launchProfiles/launchProfileState.js";
 import { getBuildConfiguration } from "../solutionExplorer/buildConfiguration/buildConfigurationState.js";
+import { showErrorListOrProblems } from "../errorList/errorListView.js";
 import { makeReporter } from "../shared/httpDownload.js";
 import { buildLaunchConfig, DEBUG_TYPE, NetcoredbgLaunchConfig } from "./debugConfig.js";
 import { CONFIG_SECTION, shouldOfferConfigurations } from "./debugSettings.js";
@@ -311,12 +312,12 @@ export class NetcoredbgConfigurationProvider implements vscode.DebugConfiguratio
         inProblems
           ? `Build failed for ${project.name} with ${describeCounts(counts)}. Debugging was not started.`
           : `Build failed for ${project.name}. Debugging was not started.`,
-        ...(inProblems ? ["Show Problems", "Show Output"] : ["Show Output"]),
+        ...(inProblems ? ["Show Error List", "Show Output"] : ["Show Output"]),
       );
       if (choice === "Show Output") {
         this.output.show(true);
-      } else if (choice === "Show Problems") {
-        void vscode.commands.executeCommand("workbench.actions.view.problems");
+      } else if (choice === "Show Error List") {
+        showErrorListOrProblems();
       }
     }
     return result.ok;

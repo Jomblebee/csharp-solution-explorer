@@ -7,6 +7,7 @@ import * as vscode from "vscode";
 import { msbuildEnv } from "../../shared/msbuild.js";
 import { detachedSpawnOptions, killTree } from "../../shared/killProcess.js";
 import { buildProblemsEnabled, describeCounts, reportBuildProblems } from "./buildProblems.js";
+import { showErrorListOrProblems } from "../../errorList/errorListView.js";
 
 const RESET = "\x1b[0m";
 const BOLD = "\x1b[1m";
@@ -154,11 +155,11 @@ class BuildTerminal implements vscode.Pseudoterminal {
       return;
     }
     const counts = reportBuildProblems(output);
-    const where = buildProblemsEnabled() && counts.errors + counts.warnings > 0 ? " — see the Problems panel" : "";
+    const where = buildProblemsEnabled() && counts.errors + counts.warnings > 0 ? " — see the Error List" : "";
     this.write(`${BOLD}${status}${RESET}: ${describeCounts(counts)}${where}\n`);
     if (counts.errors > 0 && buildProblemsEnabled()) {
       // Like Visual Studio opening the Error List when a build fails.
-      void vscode.commands.executeCommand("workbench.actions.view.problems");
+      showErrorListOrProblems();
     }
   }
 

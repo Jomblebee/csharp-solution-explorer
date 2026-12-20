@@ -1290,6 +1290,13 @@
           "title": "C# Solution Explorer",
           "icon": "resources/solution-explorer-icon.svg"
         }
+      ],
+      "panel": [
+        {
+          "id": "csharp-solution-explorer-error-list",
+          "title": "Error List",
+          "icon": "$(checklist)"
+        }
       ]
     },
     "views": {
@@ -1312,6 +1319,15 @@
           "id": "csharpSolutionExplorer.languageServerView",
           "name": "C# Language Server",
           "visibility": "collapsed"
+        }
+      ],
+      "csharp-solution-explorer-error-list": [
+        {
+          "id": "csharpSolutionExplorer.errorList",
+          "name": "Error List",
+          "type": "webview",
+          "icon": "$(checklist)",
+          "when": "csharpSolutionExplorer.errorListAvailable"
         }
       ]
     },
@@ -1709,6 +1725,62 @@
         "command": "csharpSolutionExplorer.search.focus",
         "title": "Search Solution Explorer",
         "category": "C# Solution Explorer"
+      },
+      {
+        "command": "csharpSolutionExplorer.errorList.show",
+        "title": "Show Error List",
+        "icon": "$(checklist)",
+        "category": "C# Solution Explorer"
+      },
+      {
+        "command": "csharpSolutionExplorer.errorList.copy",
+        "title": "Copy",
+        "category": "C# Solution Explorer"
+      },
+      {
+        "command": "csharpSolutionExplorer.errorList.goTo",
+        "title": "Go To Location",
+        "category": "C# Solution Explorer"
+      },
+      {
+        "command": "csharpSolutionExplorer.errorList.showHelp",
+        "title": "Show Error Help",
+        "category": "C# Solution Explorer"
+      },
+      {
+        "command": "csharpSolutionExplorer.errorList.suppressInSource",
+        "title": "In Source",
+        "category": "C# Solution Explorer"
+      },
+      {
+        "command": "csharpSolutionExplorer.errorList.suppressInFile",
+        "title": "In Suppression File",
+        "category": "C# Solution Explorer"
+      },
+      {
+        "command": "csharpSolutionExplorer.errorList.setSeverityNone",
+        "title": "None",
+        "category": "C# Solution Explorer"
+      },
+      {
+        "command": "csharpSolutionExplorer.errorList.setSeveritySilent",
+        "title": "Silent",
+        "category": "C# Solution Explorer"
+      },
+      {
+        "command": "csharpSolutionExplorer.errorList.setSeveritySuggestion",
+        "title": "Suggestion",
+        "category": "C# Solution Explorer"
+      },
+      {
+        "command": "csharpSolutionExplorer.errorList.setSeverityWarning",
+        "title": "Warning",
+        "category": "C# Solution Explorer"
+      },
+      {
+        "command": "csharpSolutionExplorer.errorList.setSeverityError",
+        "title": "Error",
+        "category": "C# Solution Explorer"
       }
     ],
     "submenus": [
@@ -1716,6 +1788,14 @@
         "id": "csharpSolutionExplorer.newItem",
         "label": "New Item",
         "icon": "$(add)"
+      },
+      {
+        "id": "csharpSolutionExplorer.errorList.suppress",
+        "label": "Suppress"
+      },
+      {
+        "id": "csharpSolutionExplorer.errorList.setSeverity",
+        "label": "Set Severity"
       }
     ],
     "menus": {
@@ -2063,6 +2143,109 @@
         {
           "command": "csharpSolutionExplorer.debug.startInExternalTerminal",
           "when": "config.csharpSolutionExplorer.debug.enabled"
+        },
+        {
+          "command": "csharpSolutionExplorer.errorList.copy",
+          "when": "false"
+        },
+        {
+          "command": "csharpSolutionExplorer.errorList.goTo",
+          "when": "false"
+        },
+        {
+          "command": "csharpSolutionExplorer.errorList.showHelp",
+          "when": "false"
+        },
+        {
+          "command": "csharpSolutionExplorer.errorList.suppressInSource",
+          "when": "false"
+        },
+        {
+          "command": "csharpSolutionExplorer.errorList.suppressInFile",
+          "when": "false"
+        },
+        {
+          "command": "csharpSolutionExplorer.errorList.show",
+          "when": "csharpSolutionExplorer.errorListAvailable"
+        },
+        {
+          "command": "csharpSolutionExplorer.errorList.setSeverityNone",
+          "when": "false"
+        },
+        {
+          "command": "csharpSolutionExplorer.errorList.setSeveritySilent",
+          "when": "false"
+        },
+        {
+          "command": "csharpSolutionExplorer.errorList.setSeveritySuggestion",
+          "when": "false"
+        },
+        {
+          "command": "csharpSolutionExplorer.errorList.setSeverityWarning",
+          "when": "false"
+        },
+        {
+          "command": "csharpSolutionExplorer.errorList.setSeverityError",
+          "when": "false"
+        }
+      ],
+      "webview/context": [
+        {
+          "command": "csharpSolutionExplorer.errorList.goTo",
+          "when": "webviewId == 'csharpSolutionExplorer.errorList' && webviewSection == 'row'",
+          "group": "1_navigation@1"
+        },
+        {
+          "command": "csharpSolutionExplorer.errorList.copy",
+          "when": "webviewId == 'csharpSolutionExplorer.errorList' && webviewSection == 'row'",
+          "group": "2_copy@1"
+        },
+        {
+          "command": "csharpSolutionExplorer.errorList.showHelp",
+          "when": "webviewId == 'csharpSolutionExplorer.errorList' && webviewSection == 'row' && hasHelp",
+          "group": "3_help@1"
+        },
+        {
+          "submenu": "csharpSolutionExplorer.errorList.suppress",
+          "when": "webviewId == 'csharpSolutionExplorer.errorList' && webviewSection == 'row' && canSuppress",
+          "group": "4_suppress@1"
+        },
+        {
+          "submenu": "csharpSolutionExplorer.errorList.setSeverity",
+          "when": "webviewId == 'csharpSolutionExplorer.errorList' && webviewSection == 'row' && canSuppress",
+          "group": "4_suppress@2"
+        }
+      ],
+      "csharpSolutionExplorer.errorList.suppress": [
+        {
+          "command": "csharpSolutionExplorer.errorList.suppressInSource",
+          "group": "1@1"
+        },
+        {
+          "command": "csharpSolutionExplorer.errorList.suppressInFile",
+          "group": "1@2"
+        }
+      ],
+      "csharpSolutionExplorer.errorList.setSeverity": [
+        {
+          "command": "csharpSolutionExplorer.errorList.setSeverityNone",
+          "group": "1@1"
+        },
+        {
+          "command": "csharpSolutionExplorer.errorList.setSeveritySilent",
+          "group": "1@2"
+        },
+        {
+          "command": "csharpSolutionExplorer.errorList.setSeveritySuggestion",
+          "group": "1@3"
+        },
+        {
+          "command": "csharpSolutionExplorer.errorList.setSeverityWarning",
+          "group": "1@4"
+        },
+        {
+          "command": "csharpSolutionExplorer.errorList.setSeverityError",
+          "group": "1@5"
         }
       ]
     },

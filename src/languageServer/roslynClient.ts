@@ -221,6 +221,11 @@ export function registerServerCommands(
     vscode.commands.registerCommand("roslyn.client.nestedCodeAction", (data: unknown) =>
       runNestedCodeAction(getClient(), data, output),
     ),
+    // The Error List's Suppress: applies one sub-action of a nested group (picked by the caller) without
+    // a QuickPick; true when an edit was applied.
+    vscode.commands.registerCommand("csharpSolutionExplorer.internal.applyNestedCodeAction", (action: NestedAction) =>
+      applyNestedCodeAction(getClient(), action, output),
+    ),
     vscode.commands.registerCommand("roslyn.client.fixAllCodeAction", (data: unknown) =>
       runFixAllCodeAction(getClient(), data as FixAllData, output),
     ),
@@ -283,6 +288,24 @@ async function runNestedCodeAction(
       await applyResolvedEdit(client, response.edit, output, "roslyn.client.nestedCodeAction");
     },
   );
+}
+
+/** Resolves one sub-action of a nested group and applies its edit; true when an edit was applied. */
+async function applyNestedCodeAction(
+  client: LanguageClient | undefined,
+  action: NestedAction,
+  output: vscode.OutputChannel,
+): Promise<boolean> {
+  if (!client) {
+    return false;
+  }
+  const response = await client.sendRequest<{ edit?: unknown }>(CODE_ACTION_RESOLVE, { title: action.title, data: action.data });
+  if (!response.edit) {
+    output.appendLine("[errorList.suppress] Server returned a code action with no edit.");
+    return false;
+  }
+  const workspaceEdit = await client.protocol2CodeConverter.asWorkspaceEdit(response.edit as LspWorkspaceEdit);
+  return vscode.workspace.applyEdit(workspaceEdit);
 }
 
 /**

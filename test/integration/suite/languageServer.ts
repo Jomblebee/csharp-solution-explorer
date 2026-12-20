@@ -160,6 +160,50 @@ test("an error in a nested file marks the file it is nested under", 180_000, asy
   );
 });
 
+interface ErrorListRow {
+  id: string;
+  severity: string;
+  code: string;
+  helpUrl?: string;
+  project: string;
+  file: string;
+  line: number;
+}
+const errorList = (): Thenable<ErrorListRow[]> =>
+  vscode.commands.executeCommand<ErrorListRow[]>("csharpSolutionExplorer.internal.errorList");
+
+test("the Error List lists a compile error with its project, file, line and help link", 180_000, async () => {
+  await withScratchFile(
+    "src/TaskFlow.Domain/BrokenList.cs",
+    'namespace TaskFlow.Domain;\n\npublic class BrokenList\n{\n    public int Count() => "text";\n}\n',
+    async () => {
+      const row = await waitFor("CS0029 in the Error List", 170_000, async () =>
+        (await errorList()).find((entry) => entry.file === "BrokenList.cs" && entry.code === "CS0029"),
+      );
+      assert.equal(row.severity, "error");
+      assert.equal(row.project, "TaskFlow.Domain");
+      assert.equal(row.line, 5);
+      assert.match(row.helpUrl ?? "", /^https:\/\//);
+    },
+  );
+});
+
+test("Suppress > In Source wraps the warning's line in #pragma lines", 180_000, async () => {
+  await withScratchFile(
+    "src/TaskFlow.Domain/Unused.cs",
+    "namespace TaskFlow.Domain;\n\npublic class Unused\n{\n    public void Run()\n    {\n        int unused;\n    }\n}\n",
+    async (document) => {
+      const row = await waitFor("CS0168 in the Error List", 170_000, async () =>
+        (await errorList()).find((entry) => entry.file === "Unused.cs" && entry.code === "CS0168"),
+      );
+      await vscode.commands.executeCommand("csharpSolutionExplorer.errorList.suppressInSource", { entryId: row.id });
+      await waitFor("the #pragma lines", 30_000, () =>
+        /#pragma warning disable CS0168[^\n]*\n\s*int unused;\n#pragma warning restore CS0168/.test(document.getText()) ? true : undefined,
+      );
+    },
+  );
+});
+
 test("formats a C# file", 120_000, async () => {
   await withScratchFile(
     "src/TaskFlow.Domain/Messy.cs",
