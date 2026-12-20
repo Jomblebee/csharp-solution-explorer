@@ -22,6 +22,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **A walkthrough to get started.** VS Code's Welcome page now has **Get started with C# Solution
+  Explorer**, six steps with a button and a picture each: open the solution, IntelliSense, F5,
+  tests, NuGet, and the Error List with Options. It opens after the install and is offered in
+  folders with a solution or project.
+
 - **Projects restored on another machine are found and restored.** When a dev container and its
   host share one folder, or a folder is copied to another machine, a project's
   `obj/project.assets.json` names a NuGet package folder that does not exist here. The language

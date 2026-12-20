@@ -1380,6 +1380,95 @@
         "when": "csharpSolutionExplorer.languageServer.msConflict"
       }
     ],
+    "walkthroughs": [
+      {
+        "id": "gettingStarted",
+        "title": "Get started with C# Solution Explorer",
+        "description": "Your solution, IntelliSense, F5, tests and NuGet, as in Visual Studio.",
+        "featuredFor": [
+          "**/*.sln",
+          "**/*.slnx",
+          "**/*.csproj"
+        ],
+        "steps": [
+          {
+            "id": "openSolution",
+            "title": "Open your solution",
+            "description": "Open the folder with your .sln or .slnx. The C# icon in the Activity Bar shows it as in Visual Studio.\n[Open Folder](command:workbench.action.files.openFolder)\n[Show Solution Explorer](command:csharpSolutionExplorer.view.focus)",
+            "media": {
+              "image": "resources/walkthrough/solution.png",
+              "altText": "The Solution Explorer with a solution, its projects and problem markers"
+            },
+            "completionEvents": [
+              "onView:csharpSolutionExplorer.view"
+            ]
+          },
+          {
+            "id": "intellisense",
+            "title": "IntelliSense for C# and Razor",
+            "description": "Open a .cs or .razor file: the open-source Roslyn server is downloaded once and loads your solution. It stays off while Microsoft's C# extension is installed.\n[Show Language Server](command:csharpSolutionExplorer.languageServerView.focus)",
+            "media": {
+              "image": "resources/walkthrough/intellisense.png",
+              "altText": "Member completion in a C# file"
+            },
+            "completionEvents": [
+              "onView:csharpSolutionExplorer.languageServerView"
+            ]
+          },
+          {
+            "id": "runAndDebug",
+            "title": "Run and debug with F5",
+            "description": "Pick a startup project above the tree and press F5. No launch.json needed.\n[Select Startup Project](command:csharpSolutionExplorer.selectStartupProject)\n[Start Debugging](command:csharpSolutionExplorer.debug.start)",
+            "media": {
+              "image": "resources/walkthrough/debugging.png",
+              "altText": "Stopped at a breakpoint with the variables shown"
+            },
+            "completionEvents": [
+              "onCommand:csharpSolutionExplorer.debug.start",
+              "onCommand:csharpSolutionExplorer.debug.startWithoutDebugging"
+            ]
+          },
+          {
+            "id": "runTests",
+            "title": "Run your tests",
+            "description": "MSTest, xUnit, NUnit and TUnit in one run, with results arriving live.\n[Open Testing](command:workbench.view.testing.focus)\n[Show Test Run Dashboard](command:csharpSolutionExplorer.showTestRunDashboard)",
+            "media": {
+              "image": "resources/walkthrough/tests.png",
+              "altText": "The Test Run dashboard after a run"
+            },
+            "completionEvents": [
+              "onCommand:testing.runAll",
+              "onCommand:csharpSolutionExplorer.showTestRunDashboard"
+            ]
+          },
+          {
+            "id": "nuget",
+            "title": "Manage NuGet packages",
+            "description": "Browse, install, update and consolidate packages for the whole solution.\n[Manage NuGet Packages](command:csharpSolutionExplorer.openPackageManager)",
+            "media": {
+              "image": "resources/walkthrough/nuget.png",
+              "altText": "The NuGet Package Manager on its Installed tab"
+            },
+            "completionEvents": [
+              "onCommand:csharpSolutionExplorer.openPackageManager"
+            ]
+          },
+          {
+            "id": "errorList",
+            "title": "Error List and Options",
+            "description": "Every error and warning of the solution, from build and IntelliSense. Options holds this extension's settings.\n[Show Error List](command:csharpSolutionExplorer.errorList.show)\n[Open Options](command:csharpSolutionExplorer.openOptions)",
+            "media": {
+              "image": "resources/walkthrough/error-list.png",
+              "altText": "The Error List with an error and a warning"
+            },
+            "completionEvents": [
+              "onCommand:csharpSolutionExplorer.errorList.show",
+              "onCommand:csharpSolutionExplorer.openOptions"
+            ]
+          }
+        ]
+      }
+    ],
     "commands": [
       {
         "command": "csharpSolutionExplorer.switchSolution",

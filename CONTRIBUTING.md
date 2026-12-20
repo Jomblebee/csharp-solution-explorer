@@ -70,7 +70,9 @@ npm run screenshots
 ```
 
 starts VS Code from `.vscode-test/` on a virtual display with a copy of the TaskFlow sample, arranges
-each scene and writes `resources/screenshots/*.png`, the images the README shows. Linux only, with
+each scene and writes `resources/screenshots/*.png`, the images the README shows, and
+`resources/walkthrough/*.png`, the smaller cut-outs of the walkthrough (`contributes.walkthroughs`).
+The README images stay out of the package, the walkthrough's ship in it. Linux only, with
 `xvfb-run`. Run it after a change that is visible in one of them; the scenes live in
 `scripts/screenshots/director.ts`, the start-up in `scripts/screenshots/run.ts`.
 

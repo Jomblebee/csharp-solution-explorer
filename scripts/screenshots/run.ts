@@ -1,6 +1,7 @@
-// Takes the README screenshots in a real VS Code: builds the extension, copies it and the TaskFlow
-// sample to a temporary folder, starts VS Code on a virtual display and lets director.ts arrange each
-// scene and capture it. The images go to resources/screenshots/.
+// Takes the README screenshots and the walkthrough images in a real VS Code: builds the extension,
+// copies it and the TaskFlow sample to a temporary folder, starts VS Code on a virtual display and
+// lets director.ts arrange each scene and capture it. The README images go to resources/screenshots/
+// (left out of the package), the walkthrough's cut-outs to resources/walkthrough/ (shipped).
 //
 //   npm run screenshots
 //
@@ -22,6 +23,7 @@ const root = path.resolve(__dirname, "..", "..");
 const testRoot = path.join(root, ".vscode-test");
 const scratch = path.join(tmpdir(), "cse-screenshots");
 const outDir = path.join(root, "resources", "screenshots");
+const walkthroughDir = path.join(root, "resources", "walkthrough");
 /** CDP port of the VS Code window; director.ts captures through it. */
 const DEBUG_PORT = 9339;
 
@@ -143,6 +145,7 @@ async function main(): Promise<void> {
   const workspace = copyWorkspace();
   // Restored up front, so the language server loads the projects once and the pictures show only
   // the seeded problems, not the ones of a half-loaded solution.
+  mkdirSync(walkthroughDir, { recursive: true });
   if (spawnSync("dotnet", ["restore", path.join(workspace, "TaskFlow.slnx")], { stdio: "inherit" }).status !== 0) {
     throw new Error("dotnet restore of the screenshot workspace failed.");
   }
@@ -152,6 +155,7 @@ async function main(): Promise<void> {
     extensionTestsPath: director,
     extensionTestsEnv: {
       CSE_SHOT_OUT: outDir,
+      CSE_SHOT_WALKTHROUGH: walkthroughDir,
       CSE_SHOT_WORKSPACE: workspace,
       CSE_SHOT_PORT: String(DEBUG_PORT),
       CSE_SHOT_SAMPLE: path.join(root, "samples", "TaskFlow"),

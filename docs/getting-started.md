@@ -27,6 +27,10 @@
    background; IntelliSense and errors follow once it is done.
 4. Choose a startup project in the **Run & Search** bar and press **F5** (see [Debugging](debugging.md)).
 
+The same steps, with a button for each, are in the walkthrough VS Code opens after the install. To
+open it again: **Help › Welcome**, or **Welcome: Open Walkthrough…** in the Command Palette, then
+**Get started with C# Solution Explorer**.
+
 ## Restricted Mode
 
 The extension does not run in an untrusted folder (VS Code's Restricted Mode). Once you trust the
