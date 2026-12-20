@@ -4,9 +4,8 @@
 
 import { readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
-import * as path from "node:path";
 import * as vscode from "vscode";
-import { getAssetsFilePath } from "../solutionExplorer/parsers/projectAssetsReader.js";
+import { resolveAssetsFilePath } from "../solutionExplorer/parsers/assetsLocation.js";
 import { restore } from "../solutionExplorer/dotnetCli.js";
 import { findWorkspaceProjects } from "../solutionExplorer/workspaceProjects.js";
 import { foreignRestoreChoice, restoreOrigin, type RestoreOrigin } from "./restoreOrigin.js";
@@ -25,7 +24,7 @@ export async function findForeignProjects(): Promise<{ foreign: ForeignProject[]
   const foreign: ForeignProject[] = [];
   await Promise.all(
     projects.map(async ({ uri }) => {
-      const origin = restoreOrigin(await readAssets(path.dirname(uri.fsPath)), uri.fsPath, existsSync);
+      const origin = restoreOrigin(await readAssets(uri.fsPath), uri.fsPath, existsSync);
       if (origin.kind === "elsewhere") {
         foreign.push({ project: uri.fsPath, origin });
       }
@@ -35,9 +34,9 @@ export async function findForeignProjects(): Promise<{ foreign: ForeignProject[]
   return { foreign, total: projects.length };
 }
 
-async function readAssets(projectDir: string): Promise<unknown> {
+async function readAssets(projectFile: string): Promise<unknown> {
   try {
-    return JSON.parse(await readFile(getAssetsFilePath(projectDir), "utf8")) as unknown;
+    return JSON.parse(await readFile(await resolveAssetsFilePath(projectFile), "utf8")) as unknown;
   } catch {
     return undefined;
   }

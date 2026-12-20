@@ -103,7 +103,7 @@ Anything else you do not want to see is hidden with `csharpSolutionExplorer.solu
 
 - Patterns are globs relative to the workspace folder: `artifacts/**` only hides the top-level `artifacts` folder, `**/artifacts/**` hides one at any depth.
 - A folder name or path without a trailing `/**` hides everything below it as well, the way `files.exclude` does.
-- Enabled entries of VS Code's own `files.exclude` are honoured too, and `bin`, `obj`, `node_modules`, `.git` and `.vs` are always skipped.
+- Enabled entries of VS Code's own `files.exclude` are honoured too, and `bin`, `obj` (also as `bin.<suffix>`/`obj.<suffix>`), `node_modules`, `.git` and `.vs` are always skipped.
 - The same exclusions apply wherever the extension scans the workspace: the tree, the solutions offered by Open Solution… and Switch Solution…, the Test Explorer's projects and the .NET SDK check. The tree refreshes as soon as the setting changes; the Test Explorer picks it up the next time it scans.
 
 ## MSBuild worker nodes

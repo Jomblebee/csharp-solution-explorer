@@ -26,6 +26,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   does, with the new `csharpSolutionExplorer.languageServer.restoreForeignProjects` setting). See
   [Projects restored elsewhere](docs/language-server.md#projects-restored-elsewhere).
 
+- **Per-environment build folders are understood.** A repository that builds into `obj.<suffix>`
+  and `bin.<suffix>` (for example `obj.devcontainer` in a dev container, so it does not overwrite
+  what the host restored) no longer shows those folders in the tree, no longer counts them as
+  changes for searches, watchers and the F5 up-to-date check, and the Dependencies node, NuGet
+  manager, coverage setup and restore check read the `project.assets.json` that fits this machine.
+
 - **The language server's own messages show as notifications**, such as "There were problems
   loading project X. See log for details."; they were dropped silently before.
 

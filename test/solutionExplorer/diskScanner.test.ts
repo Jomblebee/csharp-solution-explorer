@@ -17,6 +17,11 @@ describe("shouldExcludeDir", () => {
     assert.equal(shouldExcludeDir("node_modules"), true);
   });
 
+  it("excludes per-environment build output such as obj.devcontainer", () => {
+    assert.equal(shouldExcludeDir("obj.devcontainer"), true);
+    assert.equal(shouldExcludeDir("bin.devcontainer"), true);
+  });
+
   it("excludes any dot-prefixed directory name", () => {
     assert.equal(shouldExcludeDir(".vs"), true);
     assert.equal(shouldExcludeDir(".git"), true);
@@ -33,6 +38,10 @@ describe("isUnderExcludedDir", () => {
   it("detects build output anywhere in the path", () => {
     assert.equal(isUnderExcludedDir("/repo/Tests/obj/Debug/net10.0/Tests.AssemblyInfo.cs"), true);
     assert.equal(isUnderExcludedDir("/repo/Tests/bin/Debug/net10.0/Tests.dll"), true);
+  });
+
+  it("detects per-environment build output", () => {
+    assert.equal(isUnderExcludedDir("/repo/Tests/obj.devcontainer/Debug/net10.0/Tests.AssemblyInfo.cs"), true);
   });
 
   it("handles Windows separators", () => {

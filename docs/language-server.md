@@ -45,7 +45,10 @@ says so instead of restoring again.
 
 To avoid it for good, give each place its own build folders: with
 `BaseIntermediateOutputPath` and `BaseOutputPath` set in `Directory.Build.props` from an environment
-variable that only the dev container sets, host and container never share an `obj` folder.
+variable that only the dev container sets, host and container never share an `obj` folder. Name
+them `obj.<suffix>` and `bin.<suffix>` (for example `obj.devcontainer`): the extension then hides
+them from the tree, ignores them in searches, watchers and the F5 up-to-date check, and reads the
+`project.assets.json` that fits this machine, whichever of the folders it is in.
 
 The language server's own messages, such as "There were problems loading project X. See log for
 details.", show as VS Code notifications; their **Show C# logs** button opens the C# Language Server

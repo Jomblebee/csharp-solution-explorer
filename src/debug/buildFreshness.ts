@@ -17,6 +17,7 @@
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
 import { minimatch } from "minimatch";
+import { isBuildOutputDirName } from "../solutionExplorer/buildOutputDirs.js";
 import { parseProjectReferences } from "../solutionExplorer/parsers/csprojReader.js";
 
 export type FreshnessVerdict =
@@ -33,8 +34,11 @@ export const MTIME_SLACK_MS = 2000;
 /** Above this many files and directories the check gives up and builds, rather than stall F5. */
 export const MAX_ENTRIES = 200_000;
 
-/** Directories that hold build output or tool state, never build input. */
-const SKIPPED_DIRECTORIES = new Set(["bin", "obj", ".git", ".vs", ".idea", "node_modules", "testresults"]);
+/**
+ * Directories that hold tool state, never build input. Build output (`bin`, `obj` and their
+ * `bin.<suffix>`/`obj.<suffix>` variants) is skipped as well, see `isBuildOutputDirName`.
+ */
+const SKIPPED_DIRECTORIES = new Set([".git", ".vs", ".idea", "node_modules", "testresults"]);
 
 /**
  * Files MSBuild, NuGet or the compiler pick up from the project directory or any ancestor of it.
@@ -618,7 +622,7 @@ async function walk(
     }
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
-      if (SKIPPED_DIRECTORIES.has(entry.name.toLowerCase()) || skip.has(full)) {
+      if (SKIPPED_DIRECTORIES.has(entry.name.toLowerCase()) || isBuildOutputDirName(entry.name) || skip.has(full)) {
         continue;
       }
       const problem = await walk(root, full, threshold, counter, inputs, isInput, skip);
