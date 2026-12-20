@@ -15,6 +15,7 @@ import {
   registerRoslynProtocol,
   registerServerCommands,
 } from "./roslynClient.js";
+import { RestoreCheck } from "./restoreCheck.js";
 import {
   clearServerCache,
   ensureServerDownloaded,
@@ -57,6 +58,8 @@ export class LanguageServerController {
   private readonly crashes = new CrashTracker();
   /** Pending backoff before an automatic restart. */
   private crashTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Finds projects restored on another machine once the server has loaded them; see restoreCheck.ts. */
+  private readonly restoreCheck: RestoreCheck;
 
   constructor(
     private readonly context: vscode.ExtensionContext,
@@ -66,6 +69,7 @@ export class LanguageServerController {
     // Global commands the server's CodeLens/completions/code-actions invoke — registered once for the
     // extension's life. They resolve the current client lazily since it is recreated on every restart.
     this.context.subscriptions.push(registerServerCommands(() => this.client, this.output));
+    this.restoreCheck = new RestoreCheck({ state, output, restartServer: () => this.restart() });
   }
 
   /** Starts (or, if already starting, joins the in-flight start). */
@@ -180,7 +184,7 @@ export class LanguageServerController {
       const razorLaunch = razor.kind === "loaded" ? razor.launch : undefined;
       const { client, razorLoaded } = await this.startClient(server, logLevel, logDir, razorLaunch);
 
-      registerRoslynProtocol(client, this.state, this.output);
+      registerRoslynProtocol(client, this.state, this.output, () => void this.restoreCheck.run());
       this.applyRazorState(razor, razorLoaded, client);
       this.state.update({ phase: "running", activity: "Initializing projects…" });
       await this.setRunningContext(true);
