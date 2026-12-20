@@ -282,7 +282,7 @@
           "csharpSolutionExplorer.debug.version": {
             "type": "string",
             "default": "",
-            "description": "netcoredbg release tag to download (e.g. '3.2.0-1092'). Leave empty to use the version bundled with this extension."
+            "description": "netcoredbg release tag to download, as listed on github.com/Samsung/netcoredbg/releases. Leave empty to use the version bundled with this extension."
           },
           "csharpSolutionExplorer.debug.debuggerPath": {
             "type": "string",

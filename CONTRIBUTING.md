@@ -5,6 +5,8 @@ Thanks for taking the time. This is a small project, so the process is short. Pl
 
 ## Setup
 
+Node.js in the version of `.nvmrc` (`nvm use` picks it up; CI reads the same file), then:
+
 ```bash
 npm ci
 ```
@@ -58,9 +60,18 @@ tests check exact lines and columns, so leave those asset files unchanged. `CSE_
 runs only that start. `CSE_VSCODE_VERSION=insiders`, `minimum` (the oldest supported, `engines.vscode`) or a version such as
 `1.100.0` tests against another VS Code than the latest stable.
 
-The oldest supported VS Code is set in one place, `engines.vscode` in `package.json`. The nightly
-run reads it from there; `test/scripts/minimumVsCode.test.ts` fails until `@types/vscode` and the
-README say the same, so raising it is: change `engines.vscode`, then fix what that test names.
+Every pinned version is written in one place; `test/scripts/versionPins.test.ts` fails when a copy
+appears where it would go stale:
+
+| Version | Its one place | Also follows it |
+| --- | --- | --- |
+| Oldest supported VS Code | `engines.vscode` in `package.json` | nightly run (`minimum`); the test names `@types/vscode` and the README until they agree |
+| Node.js for development and CI | `.nvmrc` | every workflow (`node-version-file`) |
+| Roslyn language server | `ROSLYN_LS_VERSION` | the nightly dependency updates |
+| netcoredbg | `NETCOREDBG_VERSION` | the nightly dependency updates |
+
+npm packages and GitHub Actions are kept in step by Dependabot; the .NET SDK for the tests is named
+once, in `integration.yml`.
 
 ### What runs when on GitHub
 

@@ -1,7 +1,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+import { PINS, readPin } from "../../scripts/deps/pins.js";
 import { minimumVsCode } from "../../scripts/minimumVsCode.js";
 
 const root = join(__dirname, "..", "..");
@@ -40,5 +41,35 @@ describe("the minimum VS Code agrees everywhere", () => {
       [],
       `README.md must say VS Code ≥ ${shortForm} everywhere`,
     );
+  });
+});
+
+/** Every file under `dir` (relative to the repository root), recursively. */
+function filesUnder(dir: string): string[] {
+  const full = join(root, dir);
+  if (statSync(full).isFile()) {
+    return [dir];
+  }
+  return readdirSync(full).flatMap((name) => filesUnder(relative(root, join(full, name))));
+}
+
+// Each pinned version is written in one place. Where a copy would go stale on the next bump
+// (code, settings, workflows, the README), these tests fail. CHANGELOG.md, the docs and test data
+// may name old and current versions as history or as examples.
+describe("each pinned version has one home", () => {
+  const checked = ["src", "package.json", "README.md", ".github"].flatMap(filesUnder);
+
+  for (const pin of PINS) {
+    it(`${pin.name}: only ${pin.constant} in ${pin.file} names the version`, () => {
+      const version = readPin(read(pin.file), pin.constant);
+      const copies = checked.filter((file) => file !== pin.file && read(file).includes(version));
+      assert.deepEqual(copies, [], `use ${pin.constant} instead of writing ${version} again`);
+    });
+  }
+
+  it("Node.js for CI and development: every workflow reads .nvmrc", () => {
+    assert.match(read(".nvmrc"), /^\d+\n$/, ".nvmrc holds one major version");
+    const literal = filesUnder(".github/workflows").filter((file) => /^\s*node-version:/m.test(read(file)));
+    assert.deepEqual(literal, [], "use node-version-file: .nvmrc");
   });
 });

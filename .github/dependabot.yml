@@ -25,7 +25,7 @@ updates:
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
       # @types/vscode is pinned to engines.vscode for the same reason (a unit test keeps them equal,
-      # test/scripts/minimumVsCode.test.ts): newer types would let code
+      # test/scripts/versionPins.test.ts): newer types would let code
       # call editor APIs that the oldest supported editor (VSCodium, Cursor and other Open VSX
       # editors lag behind VS Code) does not have. Raise both together, on purpose.
       - dependency-name: "@types/vscode"

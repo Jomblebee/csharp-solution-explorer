@@ -1,6 +1,6 @@
 // The oldest VS Code this extension supports has exactly one home: `engines.vscode` in package.json.
 // Everything else derives it from there (the nightly integration run via CSE_VSCODE_VERSION=minimum)
-// or is checked against it by test/scripts/minimumVsCode.test.ts (@types/vscode, the README), so
+// or is checked against it by test/scripts/versionPins.test.ts (@types/vscode, the README), so
 // raising it means changing package.json and whatever that test then names. Pure: no IO.
 
 /** The minimum version in `engines.vscode`, e.g. "1.98.0" for "^1.98.0". */
