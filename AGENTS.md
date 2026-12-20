@@ -60,7 +60,8 @@ Integration variables: `CSE_VSCODE_PATH` (an installed VS Code), `CSE_VSCODE_VER
   actions and `softprops/action-gh-release` are allowed. Jobs that do not push use
   `persist-credentials: false`; permissions start at `contents: read`.
 - **Commits.** Conventional Commits with the area as scope (`fix(debug): …`); one logical change
-  per pull request; merge commits only.
+  per pull request; merge commits only. GitHub deletes the head branch after the merge (repository
+  setting); afterwards switch to `main`, pull, and delete the local branch with `git branch -d`.
 
 ## Tests
 
