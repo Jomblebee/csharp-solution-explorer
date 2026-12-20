@@ -54,10 +54,21 @@ function filesUnder(dir: string): string[] {
 }
 
 // Each pinned version is written in one place. Where a copy would go stale on the next bump
-// (code, settings, workflows, the README), these tests fail. CHANGELOG.md, the docs and test data
-// may name old and current versions as history or as examples.
+// (code, settings, workflows, the README and the other docs), these tests fail. CHANGELOG.md and test
+// data may name old and current versions as history or as examples; docs may name an old one as
+// history, never the current one.
 describe("each pinned version has one home", () => {
-  const checked = ["src", "package.json", "README.md", ".github"].flatMap(filesUnder);
+  const checked = [
+    "src",
+    "package.json",
+    "README.md",
+    ".github",
+    "docs",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "SECURITY.md",
+    "THIRD_PARTY_NOTICES.md",
+  ].flatMap(filesUnder);
 
   for (const pin of PINS.filter((p) => p.constant)) {
     it(`${pin.name}: only ${pin.constant} in ${pin.file} names the version`, () => {

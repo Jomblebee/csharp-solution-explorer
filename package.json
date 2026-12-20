@@ -1,7 +1,7 @@
 {
   "name": "jomblebee-csharp-solution-explorer",
   "displayName": "C# Solution Explorer",
-  "description": "A C# Solution Explorer for VS Code and Open VSX editors, with an optional bundled Roslyn language server for IntelliSense — no proprietary extensions required.",
+  "description": "Everything for C# and Blazor in one extension: Solution Explorer, IntelliSense (Roslyn), F5 debugging, Test Explorer, NuGet and Error List. For VS Code and VSCodium, no Microsoft-only extension required.",
   "version": "0.18.0",
   "publisher": "jomblebee",
   "license": "MIT",
@@ -19,23 +19,35 @@
   },
   "keywords": [
     "csharp",
+    "c#",
+    "blazor",
+    "razor",
     "solution explorer",
     "dotnet",
+    ".net",
     "sln",
     "slnx",
+    "roslyn",
+    "intellisense",
+    "debugger",
+    "netcoredbg",
+    "nuget",
     "test explorer",
     "code coverage",
     "xunit",
     "mstest",
-    "nunit"
+    "nunit",
+    "tunit",
+    "error list"
   ],
   "engines": {
     "vscode": "^1.98.0"
   },
   "categories": [
     "Programming Languages",
-    "Testing",
     "Debuggers",
+    "Testing",
+    "Formatters",
     "Other"
   ],
   "icon": "resources/icon.png",
@@ -139,12 +151,12 @@
           "csharpSolutionExplorer.languageServer.enabled": {
             "type": "boolean",
             "default": true,
-            "description": "Run the bundled C# language server (Roslyn) for IntelliSense, diagnostics, and hover. The server is downloaded on first use and cached globally. Automatically stays off when the Microsoft C# extension (ms-dotnettools.csharp) is installed, to avoid running two language servers."
+            "description": "Run the C# language server (Roslyn) for IntelliSense, diagnostics, and hover. The server is downloaded on first use and cached globally. Automatically stays off when the Microsoft C# extension (ms-dotnettools.csharp) is installed, to avoid running two language servers."
           },
           "csharpSolutionExplorer.languageServer.version": {
             "type": "string",
             "default": "",
-            "description": "Pin a specific roslyn-language-server version to download from the Roslyn language server feed. Leave empty to use the version bundled with this extension."
+            "description": "Pin a specific roslyn-language-server version to download from the Roslyn language server feed. Leave empty to use the version this extension pins."
           },
           "csharpSolutionExplorer.languageServer.serverPath": {
             "type": "string",
@@ -302,7 +314,7 @@
           "csharpSolutionExplorer.debug.version": {
             "type": "string",
             "default": "",
-            "description": "netcoredbg release tag to download, as listed on github.com/Samsung/netcoredbg/releases. Leave empty to use the version bundled with this extension."
+            "description": "netcoredbg release tag to download, as listed on github.com/Samsung/netcoredbg/releases. Leave empty to use the version this extension pins."
           },
           "csharpSolutionExplorer.debug.debuggerPath": {
             "type": "string",
@@ -1354,7 +1366,7 @@
       },
       {
         "view": "csharpSolutionExplorer.view",
-        "contents": "No .sln file was found in this workspace.\n[Open Folder](command:vscode.openFolder)\nIf you have a solution file, open the folder that contains it.",
+        "contents": "No .sln or .slnx file was found in this workspace.\n[Open Folder](command:vscode.openFolder)\nIf you have a solution file, open the folder that contains it.",
         "when": "!csharpSolutionExplorer.solutionChoicePending"
       },
       {
@@ -1364,7 +1376,7 @@
       },
       {
         "view": "csharpSolutionExplorer.languageServerView",
-        "contents": "The C# language server stays off while the Microsoft C# extension is installed, so the two do not run at once.\nDisable `ms-dotnettools.csharp` to use the bundled server for IntelliSense and formatting.\n[Manage Extensions](command:workbench.view.extensions)",
+        "contents": "The C# language server stays off while the Microsoft C# extension is installed, so the two do not run at once.\nDisable `ms-dotnettools.csharp` to use this extension's server for IntelliSense and formatting.\n[Manage Extensions](command:workbench.view.extensions)",
         "when": "csharpSolutionExplorer.languageServer.msConflict"
       }
     ],
@@ -2373,6 +2385,7 @@
     "test": "node --import tsx --test \"test/**/*.test.ts\"",
     "test:coverage": "node --import tsx --test --experimental-test-coverage \"test/**/*.test.ts\"",
     "test:integration": "node --import tsx test/integration/runIntegration.ts",
+    "screenshots": "node --import tsx scripts/screenshots/run.ts",
     "vscode:prepublish": "npm run package",
     "vsix": "node -e \"require('node:fs').mkdirSync('artifacts', { recursive: true })\" && vsce package --out artifacts/",
     "sample:clean": "node scripts/clean-samples.mjs",

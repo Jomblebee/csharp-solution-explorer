@@ -1,4 +1,4 @@
-[← README](../README.md)
+[← Documentation](README.md)
 
 # Debugging
 
@@ -9,11 +9,12 @@ debug session (~3.4 MB) and cached; Microsoft's `vsdbg` is deliberately not used
 restricts it to Microsoft products.
 
 VS Code has no API for "one extension owns F5", so the extension contributes its own `F5`
-keybinding and only claims it while nothing else has a stake: the Microsoft C# extension is not
-installed, and `offerConfigurations` is not `never`. This still applies even when the workspace has
-its own `launch.json` — turn off `csharpSolutionExplorer.debug.ignoreLaunchJson` to make a
-`launch.json` the escape hatch again, or `csharpSolutionExplorer.debug.handleF5` to turn the whole
-takeover off.
+keybinding and only claims it while nothing else has a stake: `csharpSolutionExplorer.debug.handleF5`
+is on, `csharpSolutionExplorer.debug.enabled` was on when the extension started (a later change
+needs a window reload), the Microsoft C# extension is not installed, and `offerConfigurations` is
+not `never`. This still applies even when the workspace has its own `launch.json` — turn off
+`csharpSolutionExplorer.debug.ignoreLaunchJson` to make a `launch.json` the escape hatch again, or
+`csharpSolutionExplorer.debug.handleF5` to turn the whole takeover off.
 
 - **Ctrl+F5** (**Cmd+F5** on macOS) runs the startup project in the terminal
   `csharpSolutionExplorer.debug.f5Console` selects — an external OS window by default, the
@@ -39,8 +40,7 @@ takeover off.
   `<Configurations>`. The choice is kept per workspace and passed as `-c` to every debug start and to
   Build, Rebuild, Run, Test and Clean from the tree. A `"configuration"` field in `launch.json` still
   wins for that configuration.
-- **Debug Startup Project in External Terminal** (editor title bar, view toolbar, Command
-  Palette): netcoredbg has no way to show a *debugged* program's real console — everything it
+- **Debug Startup Project in External Terminal** (editor title bar, Command Palette): netcoredbg has no way to show a *debugged* program's real console — everything it
   launches funnels into the Debug Console, breaking interactive input (`Console.ReadLine()`) and
   anything that depends on a real terminal. This command builds the project, spawns it in a real OS
   terminal instead (the same mechanism as Ctrl+F5), and attaches the debugger to that process.

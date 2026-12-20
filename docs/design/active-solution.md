@@ -1,6 +1,8 @@
+[← Documentation](../README.md)
+
 # Design: one active solution
 
-Status: agreed; steps 1–3 implemented.
+Status: implemented (steps 1–3). User documentation: [The active solution](../solution-explorer.md#the-active-solution).
 
 ## Goal
 
@@ -14,20 +16,10 @@ several it asks, and it "will remember which solution file was loaded last and a
 that file when the workspace is loaded"
 ([project management](https://code.visualstudio.com/docs/csharp/project-management)).
 
-## Today
+## Before
 
-Each feature picks solutions on its own:
-
-| Feature                                      | Today                                                                        |
-| -------------------------------------------- | ---------------------------------------------------------------------------- |
-| Tree                                         | every solution found, one root each (`tree/solutionNodes.ts`)                |
-| Language server                              | `languageServer.solutionPath`, else the shallowest solution (`roslynHandshake.ts`) |
-| Build Solution (Ctrl+Shift+B)                | asks every time when there are several (`buildCommands.ts`)                  |
-| NuGet manager (without a node)               | asks every time when there are several (`packageCommands.ts`)                |
-| Test Explorer, startup picker, debug, New File, Properties, Add Reference | every project in the workspace, solutions ignored (`workspaceProjects.ts`) |
-
-So the tree can show projects the language server never loaded, and Build Solution asks a question
-the user already answered.
+Before this design, each feature picked solutions on its own, so the tree could show projects the
+language server never loaded, and Build Solution asked a question the user had already answered.
 
 ## Design
 

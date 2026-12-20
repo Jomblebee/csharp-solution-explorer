@@ -61,9 +61,10 @@ export function serverSupportsRazorCohost(version: string): boolean {
  * NuGet v3 service index for the RID-specific `roslyn-language-server.{rid}` packages (Microsoft,
  * built from dotnet/roslyn, MIT — the official .NET tool packages that bundle the Razor cohost
  * service). We use the anonymously-readable Azure `azure-public/vside` feeds rather than nuget.org:
- * nuget.org caps this package at `5.9`, whereas `msft_consumption` (the feed in vscode-csharp's own
- * NuGet.config) carries the `5.10` built-in-Razor builds. `vs-impl` (used by the roslyn.nvim plugins)
- * mirrors the same packages and serves as a fallback.
+ * nuget.org caps this package at `5.9`, before Razor became built in, whereas `msft_consumption` (the
+ * feed in vscode-csharp's own NuGet.config) carries the built-in-Razor builds, the pinned one
+ * included. `vs-impl` (used by the roslyn.nvim plugins) mirrors the same packages and serves as a
+ * fallback.
  *
  * Only the service index is hardcoded; the flat-container (PackageBaseAddress) URL — whose GUIDs are
  * feed-specific — is always discovered from the index via `parsePackageBaseAddress`, never hardcoded.

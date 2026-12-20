@@ -1,3 +1,5 @@
+[← Documentation](README.md)
+
 # Error List
 
 Visual Studio's Error List, as a tab in VS Code's panel next to Problems, Output and Terminal:

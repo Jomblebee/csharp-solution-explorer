@@ -32,9 +32,16 @@ fixed version is out.
 The extension runs with the full privileges of the editor, so the interesting surface is everything
 that comes from outside the machine:
 
-- **Solution and project files** — `.sln`, `.slnx`, `.csproj`, `launchSettings.json` and
-  `project.assets.json` are parsed from the opened workspace. Opening an untrusted repository must
-  not lead to code execution or to writes outside that workspace.
+- **Solution and project files** — `.sln`, `.slnx`, `.csproj`, `Directory.Build.props`,
+  `Directory.Packages.props`, `global.json`, `launchSettings.json` and `project.assets.json` are
+  parsed from the opened workspace. The parsing itself must not lead to code execution or to writes
+  outside that workspace.
+- **Workspace Trust** — the extension does not declare support for untrusted workspaces, so VS Code
+  does not run it in Restricted Mode. Once a folder is trusted, it runs the `dotnet` CLI and MSBuild
+  (restore, builds, design-time builds of the language server, `dotnet msbuild -getProperty`) and
+  `git`. MSBuild executes the targets and tasks a project defines, by design, exactly as running
+  `dotnet build` in a terminal would; that is not a vulnerability. Code execution in Restricted
+  Mode, or before the folder is trusted, is.
 - **Downloaded components** — the C# language server (Roslyn) and the debugger (netcoredbg) are
   fetched at runtime, unpacked and executed. Issues in download, archive extraction (path traversal
   in the zip handling) or path validation belong here.

@@ -12,8 +12,10 @@ npm ci
 ```
 
 Press `F5` in VS Code to launch the Extension Development Host. The `Run Extension` configuration
-opens `samples/TaskFlow` — a `.slnx` solution with four projects and four test projects, one per
-supported runner. To open a different folder instead, set `SOLUTION_EXPLORER_TEST_FOLDER` and use
+opens `samples/TaskFlow`: four projects and four test projects (MSTest, xUnit v3 and TUnit on
+Microsoft.Testing.Platform, xUnit v2 on classic VSTest; NUnit is supported but has no fixture), in
+three solutions — `TaskFlow.sln`, `TaskFlow.slnx` and `Nested/Nested.slnx` — so the start page and
+Switch Solution… have something to choose from. See `samples/TaskFlow/tests/README.md`. To open a different folder instead, set `SOLUTION_EXPLORER_TEST_FOLDER` and use
 the `Run Extension (custom folder)` configuration.
 
 `samples/CSharpSolutionExplorer.Sample` is the second fixture: it carries both a classic `.sln` and
@@ -21,12 +23,13 @@ a `.slnx` of the same projects, which is what solution-format handling is tested
 
 ## Verifying a change
 
-All three must pass before a pull request:
+All four must pass before a pull request (CI runs them):
 
 ```bash
 npm run check-types
 npm run lint
 npm test
+npm run notices:check
 ```
 
 `npm run lint` runs with `--max-warnings 0`, so a warning fails the build just like an error. Do
@@ -43,9 +46,9 @@ npm run test:integration
 ```
 
 starts a real VS Code with the extension, its own profile under `.vscode-test/` and a copy of
-`samples/TaskFlow`, and checks what otherwise needs a manual pass: activation, the language server
-(symbols, a compile error, C# and Razor formatting), Run All in the Test Explorer, and F5 under the
-debugger including the skipped second build. On Linux it runs on a virtual display (`xvfb-run`) when
+`samples/TaskFlow`, and checks what otherwise needs a manual pass, from activation and the tree to
+the language server, the Test Explorer and the debugger; `test/integration/suite/` has one file per
+area. On Linux it runs on a virtual display (`xvfb-run`) when
 one is installed; `CSE_IT_SHOW=1` shows the window instead. It needs the .NET SDK. The first run
 downloads VS Code (unless `CSE_VSCODE_PATH` points to an installed one), the Roslyn server and
 netcoredbg into `.vscode-test/`; later runs reuse them. `CSE_IT_GREP=<text>` runs only the tests
@@ -59,6 +62,19 @@ against a copy of their `slnWithCsproj` test project (`test/integration/assets/v
 tests check exact lines and columns, so leave those asset files unchanged. `CSE_IT_SCENARIOS=mscsharp`
 runs only that start. `CSE_VSCODE_VERSION=insiders`, `minimum` (the oldest supported, `engines.vscode`) or a version such as
 `1.100.0` tests against another VS Code than the latest stable.
+
+### Screenshots
+
+```bash
+npm run screenshots
+```
+
+starts VS Code from `.vscode-test/` on a virtual display with a copy of the TaskFlow sample, arranges
+each scene and writes `resources/screenshots/*.png`, the images the README shows. Linux only, with
+`xvfb-run`. Run it after a change that is visible in one of them; the scenes live in
+`scripts/screenshots/director.ts`, the start-up in `scripts/screenshots/run.ts`.
+
+### Pinned versions
 
 Every pinned version is written in one place; `test/scripts/versionPins.test.ts` fails when a copy
 appears where it would go stale:

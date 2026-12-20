@@ -1,4 +1,4 @@
-[← README](../README.md) · [← C# Language Server](language-server.md)
+[← Documentation](README.md) · [← C# Language Server](language-server.md)
 
 # Razor formatting: how the protocol actually works
 
@@ -16,9 +16,10 @@ claims below rather than assuming they still hold.
 | Razor tooling inside it | `11.1.0-preview.26359.5` (same source commit `4d24fd6c`) |
 | Equivalent `vscode-csharp` release train | 2.147.x ([#9519](https://github.com/dotnet/vscode-csharp/pull/9519), 2026-07-10) |
 
-The pin has since moved to `5.15.0-1.26615.14` (the build `vscode-csharp` pins since 2026-12-16,
-[#10051](https://github.com/dotnet/vscode-csharp/pull/10051)). Its package layout and Razor cohost
-files were checked; the protocol claims below have not been re-verified against it yet.
+The pin has moved on since (the current one is `ROSLYN_LS_VERSION`). For the build pinned in
+December 2026 ([vscode-csharp#10051](https://github.com/dotnet/vscode-csharp/pull/10051)) the package
+layout and Razor cohost files were checked; the protocol claims below have not been re-verified
+against a later build.
 
 Two independent checks were used and agreed: the upstream sources (`dotnet/vscode-csharp` and
 `dotnet/roslyn`, at the commit that pins this exact Roslyn version, not just `main`), and an IL

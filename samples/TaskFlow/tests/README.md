@@ -1,6 +1,8 @@
 # Test Explorer fixtures
 
-Four test projects that between them cover every Test Explorer code path. Each contains passing,
+Four test projects that between them cover both Test Explorer backends (classic VSTest and the
+Microsoft.Testing.Platform server protocol) and the coverage prompt. NUnit is supported but has no
+fixture here. Each contains passing,
 intentionally failing, skipped and data-driven tests so all result states render in the tree.
 
 | Project | Framework | Backend | Coverage package |
