@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **Hovers colour the C# declaration**, e.g. `bool Example.Compare(int value, string name)`, like
+  Microsoft's C# extension: the extension now tells the language server it understands Roslyn's
+  declaration marker.
+
 - **Typing `///` above a member writes the doc comment for it**, as in Visual Studio: `<summary>`
   plus a `<param>` per parameter and `<returns>`, with the cursor in the summary. Enter inside a
   `///` comment continues it on the next line, and Enter between `{}` puts the closing brace on its

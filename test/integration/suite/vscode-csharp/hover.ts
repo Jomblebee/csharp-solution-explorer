@@ -8,7 +8,7 @@ import * as assert from "node:assert/strict";
 import { EOL } from "node:os";
 import * as path from "node:path";
 import * as vscode from "vscode";
-import { closeAllEditorsAsync, openFileInWorkspaceAsync, skippedPortedTest } from "./integrationHelpers";
+import { closeAllEditorsAsync, openFileInWorkspaceAsync, portedTest } from "./integrationHelpers";
 
 // Not ported: afterAll's testAssetWorkspace.cleanupWorkspace (git clean/checkout of the asset);
 // the runner copies a fresh workspace each run.
@@ -24,15 +24,7 @@ const hooks = {
   },
 };
 
-// FINDING: the expected hover starts the declaration with a zero-width space (\u200B), which Roslyn
-// adds only when the client announces `_roslyn_supportsCSharpDeclarationMarkers` in its hover
-// capabilities (HoverHandler.cs, dotnet/roslyn#86272); Microsoft's client does that
-// (src/lsptoolshost/hover/hoverFeature.ts) and ships a TextMate grammar that colours the marked
-// declaration. This extension's client does not, and its pinned server (5.12.0-1.26452.1) may
-// predate the marker. Ported and run once: the text was identical except that the line after
-// "```csharp" read "bool testissue.Compare(...)" without the \u200B. Only the colouring of the
-// declaration in the hover is missing.
-skippedPortedTest(`${NAME} Hover returns correct documentation`, "FINDING: no C# declaration marker in hovers (client capability not sent)", hooks, async () => {
+portedTest(`${NAME} Hover returns correct documentation`, 60_000, hooks, async () => {
   const hovers = await vscode.commands.executeCommand<vscode.Hover[]>(
     "vscode.executeHoverProvider",
     vscode.window.activeTextEditor!.document.uri,
