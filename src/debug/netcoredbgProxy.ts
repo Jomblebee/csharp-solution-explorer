@@ -21,6 +21,7 @@
 
 import { ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import * as vscode from "vscode";
+import { onAdapterProcessEnd } from "./adapterProcessEnd.js";
 import { DapMessageParser, encodeDapMessage } from "./dapFraming.js";
 import { CommReader, DapThread, nameThreads, readCommFromProc } from "./threadNames.js";
 
@@ -66,7 +67,7 @@ export class NetcoredbgProxyAdapter implements vscode.DebugAdapter {
       this.output.appendLine(`Debug adapter failed to start: ${err.message}`);
       this.terminate();
     });
-    this.child.on("exit", (code, signal) => {
+    onAdapterProcessEnd(this.child, (code, signal) => {
       this.output.appendLine(`Debug adapter exited (code ${code ?? "none"}, signal ${signal ?? "none"}).`);
       // VS Code cannot see the process die behind an inline adapter, so the session has to be ended
       // explicitly — otherwise the debug toolbar hangs around forever.

@@ -13,6 +13,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   re-indent what the language server already indented. Older VS Code keeps the previous version
   of the extension.
 
+### Fixed
+
+- **A debug session no longer ends before the program's last output arrived.** When the debugger
+  quit right after a short program, the session could end while its last lines and exit code were
+  still on the way, so the Debug Console missed them. Seen once on Windows.
+
 ## [0.18.0] - 2026-12-20
 
 ### Added
