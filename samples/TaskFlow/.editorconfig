@@ -1,0 +1,16 @@
+# The TaskFlow sample is an ordinary .NET solution: it gets the usual .NET indentation, not this
+# repository's 2 spaces, and the language server formats it the same way in every test run.
+root = true
+
+[*]
+charset = utf-8
+indent_style = space
+indent_size = 4
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.{csproj,props,targets,json,xml}]
+indent_size = 2
+
+[*.sln]
+indent_style = tab

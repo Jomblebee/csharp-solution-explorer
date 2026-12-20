@@ -224,6 +224,9 @@ async function main(): Promise<void> {
           "--disable-gpu",
           `--user-data-dir=${userDataDir}`,
           `--logsPath=${scenarioLogs}`,
+          // As Microsoft's runner does: CI machines and containers have a small /dev/shm, which can
+          // crash VS Code's renderer.
+          ...(process.platform === "linux" ? ["--disable-dev-shm-usage"] : []),
         ],
       });
     } catch (error) {

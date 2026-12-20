@@ -31,19 +31,41 @@ async function withScratchFile(relative: string, text: string, body: (document: 
   }
 }
 
-async function format(document: vscode.TextDocument): Promise<string> {
+/**
+ * Formats the document and returns its text. With `ready`, the edits are asked for again until the
+ * text they would give passes it: the first request for a Razor file can come while the server still
+ * loads its project, and the HTML part then misses the 5 s wait for its virtual HTML document (as in
+ * Microsoft's client), which a slow CI machine (macOS) hits. That checks the formatting, not the
+ * machine's speed.
+ */
+async function format(document: vscode.TextDocument, ready?: (text: string) => boolean): Promise<string> {
   const edits = await waitFor(`format edits for ${path.basename(document.fileName)}`, 60_000, async () => {
     const result = await vscode.commands.executeCommand<vscode.TextEdit[] | undefined>(
       "vscode.executeFormatDocumentProvider",
       document.uri,
       FORMAT_OPTIONS,
     );
-    return result && result.length > 0 ? result : undefined;
+    if (!result || result.length === 0) {
+      return undefined;
+    }
+    return !ready || ready(applyToText(document, result)) ? result : undefined;
   });
   const edit = new vscode.WorkspaceEdit();
   edit.set(document.uri, edits);
   assert.ok(await vscode.workspace.applyEdit(edit), "applying the format edits failed");
   return document.getText().replace(/\r\n/g, "\n");
+}
+
+/** The document's text with `edits` applied, without changing the document. */
+function applyToText(document: vscode.TextDocument, edits: vscode.TextEdit[]): string {
+  let text = document.getText();
+  const byOffset = edits
+    .map((e) => ({ start: document.offsetAt(e.range.start), end: document.offsetAt(e.range.end), newText: e.newText }))
+    .sort((a, b) => b.start - a.start);
+  for (const e of byOffset) {
+    text = text.slice(0, e.start) + e.newText + text.slice(e.end);
+  }
+  return text.replace(/\r\n/g, "\n");
 }
 
 // A setup test: later language-server tests of this scenario need the loaded solution.
@@ -104,7 +126,8 @@ test("formats a Razor file", 180_000, async () => {
     "<div>\n<p>@count</p>\n</div>\n\n@code {\nprivate int count=1;\n}\n",
     async (document) => {
       assert.equal(document.languageId, "aspnetcorerazor");
-      const text = await format(document);
+      const htmlIndented = (text: string): boolean => /^ {4}<p>@count<\/p>$/m.test(text);
+      const text = await format(document, htmlIndented);
       assert.match(text, /^ {4}<p>@count<\/p>$/m, "the HTML part was not indented");
       assert.match(text, /^ {4}private int count = 1;$/m, "the C# part was not formatted");
     },
