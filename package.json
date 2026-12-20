@@ -191,6 +191,21 @@
             "default": "auto",
             "description": "What the C# language server loads. Referenced projects (ProjectReference) always load automatically regardless of this setting — it only chooses the entry point."
           },
+          "csharpSolutionExplorer.languageServer.restoreForeignProjects": {
+            "type": "string",
+            "enum": [
+              "ask",
+              "always",
+              "never"
+            ],
+            "enumDescriptions": [
+              "Say which projects do not fit and offer to restore them (default).",
+              "Restore them without asking, then restart the language server.",
+              "Do not check."
+            ],
+            "default": "ask",
+            "markdownDescription": "What to do when, after loading, projects turn out to have been restored on another machine or under another path: their `obj/project.assets.json` names a NuGet package folder that does not exist here, or another project path. This happens when a dev container and its host share one folder, or a folder is copied to another machine. The language server cannot load such projects, and its own automatic restore does not cover them because the file is present. See [Language server](https://github.com/Jomblebee/csharp-solution-explorer/blob/main/docs/language-server.md#projects-restored-elsewhere)."
+          },
           "csharpSolutionExplorer.languageServer.solutionPath": {
             "type": "string",
             "default": "",

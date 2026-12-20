@@ -70,8 +70,8 @@ scoped `.razor.css` / `.razor.js`, everything under `wwwroot`, any file a projec
 (`<None Update="Data\**" CopyToOutputDirectory=…>`, `<Compile Include="..\Shared\X.cs">`), and the
 `Directory.Build.*`, `Directory.Packages.props`, `global.json`, `nuget.config` and `.editorconfig`
 files above the projects. Logs, databases and other runtime data an app writes into its own project
-folder do not count, so a running app does not force the next build; `bin`, `obj`, `.git`, `.vs` and
-`node_modules` are never looked at.
+folder do not count, so a running app does not force the next build; `bin`, `obj` (also as
+`bin.<suffix>`/`obj.<suffix>`), `.git`, `.vs` and `node_modules` are never looked at.
 
 It errs on the side of building. It builds as usual:
 

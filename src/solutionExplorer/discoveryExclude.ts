@@ -7,6 +7,9 @@ export const DEFAULT_DISCOVERY_EXCLUDES: readonly string[] = [
   "**/node_modules/**",
   "**/bin/**",
   "**/obj/**",
+  // A repository that gives each environment its own build output (obj.devcontainer/, bin.devcontainer/).
+  "**/bin.*/**",
+  "**/obj.*/**",
   "**/.git/**",
   "**/.vs/**",
 ];

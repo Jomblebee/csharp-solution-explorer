@@ -162,6 +162,16 @@ describe("checkBuildFreshness", () => {
     assert.equal((await fresh(app)).kind, "upToDate");
   });
 
+  it("ignores changes in per-environment build output (obj.devcontainer, bin.devcontainer)", async () => {
+    const { app } = await solution();
+    write("src/App/obj.devcontainer/project.assets.json", "{}");
+    write("src/App/bin.devcontainer/Debug/net10.0/App.dll", "x");
+    await ageEverything();
+    touch(path.join(root, "src/App/obj.devcontainer/project.assets.json"));
+    touch(path.join(root, "src/App/bin.devcontainer/Debug/net10.0/App.dll"));
+    assert.equal((await fresh(app)).kind, "upToDate");
+  });
+
   it("treats a file saved just before the build started as changed (slack)", async () => {
     const { app } = await solution();
     touch(path.join(root, "src/App/Program.cs"), new Date(buildStart - MTIME_SLACK_MS / 2));

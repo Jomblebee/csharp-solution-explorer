@@ -7,7 +7,7 @@
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { addPackage, removePackage, restore } from "../solutionExplorer/dotnetCli.js";
-import { getAssetsFilePath } from "../solutionExplorer/parsers/projectAssetsReader.js";
+import { resolveAssetsFilePath } from "../solutionExplorer/parsers/assetsLocation.js";
 import {
   ApplyProgress,
   applyPackageWith,
@@ -143,7 +143,7 @@ async function readDirectPackages(
   csprojUri: vscode.Uri,
   central: CentralPackageManagementInfo | undefined,
 ): Promise<InstalledPackage[]> {
-  const assetsPath = getAssetsFilePath(path.dirname(csprojUri.fsPath));
+  const assetsPath = await resolveAssetsFilePath(csprojUri.fsPath);
   const [assetsText, csprojText] = await Promise.all([
     tryReadFile(vscode.Uri.file(assetsPath)),
     tryReadFile(csprojUri),

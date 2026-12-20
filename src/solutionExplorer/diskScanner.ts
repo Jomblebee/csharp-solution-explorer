@@ -1,5 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { isBuildOutputDirName } from "./buildOutputDirs.js";
 
 export interface ScannedEntry {
   kind: "folder" | "file";
@@ -7,16 +8,20 @@ export interface ScannedEntry {
   path: string;
 }
 
-export const DEFAULT_EXCLUDED_DIR_NAMES: readonly string[] = ["bin", "obj", "node_modules"];
+/** Excluded besides build output (`bin`, `obj`, `bin.*`, `obj.*`, see buildOutputDirs.ts). */
+export const DEFAULT_EXCLUDED_DIR_NAMES: readonly string[] = ["node_modules"];
 
 export function shouldExcludeDir(
   dirName: string,
   excluded: readonly string[] = DEFAULT_EXCLUDED_DIR_NAMES,
 ): boolean {
-  return dirName.startsWith(".") || excluded.includes(dirName);
+  return dirName.startsWith(".") || isBuildOutputDirName(dirName) || excluded.includes(dirName);
 }
 
-/** Directory names no watcher should react to, mirroring `DEFAULT_DISCOVERY_EXCLUDES` used with `findFiles`. */
+/**
+ * Directory names no watcher should react to besides build output, mirroring
+ * `DEFAULT_DISCOVERY_EXCLUDES` used with `findFiles`.
+ */
 const UNWATCHED_DIR_NAMES: readonly string[] = [...DEFAULT_EXCLUDED_DIR_NAMES, ".git", ".vs"];
 
 /**
@@ -28,13 +33,15 @@ const UNWATCHED_DIR_NAMES: readonly string[] = [...DEFAULT_EXCLUDED_DIR_NAMES, "
  * below a hidden directory must still be watched.
  */
 export function isUnderExcludedDir(fsPath: string): boolean {
-  return fsPath.split(/[\\/]/).some((segment) => UNWATCHED_DIR_NAMES.includes(segment));
+  return fsPath
+    .split(/[\\/]/)
+    .some((segment) => isBuildOutputDirName(segment) || UNWATCHED_DIR_NAMES.includes(segment));
 }
 
 /**
  * Lists the direct children of a single directory level (non-recursive — matches
  * how TreeDataProvider.getChildren is called, once per expanded node), excluding
- * bin/obj/node_modules/hidden directories. Folders sorted before files, each group
+ * build output (bin, obj, bin.*, obj.*), node_modules and hidden directories. Folders sorted before files, each group
  * alphabetically (case-insensitive).
  */
 export function listDirectChildren(dirPath: string): ScannedEntry[] {

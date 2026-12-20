@@ -8,7 +8,8 @@ import {
   parseSdkAttribute,
 } from "../parsers/csprojReader.js";
 import { basenameWithoutExtension } from "../fsPathUtils.js";
-import { getAssetsFilePath, ParsedAssetPackage, parseProjectAssets } from "../parsers/projectAssetsReader.js";
+import { resolveAssetsFilePath } from "../parsers/assetsLocation.js";
+import { ParsedAssetPackage, parseProjectAssets } from "../parsers/projectAssetsReader.js";
 import { getPackageVersions } from "../../nuget/nugetApi.js";
 import { compareVersions } from "../../nuget/versionCompare.js";
 import {
@@ -249,7 +250,7 @@ export class DependencyTreeResolver {
   }
 
   private async readProjectAssets(info: ProjectInfo) {
-    const assetsUri = vscode.Uri.file(getAssetsFilePath(info.rootDir.fsPath));
+    const assetsUri = vscode.Uri.file(await resolveAssetsFilePath(info.uri.fsPath));
     try {
       const bytes = await vscode.workspace.fs.readFile(assetsUri);
       return parseProjectAssets(new TextDecoder().decode(bytes));

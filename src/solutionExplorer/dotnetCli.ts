@@ -148,8 +148,9 @@ export function newProject(template: string, name: string, outputDir: string): P
 /**
  * Runs a restore so obj/project.assets.json reflects the current references. `dotnet add package`
  * restores on its own, but `dotnet remove package` does not — without this the removed package
- * would linger in the Dependencies tree until the next build.
+ * would linger in the Dependencies tree until the next build. `force` re-resolves even what NuGet's
+ * no-op check (obj/project.nuget.cache) calls up to date, for an assets file known to be wrong.
  */
-export function restore(projectFsPath: string): Promise<void> {
-  return runDotnet(["restore", projectFsPath]);
+export function restore(projectFsPath: string, options: { force?: boolean } = {}): Promise<void> {
+  return runDotnet(["restore", projectFsPath, ...(options.force ? ["--force"] : [])]);
 }

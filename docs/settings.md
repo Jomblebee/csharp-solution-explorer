@@ -29,6 +29,7 @@
 | `csharpSolutionExplorer.languageServer.version`    | *(pinned)*    | Pin a specific `roslyn-language-server` version (from the feed); empty uses the bundled default.   |
 | `csharpSolutionExplorer.languageServer.serverPath` | *(empty)*     | Path to a locally installed server (skips the download) — for offline/enterprise use.              |
 | `csharpSolutionExplorer.languageServer.logLevel`   | `Information` | Log verbosity passed to the language server.                                                       |
+| `csharpSolutionExplorer.languageServer.restoreForeignProjects` | `ask` | What to do when projects were restored on another machine or under another path, such as a dev container and its host sharing one folder: `ask` (offer to restore), `always` (restore and restart the server) or `never` — see [Projects restored elsewhere](language-server.md#projects-restored-elsewhere). |
 | `csharpSolutionExplorer.languageServer.diagnosticsScope` | `fullSolution` | Which files the language server reports errors and warnings for: `fullSolution` (every file of the loaded solution, also closed ones), `openFiles` or `none`. |
 | `csharpSolutionExplorer.languageServer.reportInformationAsHint` | `true` | Show suggestions of severity Information (such as CA1822 or IDE0059) as hints, faint dots instead of a squiggle and not in the Problems panel, as Microsoft's C# extension does by default — see [Suggestions show as hints](language-server.md#suggestions-show-as-hints). |
 | `csharpSolutionExplorer.languageServer.razor.enabled` | `true`     | Razor (`.razor`/`.cshtml`) language features via cohosting inside the C# server (older pinned server falls back to highlighting).       |
@@ -102,7 +103,7 @@ Anything else you do not want to see is hidden with `csharpSolutionExplorer.solu
 
 - Patterns are globs relative to the workspace folder: `artifacts/**` only hides the top-level `artifacts` folder, `**/artifacts/**` hides one at any depth.
 - A folder name or path without a trailing `/**` hides everything below it as well, the way `files.exclude` does.
-- Enabled entries of VS Code's own `files.exclude` are honoured too, and `bin`, `obj`, `node_modules`, `.git` and `.vs` are always skipped.
+- Enabled entries of VS Code's own `files.exclude` are honoured too, and `bin`, `obj` (also as `bin.<suffix>`/`obj.<suffix>`), `node_modules`, `.git` and `.vs` are always skipped.
 - The same exclusions apply wherever the extension scans the workspace: the tree, the solutions offered by Open Solution… and Switch Solution…, the Test Explorer's projects and the .NET SDK check. The tree refreshes as soon as the setting changes; the Test Explorer picks it up the next time it scans.
 
 ## MSBuild worker nodes

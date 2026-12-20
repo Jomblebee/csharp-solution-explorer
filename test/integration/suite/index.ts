@@ -11,6 +11,7 @@ import "./testExplorer";
 import "./debugging";
 import "./discovery";
 import "./activeSolutionSwitch";
+import "./restoreCheck";
 import "./vscode-csharp";
 
 export async function run(): Promise<void> {

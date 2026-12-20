@@ -28,6 +28,7 @@ import { toProtocolUri } from "./protocolUri.js";
 import { enableOnAutoInsert } from "./onAutoInsert.js";
 import { HoverFeature } from "./hoverFeature.js";
 import { completionComplexEdit } from "./completionComplexEdit.js";
+import { SHOW_CSHARP_LOGS_COMMAND, toastSeverity, type RoslynToast } from "./roslynToast.js";
 import { editorConfigCutPathMessage, reportInformationAsHint } from "./diagnosticPresentation.js";
 
 /**
@@ -374,17 +375,26 @@ export function registerRoslynProtocol(
   client: LanguageClient,
   state: ServerStateStore,
   output: vscode.OutputChannel,
+  onProjectsLoaded?: () => void,
 ): void {
   client.onNotification("workspace/projectInitializationComplete", () => {
     state.update({ phase: "running", activity: undefined });
+    onProjectsLoaded?.();
+  });
+
+  // Roslyn's own notifications to the user, such as "There were problems loading project X. See log
+  // for details." when a project fails to load. Without a handler they are dropped silently, and a
+  // solution that loaded none of its projects looks like one with few problems.
+  client.onNotification("window/_roslyn_showToast", (params: RoslynToast) => {
+    void showRoslynToast(params, output);
   });
 
   // The server→client half of a "Debug Test" CodeLens run; see runTests.ts.
   registerAttachDebuggerHandler(client, (message) => output.appendLine(message));
 
-  // Roslyn asks the client to restore projects it can't resolve, so hover/diagnostics work for
-  // external libraries. We reuse the existing `dotnet restore` wrapper. Params carry the project
-  // file paths (as paths or file: URIs).
+  // Older Roslyn versions ask the client to restore projects they can't resolve; current ones restore
+  // on their own (`dotnet_enable_automatic_restore`) and never send this. Kept for a `version` or
+  // `serverPath` override. Params carry the project file paths (as paths or file: URIs).
   client.onRequest(
     "workspace/_roslyn_projectNeedsRestore",
     async (params: { projectFilePaths?: string[] }) => {
@@ -401,6 +411,35 @@ export function registerRoslynProtocol(
       return null;
     },
   );
+}
+
+async function showRoslynToast(toast: RoslynToast, output: vscode.OutputChannel): Promise<void> {
+  const severity = toastSeverity(toast.messageType);
+  const message = toast.message?.trim();
+  if (!severity || !message) {
+    return;
+  }
+  const commands = (toast.commands ?? []).filter((c) => c.title && c.command);
+  const show =
+    severity === "error"
+      ? vscode.window.showErrorMessage
+      : severity === "warning"
+        ? vscode.window.showWarningMessage
+        : vscode.window.showInformationMessage;
+  const picked = await show(message, ...commands.map((c) => c.title as string));
+  const command = commands.find((c) => c.title === picked);
+  if (!command?.command) {
+    return;
+  }
+  if (command.command === SHOW_CSHARP_LOGS_COMMAND) {
+    output.show(true);
+    return;
+  }
+  try {
+    await vscode.commands.executeCommand(command.command, ...(command.arguments ?? []));
+  } catch (err) {
+    output.appendLine(`[toast] Command ${command.command} failed: ${err instanceof Error ? err.message : String(err)}`);
+  }
 }
 
 /**

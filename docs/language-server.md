@@ -27,6 +27,33 @@ Studio shows suggestions, and they stay out of the Problems panel. Microsoft's C
 same by default. Set `csharpSolutionExplorer.languageServer.reportInformationAsHint` to `false` to
 see them as Information.
 
+## Projects restored elsewhere
+
+A restore writes absolute paths into each project's `obj/project.assets.json`: the NuGet package
+folder and the project's own path. When one folder is used from two places, such as a dev container
+and its host, or is copied to another machine, the file written in one place is wrong in the other.
+The language server then cannot load those projects (its log says a package "was not found"), and
+because the file is present its own automatic restore does not step in. Only the files you have open
+get errors and warnings, so a solution full of unloaded projects looks like one with few problems.
+
+After loading, the extension checks every project of the solution for this. When it finds some, it
+names them in the C# Language Server log and asks, in an error notification that stays until you
+answer: **Restore** (runs `dotnet restore` for the solution, then restarts the server), **Always
+Restore** (the same, and from then on without asking) or **Don't Restore**. `csharpSolutionExplorer.languageServer.restoreForeignProjects` sets this to `ask`
+(default), `always` or `never`. When the projects still do not fit after a restore, the extension
+says so instead of restoring again.
+
+To avoid it for good, give each place its own build folders: with
+`BaseIntermediateOutputPath` and `BaseOutputPath` set in `Directory.Build.props` from an environment
+variable that only the dev container sets, host and container never share an `obj` folder. Name
+them `obj.<suffix>` and `bin.<suffix>` (for example `obj.devcontainer`): the extension then hides
+them from the tree, ignores them in searches, watchers and the F5 up-to-date check, and reads the
+`project.assets.json` that fits this machine, whichever of the folders it is in.
+
+The language server's own messages, such as "There were problems loading project X. See log for
+details.", show as VS Code notifications; their **Show C# logs** button opens the C# Language Server
+log.
+
 ## Known issue: `#` or `;` in the folder path
 
 When the folder of a project holds `#` or `;` (for example `C# Projects`), analyzers that compare

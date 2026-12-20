@@ -4,10 +4,10 @@
 // resolves support, offers to install what is missing, and reports back whether the run may proceed.
 
 import * as vscode from "vscode";
-import * as path from "node:path";
 import type { TargetProject } from "../solutionExplorer/workspaceProjects.js";
 import { addPackage, restore } from "../solutionExplorer/dotnetCli.js";
-import { getAssetsFilePath, parseProjectAssets, type ParsedAssets } from "../solutionExplorer/parsers/projectAssetsReader.js";
+import { resolveAssetsFilePath } from "../solutionExplorer/parsers/assetsLocation.js";
+import { parseProjectAssets, type ParsedAssets } from "../solutionExplorer/parsers/projectAssetsReader.js";
 import { getPackageVersions } from "../nuget/nugetApi.js";
 import {
   MTP_COVERAGE_PACKAGE,
@@ -122,15 +122,17 @@ async function resolveCoverageSupport(
  * rejects it and aborts the run. A coverage run is about to build anyway, so the cost is minor.
  */
 async function readFreshAssets(projectUri: vscode.Uri): Promise<ParsedAssets | undefined> {
-  const assetsUri = vscode.Uri.file(getAssetsFilePath(path.dirname(projectUri.fsPath)));
-  if (await isStale(projectUri, assetsUri)) {
-    try {
-      await restore(projectUri.fsPath);
-    } catch {
-      /* the read below decides */
-    }
+  const assetsUri = vscode.Uri.file(await resolveAssetsFilePath(projectUri.fsPath));
+  if (!(await isStale(projectUri, assetsUri))) {
+    return readAssets(assetsUri);
   }
-  return readAssets(assetsUri);
+  try {
+    await restore(projectUri.fsPath);
+  } catch {
+    /* the read below decides */
+  }
+  // Resolved again: the restore may have written a folder that did not exist before.
+  return readAssets(vscode.Uri.file(await resolveAssetsFilePath(projectUri.fsPath)));
 }
 
 /** Whether the assets file is missing or predates the project file. */

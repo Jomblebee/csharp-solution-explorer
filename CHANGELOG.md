@@ -18,6 +18,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **Projects restored on another machine are found and restored.** When a dev container and its
+  host share one folder, or a folder is copied to another machine, a project's
+  `obj/project.assets.json` names a NuGet package folder that does not exist here. The language
+  server then loads none of those projects, and only open files get errors. After loading, the
+  extension now finds such projects, names them in the log and asks, until answered, whether to
+  restore them (or always does, with the new
+  `csharpSolutionExplorer.languageServer.restoreForeignProjects` setting). See
+  [Projects restored elsewhere](docs/language-server.md#projects-restored-elsewhere).
+
+- **Per-environment build folders are understood.** A repository that builds into `obj.<suffix>`
+  and `bin.<suffix>` (for example `obj.devcontainer` in a dev container, so it does not overwrite
+  what the host restored) no longer shows those folders in the tree, no longer counts them as
+  changes for searches, watchers and the F5 up-to-date check, and the Dependencies node, NuGet
+  manager, coverage setup and restore check read the `project.assets.json` that fits this machine.
+
+- **The language server's own messages show as notifications**, such as "There were problems
+  loading project X. See log for details."; they were dropped silently before.
+
 - **Suggestions show as hints, as in Visual Studio.** Diagnostics of severity Information, such as
   CA1822 (member can be static) or IDE0059 (unnecessary assignment), now show as faint dots instead
   of a blue squiggle and stay out of the Problems panel, as Microsoft's C# extension does by
