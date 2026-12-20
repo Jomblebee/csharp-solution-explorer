@@ -5,8 +5,11 @@ name: Integration tests
 # in one job per system. The unit tests stay in ci.yml.
 
 on:
+  # Pull requests and main only: a push to a branch with an open pull request would otherwise
+  # run everything twice. To try a branch before its pull request, start the workflow by hand
+  # (gh workflow run <file> --ref <branch>).
   push:
-    branches: [main, "feature/**"]
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
