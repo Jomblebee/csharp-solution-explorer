@@ -13,6 +13,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   re-indent what the language server already indented. Older VS Code keeps the previous version
   of the extension.
 
+- **A failed build opens the new Error List** instead of VS Code's Problems panel, as Visual Studio
+  does; the build's entries still show in Problems too.
+
 ### Added
 
 - **Suggestions show as hints, as in Visual Studio.** Diagnostics of severity Information, such as
@@ -25,7 +28,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   Solution Explorer: a node with errors below it turns red, with only warnings yellow, with a dot
   and the count in its tooltip, also while it is collapsed. Files and folders already had VS Code's
   own markers; the projects, solution folders and the solution had none. VS Code's
-  `problems.decorations.enabled` turns them off with the rest. The idea came from comparing with
+  `problems.decorations.enabled` turns them off with the rest. A file with nested files below it
+  (`Index.razor` over `Index.razor.cs`) is marked with their problems too. The idea came from comparing with
+  [Shinobi .NET Studio](https://github.com/hempe/vscode-dot-studio) by hempe; no code was taken from it.
+
+- **Error List**, as in Visual Studio: a tab in the panel next to Problems, Output and Terminal
+  with errors, warnings and messages as a table (Code linked to its help page, Description,
+  Project, File, Line; Category, Path, Column and Tool on request). Visual Studio's scope (Entire
+  Solution, Open Documents, Current Project, Current Document, Changed Documents) and source
+  (Build + IntelliSense, Build Only, IntelliSense Only), severity toggles with counts, search,
+  sorting by several columns (Shift+click), grouping (by Severity, Code, Project, File, Category or
+  Tool), column filters, columns to show or hide and resizable columns. Ctrl+Shift+F12 goes to the
+  next entry. A right-click on a row offers Go To Location, Quick Fix…, Copy, Show Error Help,
+  Suppress (In Source, In Suppression File) and Set Severity.
+  Messages include the infos and hints VS Code's Problems panel leaves out. See
+  [Error List](docs/error-list.md). The idea came from comparing with
   [Shinobi .NET Studio](https://github.com/hempe/vscode-dot-studio) by hempe; no code was taken from it.
 
 - **A note when a folder path holds `#` or `;`.** A .NET bug cuts such paths off for analyzers, so

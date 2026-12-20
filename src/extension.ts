@@ -34,6 +34,7 @@ import { findWorkspaceProjects } from "./solutionExplorer/workspaceProjects.js";
 import { initActiveSolution } from "./solutionExplorer/activeSolution/activeSolution.js";
 import type { ActiveSolutionState } from "./solutionExplorer/activeSolution/activeSolutionState.js";
 import { registerProblemMarkers } from "./solutionExplorer/problemMarkers/problemMarkers.js";
+import { registerErrorList } from "./errorList/errorListView.js";
 
 export function activate(context: vscode.ExtensionContext): void {
   // Must precede everything that spawns `dotnet`: the build settings decide the environment those
@@ -58,7 +59,16 @@ export function activate(context: vscode.ExtensionContext): void {
     showCollapseAll: true,
   });
 
-  context.subscriptions.push(registerProblemMarkers((listener) => activeSolution.onDidChange(listener)));
+  const problemMarkers = registerProblemMarkers((listener) => activeSolution.onDidChange(listener));
+  context.subscriptions.push(
+    problemMarkers.disposable,
+    registerErrorList(
+      context,
+      (fsPath) => problemMarkers.provider.projectOf(fsPath),
+      problemMarkers.provider.onDidChangeProjects,
+    ),
+  );
+  void vscode.commands.executeCommand("setContext", "csharpSolutionExplorer.errorListAvailable", true);
 
   registerSolutionExplorerCommands(context, provider, treeView);
   registerRunControls(context, provider, treeView);

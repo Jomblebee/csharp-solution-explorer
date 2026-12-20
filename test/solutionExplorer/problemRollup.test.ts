@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import * as path from "node:path";
-import { changedKeys, describeCount, MarkerProject, rollUpProblems } from "../../src/solutionExplorer/problemMarkers/problemRollup.js";
+import { changedKeys, describeCount, MarkerProject, nestedProblems, rollUpProblems } from "../../src/solutionExplorer/problemMarkers/problemRollup.js";
 
 const root = path.resolve("/repo");
 const at = (...parts: string[]): string => path.join(root, ...parts);
@@ -12,9 +12,9 @@ const at = (...parts: string[]): string => path.join(root, ...parts);
 //    └─ App
 //       └─ App/Plugins/Plugin (a project inside App's folder)
 const projects: MarkerProject[] = [
-  { key: "domain", rootDir: at("src", "Domain"), containers: ["folder:src", "solution"] },
-  { key: "app", rootDir: at("src", "App"), containers: ["folder:src", "solution"] },
-  { key: "plugin", rootDir: at("src", "App", "Plugins", "Plugin"), containers: ["folder:src", "solution"] },
+  { key: "domain", name: "domain", rootDir: at("src", "Domain"), containers: ["folder:src", "solution"] },
+  { key: "app", name: "app", rootDir: at("src", "App"), containers: ["folder:src", "solution"] },
+  { key: "plugin", name: "plugin", rootDir: at("src", "App", "Plugins", "Plugin"), containers: ["folder:src", "solution"] },
 ];
 
 describe("rollUpProblems", () => {
@@ -75,4 +75,27 @@ describe("describeCount", () => {
     assert.equal(describeCount({ errors: 2, warnings: 1 }), "2 errors, 1 warning");
     assert.equal(describeCount({ errors: 0, warnings: 3 }), "3 warnings");
   });
+});
+
+it("nested files' problems count on the file they are nested under", () => {
+  const parents: Record<string, string> = {
+    "/p/Index.razor.cs": "/p/Index.razor",
+    "/p/Index.razor.css": "/p/Index.razor",
+  };
+  const counts = nestedProblems(
+    [
+      { fsPath: "/p/Index.razor.cs", severity: "error" },
+      { fsPath: "/p/Index.razor.css", severity: "warning" },
+      { fsPath: "/p/Index.razor", severity: "error" },
+      { fsPath: "/p/Other.cs", severity: "error" },
+    ],
+    (fsPath) => parents[fsPath],
+  );
+  assert.deepEqual([...counts], [["/p/Index.razor", { errors: 1, warnings: 1 }]]);
+});
+
+it("nested problems follow a chain of parents and stop at a cycle", () => {
+  const parents: Record<string, string> = { "/a": "/b", "/b": "/c", "/c": "/a" };
+  const counts = nestedProblems([{ fsPath: "/a", severity: "warning" }], (fsPath) => parents[fsPath]);
+  assert.deepEqual([...counts.keys()], ["/b", "/c"]);
 });

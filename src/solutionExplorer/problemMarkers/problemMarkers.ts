@@ -2,16 +2,29 @@
 // Studio's Solution Explorer: a red (errors) or yellow (warnings) name and a dot, counted from every
 // file below, also while the node is collapsed. Files and real folders already get VS Code's own
 // problem decorations through their `file:` resourceUri; these nodes have URIs of their own
-// (tree/treeNodeUris.ts), which this provider decorates.
+// (tree/treeNodeUris.ts), which this provider decorates. A file with nested files below it
+// (Index.razor over Index.razor.cs) is marked with their problems too.
 
+import * as path from "node:path";
 import * as vscode from "vscode";
+import { listDirectChildren } from "../diskScanner.js";
+import { computeFileNesting } from "../tree/fileNesting.js";
 import { getProjectRootDir, isLikelyCsproj } from "../parsers/csprojReader.js";
 import { buildSolutionTree, parseNestedProjects, parseSolutionFile, SolutionTreeNode } from "../parsers/slnParser.js";
 import { parseSlnxFile } from "../parsers/slnxParser.js";
 import { getRootItems } from "../tree/solutionNodes.js";
 import { ProjectTreeItem, SolutionTreeItem } from "../tree/treeItems.js";
 import { projectNodeUri, solutionFolderNodeUri, solutionNodeUri } from "../tree/treeNodeUris.js";
-import { changedKeys, describeCount, MarkerProblem, MarkerProject, ProblemCount, rollUpProblems } from "./problemRollup.js";
+import {
+  changedKeys,
+  describeCount,
+  MarkerProblem,
+  MarkerProject,
+  nestedProblems,
+  ProblemCount,
+  projectFinder,
+  rollUpProblems,
+} from "./problemRollup.js";
 
 /** Diagnostics arrive in bursts (a build, a full-solution analysis): count once per burst. */
 const RECOUNT_DELAY_MS = 250;
@@ -21,9 +34,17 @@ const REBUILD_DELAY_MS = 500;
 export class ProblemMarkerProvider implements vscode.FileDecorationProvider, vscode.Disposable {
   private readonly changed = new vscode.EventEmitter<vscode.Uri[]>();
   readonly onDidChangeFileDecorations = this.changed.event;
+  private readonly projectsChanged = new vscode.EventEmitter<void>();
+  /** Fires when the projects were read anew, so `projectOf` may answer differently. */
+  readonly onDidChangeProjects = this.projectsChanged.event;
+  private ownerOf: (fsPath: string) => MarkerProject | undefined = () => undefined;
 
   private projects: MarkerProject[] = [];
   private counts = new Map<string, ProblemCount>();
+  /** Problems of nested files, by the key of the file they are nested under. */
+  private nestedCounts = new Map<string, ProblemCount>();
+  /** Keys of files with problems of their own: VS Code already gives those a count. */
+  private ownProblemKeys = new Set<string>();
   private readonly uris = new Map<string, vscode.Uri>();
   private recountTimer: NodeJS.Timeout | undefined;
   private rebuildTimer: NodeJS.Timeout | undefined;
@@ -50,7 +71,13 @@ export class ProblemMarkerProvider implements vscode.FileDecorationProvider, vsc
       vscode.workspace.onDidChangeConfiguration((event) => {
         if (event.affectsConfiguration("problems.decorations.enabled")) {
           // The counts stay the same, so every marked node is redrawn.
-          this.changed.fire([...this.counts.keys()].map((key) => this.uris.get(key)).filter((uri) => uri !== undefined));
+          this.changed.fire(
+            [...this.counts.keys(), ...this.nestedCounts.keys()]
+              .map((key) => this.uris.get(key))
+              .filter((uri) => uri !== undefined),
+          );
+        } else if (event.affectsConfiguration("csharpSolutionExplorer.fileNesting.enabled")) {
+          this.scheduleRecount();
         }
       }),
     );
@@ -58,17 +85,32 @@ export class ProblemMarkerProvider implements vscode.FileDecorationProvider, vsc
   }
 
   provideFileDecoration(uri: vscode.Uri): vscode.FileDecoration | undefined {
-    const count = this.counts.get(uri.toString());
-    if (!count || !enabled()) {
+    if (!enabled()) {
       return undefined;
     }
-    const color = count.errors > 0 ? "list.errorForeground" : "list.warningForeground";
-    return new vscode.FileDecoration("●", describeCount(count), new vscode.ThemeColor(color));
+    const key = uri.toString();
+    const count = this.counts.get(key);
+    if (count) {
+      return new vscode.FileDecoration("●", describeCount(count), color(count));
+    }
+    const nested = this.nestedCounts.get(key);
+    if (nested) {
+      // VS Code adds its own decoration of the file: its count when the file has problems of its own,
+      // shown next to this one's badge ("1, ●"), so this one then leaves the badge out.
+      const badge = this.ownProblemKeys.has(key) ? undefined : "●";
+      return new vscode.FileDecoration(badge, `${describeCount(nested)} in nested files`, color(nested));
+    }
+    return undefined;
+  }
+
+  /** The name of the tree's project a file belongs to, or undefined outside every project. */
+  projectOf(fsPath: string): string | undefined {
+    return this.ownerOf(fsPath)?.name;
   }
 
   /** The current counts by node URI, for the integration tests. */
   snapshot(): Record<string, ProblemCount> {
-    return Object.fromEntries(this.counts);
+    return Object.fromEntries([...this.nestedCounts, ...this.counts]);
   }
 
   /** Reads the tree's projects and the folders above them anew, then recounts. */
@@ -91,7 +133,9 @@ export class ProblemMarkerProvider implements vscode.FileDecorationProvider, vsc
       return;
     }
     this.projects = projects;
+    this.ownerOf = projectFinder(projects);
     this.recount();
+    this.projectsChanged.fire();
   }
 
   private async solutionProjects(solutionUri: vscode.Uri): Promise<MarkerProject[]> {
@@ -117,7 +161,12 @@ export class ProblemMarkerProvider implements vscode.FileDecorationProvider, vsc
   }
 
   private project(csprojUri: vscode.Uri, containers: string[]): MarkerProject {
-    return { key: this.remember(projectNodeUri(csprojUri)), rootDir: getProjectRootDir(csprojUri.fsPath), containers };
+    return {
+      key: this.remember(projectNodeUri(csprojUri)),
+      name: path.basename(csprojUri.fsPath, path.extname(csprojUri.fsPath)),
+      rootDir: getProjectRootDir(csprojUri.fsPath),
+      containers,
+    };
   }
 
   /** Keeps the node's URI for the change event and returns its key. */
@@ -147,6 +196,7 @@ export class ProblemMarkerProvider implements vscode.FileDecorationProvider, vsc
   private recount(): void {
     this.recountTimer = undefined;
     const problems: MarkerProblem[] = [];
+    const ownProblemKeys = new Set<string>();
     for (const [uri, diagnostics] of vscode.languages.getDiagnostics()) {
       if (uri.scheme !== "file") {
         continue;
@@ -156,12 +206,25 @@ export class ProblemMarkerProvider implements vscode.FileDecorationProvider, vsc
           problems.push({ fsPath: uri.fsPath, severity: "error" });
         } else if (diagnostic.severity === vscode.DiagnosticSeverity.Warning) {
           problems.push({ fsPath: uri.fsPath, severity: "warning" });
+        } else {
+          continue;
         }
+        ownProblemKeys.add(uri.toString());
       }
     }
     const counts = rollUpProblems(this.projects, problems);
-    const changed = changedKeys(this.counts, counts);
+    const nestedCounts = new Map<string, ProblemCount>();
+    for (const [fsPath, count] of nestedProblems(problems, nestingParents())) {
+      nestedCounts.set(this.remember(vscode.Uri.file(fsPath)), count);
+    }
+    // A file whose own problems came or went changes its badge too.
+    const ownChanged = [...nestedCounts.keys()].filter((key) => this.ownProblemKeys.has(key) !== ownProblemKeys.has(key));
+    const changed = [
+      ...new Set([...changedKeys(this.counts, counts), ...changedKeys(this.nestedCounts, nestedCounts), ...ownChanged]),
+    ];
     this.counts = counts;
+    this.nestedCounts = nestedCounts;
+    this.ownProblemKeys = ownProblemKeys;
     const uris = changed.map((key) => this.uris.get(key)).filter((uri): uri is vscode.Uri => uri !== undefined);
     if (uris.length > 0) {
       this.changed.fire(uris);
@@ -179,7 +242,46 @@ export class ProblemMarkerProvider implements vscode.FileDecorationProvider, vsc
       subscription.dispose();
     }
     this.changed.dispose();
+    this.projectsChanged.dispose();
   }
+}
+
+function color(count: ProblemCount): vscode.ThemeColor {
+  return new vscode.ThemeColor(count.errors > 0 ? "list.errorForeground" : "list.warningForeground");
+}
+
+/**
+ * The tree's file nesting (tree/fileNesting.ts) as a lookup from a file to the file it is nested
+ * under. Reads each folder once per recount, and only the folders of files with problems.
+ */
+function nestingParents(): (fsPath: string) => string | undefined {
+  if (!vscode.workspace.getConfiguration("csharpSolutionExplorer").get<boolean>("fileNesting.enabled", true)) {
+    return () => undefined;
+  }
+  const byFolder = new Map<string, Map<string, string>>();
+  return (fsPath) => {
+    const folder = path.dirname(fsPath);
+    let parents = byFolder.get(folder);
+    if (!parents) {
+      parents = new Map();
+      try {
+        const entries = listDirectChildren(folder);
+        const { childrenByParent } = computeFileNesting(entries);
+        for (const [parentName, children] of childrenByParent) {
+          const parent = entries.find((entry) => entry.kind === "file" && entry.name.toLowerCase() === parentName);
+          if (parent) {
+            for (const child of children) {
+              parents.set(child.path, parent.path);
+            }
+          }
+        }
+      } catch {
+        // A folder that went away nests nothing.
+      }
+      byFolder.set(folder, parents);
+    }
+    return parents.get(fsPath);
+  };
 }
 
 /** VS Code's own switch for problem decorations, honoured here too. */
@@ -187,13 +289,20 @@ function enabled(): boolean {
   return vscode.workspace.getConfiguration("problems.decorations").get<boolean>("enabled", true);
 }
 
-/** Registers the markers' decoration provider; dispose the result to remove it. */
-export function registerProblemMarkers(onDidChangeSolution: (listener: () => void) => () => void): vscode.Disposable {
+/**
+ * Registers the markers' decoration provider. Dispose `disposable` to remove it; `provider` also
+ * answers which project a file belongs to (the Error List's Project column).
+ */
+export function registerProblemMarkers(onDidChangeSolution: (listener: () => void) => () => void): {
+  provider: ProblemMarkerProvider;
+  disposable: vscode.Disposable;
+} {
   const provider = new ProblemMarkerProvider(onDidChangeSolution);
-  return vscode.Disposable.from(
+  const disposable = vscode.Disposable.from(
     provider,
     vscode.window.registerFileDecorationProvider(provider),
     // Read-only view of the counts for the integration tests (hidden from the palette).
     vscode.commands.registerCommand("csharpSolutionExplorer.internal.problemMarkers", () => provider.snapshot()),
   );
+  return { provider, disposable };
 }

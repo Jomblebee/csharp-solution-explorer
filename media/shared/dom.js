@@ -38,12 +38,8 @@
         }
       }
     }
-    for (const child of children || []) {
-      if (child == null) {
-        continue;
-      }
-      node.appendChild(typeof child === "string" ? document.createTextNode(child) : child);
-    }
+    // append() inserts a string as text, never as markup: rows carry text from diagnostics and files.
+    node.append(...(children || []).filter((child) => child != null).map((child) => (child instanceof Node ? child : String(child))));
     return node;
   }
 

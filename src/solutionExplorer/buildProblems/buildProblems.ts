@@ -17,6 +17,8 @@ let collection: vscode.DiagnosticCollection | undefined;
  * not come back when the server's own entry later goes away.
  */
 const pendingByUri = new Map<string, { uri: vscode.Uri; diagnostics: vscode.Diagnostic[] }>();
+/** Every problem of the last build, also those the language server reports too (the Error List's "Build Only"). */
+let lastBuild: { uri: vscode.Uri; diagnostic: vscode.Diagnostic }[] = [];
 
 export interface BuildProblemCounts {
   errors: number;
@@ -50,6 +52,7 @@ export function initBuildProblems(context: vscode.ExtensionContext): void {
     vscode.workspace.onDidChangeConfiguration((event) => {
       if (event.affectsConfiguration(`${SETTING_SECTION}.${SETTING_KEY}`) && !isEnabled()) {
         pendingByUri.clear();
+        lastBuild = [];
         collection?.clear();
       }
     }),
@@ -68,10 +71,13 @@ export function reportBuildProblems(output: string): BuildProblemCounts {
   }
   pendingByUri.clear();
   collection.clear();
+  lastBuild = [];
   for (const d of diagnostics) {
     const uri = vscode.Uri.file(d.file);
     const entry = pendingByUri.get(uri.toString()) ?? { uri, diagnostics: [] };
-    entry.diagnostics.push(toVscodeDiagnostic(d));
+    const diagnostic = toVscodeDiagnostic(d);
+    lastBuild.push({ uri, diagnostic });
+    entry.diagnostics.push(diagnostic);
     pendingByUri.set(uri.toString(), entry);
   }
   for (const key of [...pendingByUri.keys()]) {
@@ -109,6 +115,16 @@ function publish(key: string): void {
 
 function toKey(d: vscode.Diagnostic): ProblemKey {
   return { line: d.range.start.line, code: codeText(d.code), message: d.message };
+}
+
+/** Every problem of the last build, also those the language server reports as well. */
+export function lastBuildProblems(): readonly { uri: vscode.Uri; diagnostic: vscode.Diagnostic }[] {
+  return lastBuild;
+}
+
+/** Whether a diagnostic is one of the build's own entries (not the language server's). */
+export function isBuildDiagnostic(diagnostic: vscode.Diagnostic): boolean {
+  return diagnostic.source === BUILD_SOURCE;
 }
 
 /** Whether the Problems panel is where build errors end up (so messages can point there). */

@@ -1,0 +1,249 @@
+// The Error List's rows, as in Visual Studio's Error List: severity, code (linked to its help page),
+// description, project, file and line, and the columns one can add: category, tool, column, path. Kept free of `vscode` so it can be unit-tested; the view
+// (errorListView.ts) turns VS Code's diagnostics into `RawProblem`s.
+
+import * as path from "node:path";
+
+export type Severity = "error" | "warning" | "message";
+
+/** Where the entries come from, as Visual Studio's source drop-down. */
+export type EntrySource = "all" | "build" | "live";
+
+/** A diagnostic as the view reads it from VS Code. */
+export interface RawProblem {
+  uri: string;
+  fsPath: string;
+  /** VS Code's DiagnosticSeverity: 0 error, 1 warning, 2 information, 3 hint. */
+  severity: number;
+  code?: string;
+  /** The diagnostic's own documentation link (`code.target`), when it has one. */
+  codeHref?: string;
+  message: string;
+  /** Zero-based, as in VS Code. */
+  line: number;
+  character: number;
+  fromBuild: boolean;
+  /** The diagnostic's `source` (the language server, a linter), when it names one. */
+  tool?: string;
+  /** The file's folder relative to the workspace, as Visual Studio's Path column. */
+  folder: string;
+}
+
+export interface ErrorListEntry {
+  id: string;
+  severity: Severity;
+  code: string;
+  helpUrl?: string;
+  description: string;
+  project: string;
+  file: string;
+  fsPath: string;
+  uri: string;
+  /** One-based, as Visual Studio shows them. */
+  line: number;
+  column: number;
+  /** The rule's category (Design, Performance, Style, …), from the code's family and number. */
+  category: string;
+  /** What reported it: MSBuild for a build entry, otherwise the diagnostic's source. */
+  tool: string;
+  /** The file's folder relative to the workspace. */
+  path: string;
+  fromBuild: boolean;
+  /** Whether "Suppress" applies: warnings and messages with a code in a C# file, never errors. */
+  canSuppress: boolean;
+}
+
+export function toSeverity(vscodeSeverity: number): Severity {
+  return vscodeSeverity === 0 ? "error" : vscodeSeverity === 1 ? "warning" : "message";
+}
+
+/**
+ * The help page of a diagnostic code. The diagnostic's own link wins (Roslyn sends one for most
+ * analyzer rules); otherwise the known families are linked as Visual Studio links them.
+ */
+export function helpUrl(code: string, own?: string): string | undefined {
+  if (own && /^https?:\/\//i.test(own)) {
+    return own;
+  }
+  const match = /^([A-Za-z]+)(\d+)$/.exec(code.trim());
+  if (!match) {
+    return undefined;
+  }
+  const [, prefix, number] = match;
+  const id = `${prefix.toLowerCase()}${number}`;
+  switch (prefix.toUpperCase()) {
+    case "CS":
+    case "BC":
+      // Visual Studio's own help link for compiler diagnostics: it forwards to the page on Microsoft Learn.
+      return `https://msdn.microsoft.com/query/roslyn.query?appId=roslyn&k=k(${prefix.toUpperCase()}${number})`;
+    case "CA":
+      return `https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/${id}`;
+    case "IDE":
+      return `https://learn.microsoft.com/dotnet/fundamentals/code-analysis/style-rules/${id}`;
+    case "NETSDK":
+      return `https://learn.microsoft.com/dotnet/core/tools/sdk-errors/${id}`;
+    case "NU":
+      return `https://learn.microsoft.com/nuget/reference/errors-and-warnings/${id}`;
+    case "MSB":
+      return `https://learn.microsoft.com/visualstudio/msbuild/errors/${id}`;
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * The category of a rule, as Visual Studio's Category column shows it. VS Code's diagnostics do not
+ * carry the rule's own category, so it is taken from the code: the .NET analyzers' (CA) categories
+ * by their number ranges (learn.microsoft.com/dotnet/fundamentals/code-analysis/categories), Style
+ * for the code-style rules (IDE), and the tool for the rest. Empty when the code tells nothing.
+ */
+export function category(code: string): string {
+  const match = /^([A-Za-z]+)(\d+)$/.exec(code.trim());
+  if (!match) {
+    return "";
+  }
+  const prefix = match[1].toUpperCase();
+  const n = Number(match[2]);
+  switch (prefix) {
+    case "CS":
+    case "BC":
+      return "Compiler";
+    case "IDE":
+      return n >= 1000 && n < 2000 ? "Naming" : "Style";
+    case "NU":
+      return "NuGet";
+    case "MSB":
+      return "MSBuild";
+    case "NETSDK":
+      return "SDK";
+    case "RZ":
+      return "Razor";
+    case "CA":
+      break;
+    default:
+      return "";
+  }
+  // The upper end of each category's range, in order.
+  const ranges: [number, string][] = [
+    [1100, "Design"],
+    [1300, "Documentation"],
+    [1400, "Globalization"],
+    [1500, "Interoperability"],
+    [1700, "Maintainability"],
+    [1800, "Naming"],
+    [1900, "Performance"],
+    [2100, "Reliability"],
+    [2200, "Security"],
+    [2300, "Usage"],
+  ];
+  const range = ranges.find(([end]) => n < end);
+  if (range) {
+    return range[1];
+  }
+  return n >= 3000 && n < 6000 ? "Security" : "";
+}
+
+/** Builds the rows; `projectOf` names the project a file belongs to (empty outside every project). */
+export function toEntries(problems: RawProblem[], projectOf: (fsPath: string) => string | undefined): ErrorListEntry[] {
+  // An id names the problem, not its place in the list, so the selection stays on it when the list
+  // refreshes; the same problem twice (rare) counts up.
+  const seen = new Map<string, number>();
+  return problems.map((problem) => {
+    const severity = toSeverity(problem.severity);
+    const code = problem.code ?? "";
+    const key = [problem.uri, problem.line, problem.character, code, problem.severity, problem.fromBuild ? "b" : "l", problem.message].join("\u0000");
+    const count = seen.get(key) ?? 0;
+    seen.set(key, count + 1);
+    return {
+      id: count === 0 ? key : `${key}\u0000${count}`,
+      severity,
+      code,
+      helpUrl: code ? helpUrl(code, problem.codeHref) : undefined,
+      description: problem.message,
+      project: projectOf(problem.fsPath) ?? "",
+      file: path.basename(problem.fsPath),
+      fsPath: problem.fsPath,
+      uri: problem.uri,
+      line: problem.line + 1,
+      column: problem.character + 1,
+      category: code ? category(code) : "",
+      tool: problem.fromBuild ? "MSBuild" : (problem.tool ?? ""),
+      path: problem.folder,
+      fromBuild: problem.fromBuild,
+      canSuppress: severity !== "error" && code !== "" && problem.fsPath.toLowerCase().endsWith(".cs"),
+    };
+  });
+}
+
+/**
+ * Visual Studio's default order: errors first, then warnings, then messages; within them by project,
+ * file and line.
+ */
+export function defaultOrder(a: ErrorListEntry, b: ErrorListEntry): number {
+  const rank = { error: 0, warning: 1, message: 2 } as const;
+  return (
+    rank[a.severity] - rank[b.severity] ||
+    a.project.localeCompare(b.project) ||
+    a.file.localeCompare(b.file) ||
+    a.fsPath.localeCompare(b.fsPath) ||
+    a.line - b.line ||
+    a.column - b.column
+  );
+}
+
+export interface EntryCounts {
+  errors: number;
+  warnings: number;
+  messages: number;
+}
+
+export function countEntries(entries: ErrorListEntry[]): EntryCounts {
+  const counts = { errors: 0, warnings: 0, messages: 0 };
+  for (const entry of entries) {
+    if (entry.severity === "error") {
+      counts.errors++;
+    } else if (entry.severity === "warning") {
+      counts.warnings++;
+    } else {
+      counts.messages++;
+    }
+  }
+  return counts;
+}
+
+/** The columns a copy can hold, with their headers, as Visual Studio names them. */
+export const COPY_COLUMNS = {
+  severity: "Severity",
+  code: "Code",
+  description: "Description",
+  project: "Project",
+  file: "File",
+  line: "Line",
+  column: "Column",
+  category: "Category",
+  tool: "Tool",
+  path: "Path",
+} as const;
+export type CopyColumn = keyof typeof COPY_COLUMNS;
+
+/** Rows as Visual Studio copies them: the visible columns separated by tabs, under a header row. */
+export function copyText(
+  entries: ErrorListEntry[],
+  columns: CopyColumn[] = ["severity", "code", "description", "project", "file", "line"],
+): string {
+  const severityName = { error: "Error", warning: "Warning", message: "Message" } as const;
+  const cell = (entry: ErrorListEntry, column: CopyColumn): string =>
+    column === "severity" ? severityName[entry.severity] : String(entry[column]);
+  const header = columns.map((column) => COPY_COLUMNS[column]).join("\t");
+  return [header, ...entries.map((entry) => columns.map((column) => cell(entry, column)).join("\t"))].join("\n");
+}
+
+/**
+ * The two lines Visual Studio's "Suppress > In Source" puts around a line: `#pragma warning disable
+ * CODE` above and `#pragma warning restore CODE` below, at the start of the line, as the language
+ * server writes them too. Used when the server offers no suppression of its own (an entry of a file
+ * it has not loaded yet, or Microsoft's C# extension serving the files).
+ */
+export function pragmaLines(code: string): { disable: string; restore: string } {
+  return { disable: `#pragma warning disable ${code}`, restore: `#pragma warning restore ${code}` };
+}

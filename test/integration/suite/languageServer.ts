@@ -122,21 +122,121 @@ test("an error marks its project, the solution folder above it and the solution,
       })
       .reduce((sum, [, count]) => sum + count.errors, 0);
   const domain = (counts: MarkerCounts): number => errorsOf(counts, "csharp-project-node", "/TaskFlow.Domain.csproj");
-  const before = await problemMarkers();
+  // The project's marker is compared with the errors the language server reports for its files, not
+  // with a count taken before: an error of an earlier test's deleted file can still be reported then
+  // and go while this one comes (seen on the slower macOS runner), which leaves the count unchanged.
+  // Windows paths compare without case: VS Code gives the drive as "d:", the workspace as "D:".
+  const comparable = (p: string): string => (process.platform === "win32" ? p.toLowerCase() : p);
+  const domainDir = comparable(path.join(workspace(), "src", "TaskFlow.Domain") + path.sep);
+  const reported = (): number =>
+    vscode.languages
+      .getDiagnostics()
+      .filter(([uri]) => uri.scheme === "file" && comparable(uri.fsPath).startsWith(domainDir))
+      .reduce((sum, [, diagnostics]) => sum + diagnostics.filter((d) => d.severity === vscode.DiagnosticSeverity.Error).length, 0);
+  const markerMatches = async (): Promise<MarkerCounts | undefined> => {
+    const now = await problemMarkers();
+    return domain(now) === reported() ? now : undefined;
+  };
+  let scratch: vscode.Uri | undefined;
   await withScratchFile(
     "src/TaskFlow.Domain/BrokenMarker.cs",
     'namespace TaskFlow.Domain;\n\npublic class BrokenMarker\n{\n    public int Count() => "text";\n}\n',
-    async () => {
-      const counts = await waitFor("the TaskFlow.Domain project to be marked", 170_000, async () => {
-        const now = await problemMarkers();
-        return domain(now) > domain(before) ? now : undefined;
-      });
+    async (document) => {
+      scratch = document.uri;
+      const counts = await waitFor("the TaskFlow.Domain project to be marked with its error", 170_000, async () =>
+        vscode.languages.getDiagnostics(document.uri).some((d) => d.severity === vscode.DiagnosticSeverity.Error)
+          ? markerMatches()
+          : undefined,
+      );
+      assert.ok(domain(counts) > 0, "the project is not marked");
       assert.ok(errorsOf(counts, "csharp-solution-node", ".slnx") + errorsOf(counts, "csharp-solution-node", ".sln") > 0, "the solution is not marked");
       assert.ok(errorsOf(counts, "csharp-solution-folder-node", "") > 0, "no solution folder is marked");
     },
   );
   await waitFor("the project's marker to go with the error", 120_000, async () =>
-    domain(await problemMarkers()) === domain(before) ? true : undefined,
+    scratch && vscode.languages.getDiagnostics(scratch).length === 0 ? markerMatches() : undefined,
+  );
+});
+
+test("an error in a nested file marks the file it is nested under", 180_000, async () => {
+  const marked = async (): Promise<number> => {
+    const entry = Object.entries(await problemMarkers()).find(([key]) => {
+      const uri = vscode.Uri.parse(key);
+      return uri.scheme === "file" && uri.path.endsWith("/Components/Pages/NotFound.razor");
+    });
+    return entry?.[1].errors ?? 0;
+  };
+  await withScratchFile(
+    "src/TaskFlow.Web/Components/Pages/NotFound.razor.cs",
+    'namespace TaskFlow.Web.Components.Pages;\n\npublic class NotFoundBroken\n{\n    public int Count() => "text";\n}\n',
+    async () => {
+      await waitFor("NotFound.razor to be marked", 170_000, async () => ((await marked()) > 0 ? true : undefined));
+    },
+  );
+  await waitFor("NotFound.razor's marker to go with the error", 120_000, async () =>
+    (await marked()) === 0 ? true : undefined,
+  );
+});
+
+interface ErrorListRow {
+  id: string;
+  severity: string;
+  code: string;
+  helpUrl?: string;
+  project: string;
+  file: string;
+  line: number;
+}
+const errorList = (): Thenable<ErrorListRow[]> =>
+  vscode.commands.executeCommand<ErrorListRow[]>("csharpSolutionExplorer.internal.errorList");
+
+test("the Error List lists a compile error with its project, file, line and help link", 180_000, async () => {
+  await withScratchFile(
+    "src/TaskFlow.Domain/BrokenList.cs",
+    'namespace TaskFlow.Domain;\n\npublic class BrokenList\n{\n    public int Count() => "text";\n}\n',
+    async () => {
+      const row = await waitFor("CS0029 in the Error List", 170_000, async () =>
+        (await errorList()).find((entry) => entry.file === "BrokenList.cs" && entry.code === "CS0029"),
+      );
+      assert.equal(row.severity, "error");
+      assert.equal(row.project, "TaskFlow.Domain");
+      assert.equal(row.line, 5);
+      assert.match(row.helpUrl ?? "", /^https:\/\//);
+    },
+  );
+});
+
+test("Suppress > In Source wraps the warning's line in #pragma lines", 180_000, async () => {
+  await withScratchFile(
+    "src/TaskFlow.Domain/Unused.cs",
+    "namespace TaskFlow.Domain;\n\npublic class Unused\n{\n    public void Run()\n    {\n        int unused;\n    }\n}\n",
+    async (document) => {
+      const row = await waitFor("CS0168 in the Error List", 170_000, async () =>
+        (await errorList()).find((entry) => entry.file === "Unused.cs" && entry.code === "CS0168"),
+      );
+      await vscode.commands.executeCommand("csharpSolutionExplorer.errorList.suppressInSource", { entryId: row.id });
+      await waitFor("the #pragma lines", 30_000, () =>
+        /#pragma warning disable CS0168[^\n]*\n\s*int unused;\n#pragma warning restore CS0168/.test(document.getText()) ? true : undefined,
+      );
+    },
+  );
+});
+
+test("Quick Fix in the Error List applies the language server's fix", 180_000, async () => {
+  await withScratchFile(
+    "src/TaskFlow.Domain/Fixable.cs",
+    "namespace TaskFlow.Domain;\n\npublic class Fixable\n{\n    public void Run()\n    {\n        int unused;\n    }\n}\n",
+    async (document) => {
+      const row = await waitFor("CS0168 in the Error List", 170_000, async () =>
+        (await errorList()).find((entry) => entry.file === "Fixable.cs" && entry.code === "CS0168"),
+      );
+      const titles = await vscode.commands.executeCommand<string[]>("csharpSolutionExplorer.internal.errorListQuickFix", row.id);
+      const remove = titles.find((title) => /remove unused variable/i.test(title));
+      assert.ok(remove, `no "Remove unused variable" among ${JSON.stringify(titles)}`);
+      assert.ok(!titles.some((title) => /^suppress or configure/i.test(title)), "the suppress group stays in Suppress");
+      await vscode.commands.executeCommand("csharpSolutionExplorer.internal.errorListQuickFix", row.id, remove);
+      await waitFor("the variable removed", 30_000, () => (!document.getText().includes("int unused;") ? true : undefined));
+    },
   );
 });
 
