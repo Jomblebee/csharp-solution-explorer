@@ -30,7 +30,7 @@
     "nunit"
   ],
   "engines": {
-    "vscode": "^1.91.0"
+    "vscode": "^1.98.0"
   },
   "categories": [
     "Programming Languages",
@@ -2148,7 +2148,7 @@
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
-    "@types/vscode": "1.91.0",
+    "@types/vscode": "1.98.0",
     "@types/yauzl": "^3.4.0",
     "@typescript-eslint/eslint-plugin": "^8.76.0",
     "@typescript-eslint/parser": "^8.76.0",

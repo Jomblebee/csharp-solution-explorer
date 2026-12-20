@@ -170,9 +170,9 @@ async function applyResponse(uri: vscode.Uri, response: OnAutoInsertResponse): P
   let textEdit: vscode.TextEdit | vscode.SnippetTextEdit;
   if (response._vs_textEditFormat === InsertTextFormat.Snippet) {
     const snippet = vscode.SnippetTextEdit.replace(target, new vscode.SnippetString(newText));
-    // Roslyn has already indented the snippet; VS Code must not re-indent it. The property is newer
-    // than the VS Code API this extension targets (1.91); older versions ignore it.
-    (snippet as { keepWhitespace?: boolean }).keepWhitespace = true;
+    // Roslyn has already indented the snippet; VS Code must not re-indent it (VS Code 1.98+, the
+    // reason engines.vscode starts there: older versions indented `///` comments twice).
+    snippet.keepWhitespace = true;
     textEdit = snippet;
   } else {
     textEdit = vscode.TextEdit.replace(target, newText);

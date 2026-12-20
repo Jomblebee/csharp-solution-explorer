@@ -4,7 +4,9 @@ name: Dependency updates
 # new netcoredbg release? Dependabot cannot see either, since both are downloaded at run time. For
 # each new version this opens one pull request that sets the pin and the CHANGELOG entry
 # (npm run deps:apply); the CI and integration tests on it, on all three systems, decide whether
-# it is merged. A version that already has a branch is not proposed again.
+# it is merged. A version that already has a branch is not proposed again, so closing a pull
+# request without merging skips that version. A newer version closes the open pull request of an
+# older one ("superseded"), as Dependabot does, so there is at most one per dependency.
 
 on:
   schedule:
@@ -97,15 +99,28 @@ jobs:
           git push origin "$BRANCH"
 
       - name: Open the pull request
+        id: pr
         if: steps.exists.outputs.skip != 'true'
         run: |
-          gh pr create --base main --head "$BRANCH" --title "deps: $TITLE $LATEST" --body "$(cat <<BODY
+          url=$(gh pr create --base main --head "$BRANCH" --title "deps: $TITLE $LATEST" --body "$(cat <<BODY
           Sets the pinned $TITLE from \`$CURRENT\` to \`$LATEST\`, $SOURCE.
 
           Opened by the nightly dependency-updates workflow. Merge it when CI and the integration
           tests on Linux, Windows and macOS are green; close it to skip this version.
           BODY
-          )"
+          )")
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      - name: Close the pull requests of older versions
+        if: steps.exists.outputs.skip != 'true'
+        env:
+          NEW_PR: ${{ steps.pr.outputs.url }}
+        run: |
+          gh pr list --state open --json number,headRefName \
+            --jq ".[] | select(.headRefName | startswith(\"deps/$NAME-\")) | select(.headRefName != \"$BRANCH\") | .number" |
+          while read -r number; do
+            gh pr close "$number" --delete-branch --comment "Superseded by $NEW_PR."
+          done
 
       # A pull request opened with the workflow token starts no workflows by itself (GitHub's
       # guard against loops), but a dispatch does; its checks count for the pull request.
