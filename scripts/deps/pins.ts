@@ -1,16 +1,19 @@
-// The versions this extension pins but Dependabot cannot see: the Roslyn language server and the
-// netcoredbg debugger are downloaded at run time, not npm packages. Pure: no IO, unit-tested; the
+// The versions this repository pins but Dependabot cannot see: the Roslyn language server and the
+// netcoredbg debugger are downloaded at run time, not npm packages, and Node.js for development and
+// CI is a plain .nvmrc. Pure: no IO, unit-tested; the
 // network and git side lives in update.ts.
 
 export interface Pin {
   /** Short name, also the branch prefix (deps/<name>-<version>). */
-  name: "roslyn" | "netcoredbg";
+  name: "roslyn" | "netcoredbg" | "node";
   /** What it is, for the changelog and the pull request. */
   title: string;
-  /** Source file, relative to the repository root, that holds the constant. */
+  /** File, relative to the repository root, that holds the version. */
   file: string;
-  /** The exported constant holding the version. */
-  constant: string;
+  /** The exported constant holding the version; without one, the whole file is the version. */
+  constant?: string;
+  /** Whether users notice a new version, so it gets a CHANGELOG entry. */
+  changelog: boolean;
   /** Accepted form of a version: an upstream value that does not match is refused. */
   format: RegExp;
   /** Where the new version comes from, for the pull request. */
@@ -23,6 +26,7 @@ export const PINS: readonly Pin[] = [
     title: "C# language server (Roslyn)",
     file: "src/languageServer/roslynPackage.ts",
     constant: "ROSLYN_LS_VERSION",
+    changelog: true,
     format: /^\d+\.\d+\.\d+-\d+\.\d+\.\d+$/,
     source:
       "the build Microsoft's C# extension pins (`defaults.roslyn` in dotnet/vscode-csharp's package.json on main)",
@@ -32,8 +36,17 @@ export const PINS: readonly Pin[] = [
     title: "netcoredbg debugger",
     file: "src/debug/netcoredbgPackage.ts",
     constant: "NETCOREDBG_VERSION",
+    changelog: true,
     format: /^\d+\.\d+\.\d+-\d+$/,
     source: "the latest release of Samsung/netcoredbg",
+  },
+  {
+    name: "node",
+    title: "Node.js for development and CI",
+    file: ".nvmrc",
+    changelog: false,
+    format: /^\d+$/,
+    source: "the newest LTS major version (nodejs.org/dist/index.json); the extension itself runs in VS Code's own Node",
   },
 ];
 
@@ -52,6 +65,28 @@ export function readPin(source: string, constant: string): string {
 export function replacePin(source: string, constant: string, version: string): string {
   readPin(source, constant);
   return source.replace(constantPattern(constant), `$1${version}$3`);
+}
+
+/** The version `pin` holds in `content`, the text of its file. */
+export function readVersion(pin: Pin, content: string): string {
+  return pin.constant ? readPin(content, pin.constant) : content.trim();
+}
+
+/** The text of `pin`'s file with the version set to `version`. */
+export function writeVersion(pin: Pin, content: string, version: string): string {
+  return pin.constant ? replacePin(content, pin.constant, version) : `${version}\n`;
+}
+
+/** The newest Node.js major version that is (or was) LTS, from nodejs.org/dist/index.json. */
+export function latestLtsMajor(indexJson: string): string {
+  const majors = (JSON.parse(indexJson) as { version: string; lts: unknown }[])
+    .filter((release) => release.lts)
+    .map((release) => Number(/^v(\d+)\./.exec(release.version)?.[1]))
+    .filter((major) => Number.isInteger(major));
+  if (majors.length === 0) {
+    throw new Error("nodejs.org lists no LTS release");
+  }
+  return String(Math.max(...majors));
 }
 
 /** The Roslyn version Microsoft's C# extension pins, from its package.json. */

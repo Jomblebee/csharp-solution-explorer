@@ -2,7 +2,16 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { addChangedEntry, checkedVersion, PINS, readPin, replacePin, roslynFromVsCodeCSharp } from "../../scripts/deps/pins.js";
+import {
+  addChangedEntry,
+  checkedVersion,
+  latestLtsMajor,
+  PINS,
+  readVersion,
+  replacePin,
+  roslynFromVsCodeCSharp,
+  writeVersion,
+} from "../../scripts/deps/pins.js";
 
 const root = join(__dirname, "..", "..");
 const pin = (name: string) => PINS.find((p) => p.name === name)!;
@@ -10,7 +19,7 @@ const pin = (name: string) => PINS.find((p) => p.name === name)!;
 describe("readPin / replacePin", () => {
   it("finds every pin in its real source file", () => {
     for (const p of PINS) {
-      const version = readPin(readFileSync(join(root, p.file), "utf8"), p.constant);
+      const version = readVersion(p, readFileSync(join(root, p.file), "utf8"));
       assert.equal(checkedVersion(p, version), version, `${p.name} pin does not match its own format`);
     }
   });
@@ -28,6 +37,29 @@ describe("readPin / replacePin", () => {
   });
 });
 
+describe("readVersion / writeVersion for a file that is only the version", () => {
+  it("reads and writes .nvmrc", () => {
+    assert.equal(readVersion(pin("node"), "22\n"), "22");
+    assert.equal(writeVersion(pin("node"), "22\n", "26"), "26\n");
+  });
+});
+
+describe("latestLtsMajor", () => {
+  it("takes the newest major that has an LTS release, not a newer Current or prerelease", () => {
+    const index = JSON.stringify([
+      { version: "v27.0.0-alpha.0.4.0", lts: false },
+      { version: "v26.3.0", lts: "Ayla" },
+      { version: "v25.9.0", lts: false },
+      { version: "v24.11.0", lts: "Krypton" },
+    ]);
+    assert.equal(latestLtsMajor(index), "26");
+  });
+
+  it("fails without any LTS release", () => {
+    assert.throws(() => latestLtsMajor('[{"version":"v27.0.0","lts":false}]'), /no LTS/);
+  });
+});
+
 describe("roslynFromVsCodeCSharp", () => {
   it("reads defaults.roslyn", () => {
     assert.equal(roslynFromVsCodeCSharp('{"defaults":{"roslyn":"5.16.0-1.1.2","razor":"x"}}'), "5.16.0-1.1.2");
@@ -42,6 +74,7 @@ describe("checkedVersion", () => {
   it("accepts the upstream forms", () => {
     assert.equal(checkedVersion(pin("roslyn"), "5.16.0-2.26701.3"), "5.16.0-2.26701.3");
     assert.equal(checkedVersion(pin("netcoredbg"), "3.2.1-1100"), "3.2.1-1100");
+    assert.equal(checkedVersion(pin("node"), "26"), "26");
   });
 
   it("refuses anything that could reach a branch name or a file", () => {
@@ -49,6 +82,7 @@ describe("checkedVersion", () => {
       assert.throws(() => checkedVersion(pin("roslyn"), bad), /refusing/);
     }
     assert.throws(() => checkedVersion(pin("netcoredbg"), "v3.2.1"), /refusing/);
+    assert.throws(() => checkedVersion(pin("node"), "26.1.0"), /refusing/);
   });
 });
 

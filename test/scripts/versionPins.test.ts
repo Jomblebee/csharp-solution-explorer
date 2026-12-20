@@ -59,9 +59,9 @@ function filesUnder(dir: string): string[] {
 describe("each pinned version has one home", () => {
   const checked = ["src", "package.json", "README.md", ".github"].flatMap(filesUnder);
 
-  for (const pin of PINS) {
+  for (const pin of PINS.filter((p) => p.constant)) {
     it(`${pin.name}: only ${pin.constant} in ${pin.file} names the version`, () => {
-      const version = readPin(read(pin.file), pin.constant);
+      const version = readPin(read(pin.file), pin.constant!);
       const copies = checked.filter((file) => file !== pin.file && read(file).includes(version));
       assert.deepEqual(copies, [], `use ${pin.constant} instead of writing ${version} again`);
     });
