@@ -37,9 +37,9 @@ because the file is present its own automatic restore does not step in. Only the
 get errors and warnings, so a solution full of unloaded projects looks like one with few problems.
 
 After loading, the extension checks every project of the solution for this. When it finds some, it
-names them in the C# Language Server log and offers **Restore** (runs `dotnet restore` for the
-solution, then restarts the server), **Always Restore** (the same, and from then on without asking)
-or **Show Log**. `csharpSolutionExplorer.languageServer.restoreForeignProjects` sets this to `ask`
+names them in the C# Language Server log and asks, in an error notification that stays until you
+answer: **Restore** (runs `dotnet restore` for the solution, then restarts the server), **Always
+Restore** (the same, and from then on without asking) or **Don't Restore**. `csharpSolutionExplorer.languageServer.restoreForeignProjects` sets this to `ask`
 (default), `always` or `never`. When the projects still do not fit after a restore, the extension
 says so instead of restoring again.
 

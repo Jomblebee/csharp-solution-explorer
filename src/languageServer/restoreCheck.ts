@@ -114,21 +114,21 @@ export class RestoreCheck {
     if (choice === "ask") {
       const restoreLabel = vscode.l10n.t("Restore");
       const alwaysLabel = vscode.l10n.t("Always Restore");
-      const logLabel = vscode.l10n.t("Show Log");
-      const picked = await vscode.window.showWarningMessage(
+      const skipLabel = vscode.l10n.t("Don't Restore");
+      // An error, not a warning: VS Code keeps an error with buttons on screen until one is picked,
+      // while a warning slides into the notification center after a few seconds and the projects
+      // stay unloaded without anyone having decided. They do fail to load, so it is no overstatement.
+      // No "Show Log" button: picking it would close the question; the message points to the log.
+      const picked = await vscode.window.showErrorMessage(
         vscode.l10n.t(
-          "{0} of {1} projects were restored on another machine or under another path (for example a dev container and its host sharing this folder). The language server cannot load them until they are restored here.",
+          "{0} of {1} projects were restored on another machine or under another path (for example a dev container and its host sharing this folder). The language server cannot load them until they are restored here. The C# Language Server log lists them.",
           foreign.length,
           total,
         ),
         restoreLabel,
         alwaysLabel,
-        logLabel,
+        skipLabel,
       );
-      if (picked === logLabel) {
-        output.show(true);
-        return;
-      }
       if (picked === alwaysLabel) {
         await vscode.workspace
           .getConfiguration("csharpSolutionExplorer.languageServer")

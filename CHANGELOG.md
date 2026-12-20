@@ -22,8 +22,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   host share one folder, or a folder is copied to another machine, a project's
   `obj/project.assets.json` names a NuGet package folder that does not exist here. The language
   server then loads none of those projects, and only open files get errors. After loading, the
-  extension now finds such projects, names them in the log and offers to restore them (or always
-  does, with the new `csharpSolutionExplorer.languageServer.restoreForeignProjects` setting). See
+  extension now finds such projects, names them in the log and asks, until answered, whether to
+  restore them (or always does, with the new
+  `csharpSolutionExplorer.languageServer.restoreForeignProjects` setting). See
   [Projects restored elsewhere](docs/language-server.md#projects-restored-elsewhere).
 
 - **Per-environment build folders are understood.** A repository that builds into `obj.<suffix>`
