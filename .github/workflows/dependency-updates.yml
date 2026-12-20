@@ -1,0 +1,116 @@
+name: Dependency updates
+
+# Every night: is there a new Roslyn language server (the build Microsoft's C# extension pins) or a
+# new netcoredbg release? Dependabot cannot see either, since both are downloaded at run time. For
+# each new version this opens one pull request that sets the pin and the CHANGELOG entry
+# (npm run deps:apply); the CI and integration tests on it, on all three systems, decide whether
+# it is merged. A version that already has a branch is not proposed again.
+
+on:
+  schedule:
+    - cron: "41 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependency-updates
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check for new versions
+    runs-on: ubuntu-latest
+    outputs:
+      outdated: ${{ steps.check.outputs.outdated }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - id: check
+        run: npm run deps:check
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  propose:
+    name: Propose ${{ matrix.name }} ${{ matrix.latest }}
+    needs: check
+    if: needs.check.outputs.outdated != '[]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the deps/<name>-<version> branch
+      pull-requests: write # open its pull request
+      actions: write # start CI on it (see below)
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.check.outputs.outdated) }}
+    env:
+      # Validated against each pin's format by deps:check before they get here.
+      NAME: ${{ matrix.name }}
+      TITLE: ${{ matrix.title }}
+      CURRENT: ${{ matrix.current }}
+      LATEST: ${{ matrix.latest }}
+      SOURCE: ${{ matrix.source }}
+      BRANCH: deps/${{ matrix.name }}-${{ matrix.latest }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # This job pushes its branch with the workflow token.
+          persist-credentials: true
+
+      - name: Skip a version that already has a branch
+        id: exists
+        run: |
+          if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null; then
+            echo "$BRANCH exists already; nothing to do."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.exists.outputs.skip != 'true'
+        with:
+          node-version: 22
+          cache: npm
+
+      - if: steps.exists.outputs.skip != 'true'
+        run: npm ci
+
+      - name: Set the pin and push the branch
+        if: steps.exists.outputs.skip != 'true'
+        run: |
+          npm run deps:apply -- "$NAME" "$LATEST"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          git commit -am "deps: $TITLE $LATEST (was $CURRENT)"
+          git push origin "$BRANCH"
+
+      - name: Open the pull request
+        if: steps.exists.outputs.skip != 'true'
+        run: |
+          gh pr create --base main --head "$BRANCH" --title "deps: $TITLE $LATEST" --body "$(cat <<BODY
+          Sets the pinned $TITLE from \`$CURRENT\` to \`$LATEST\`, $SOURCE.
+
+          Opened by the nightly dependency-updates workflow. Merge it when CI and the integration
+          tests on Linux, Windows and macOS are green; close it to skip this version.
+          BODY
+          )"
+
+      # A pull request opened with the workflow token starts no workflows by itself (GitHub's
+      # guard against loops), but a dispatch does; its checks count for the pull request.
+      - name: Start CI and the integration tests on the branch
+        if: steps.exists.outputs.skip != 'true'
+        run: |
+          gh workflow run ci.yml --ref "$BRANCH"
+          gh workflow run integration.yml --ref "$BRANCH"
