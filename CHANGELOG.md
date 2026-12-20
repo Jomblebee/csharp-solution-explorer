@@ -21,6 +21,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   default. The new `csharpSolutionExplorer.languageServer.reportInformationAsHint` setting turns
   this off.
 
+- **Problem markers on projects, solution folders and the solution**, as in Visual Studio's
+  Solution Explorer: a node with errors below it turns red, with only warnings yellow, with a dot
+  and the count in its tooltip, also while it is collapsed. Files and folders already had VS Code's
+  own markers; the projects, solution folders and the solution had none. VS Code's
+  `problems.decorations.enabled` turns them off with the rest.
+
 - **A note when a folder path holds `#` or `;`.** A .NET bug cuts such paths off for analyzers, so
   rules such as IDE0130 (namespace does not match folder structure) stay silent there, also in
   `dotnet build` and Visual Studio. The **C# Language Server** output channel now says so once,

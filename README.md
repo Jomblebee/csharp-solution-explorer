@@ -30,6 +30,7 @@ The long-term goal is a VS Code extension that gives C# (and Razor) developers e
 - **Run & Search bar** above the tree: ▶ to debug the startup project, the build configuration, and a
   file filter that narrows the whole solution to matching file names like Visual Studio's Solution
   Explorer search — see [Commands](docs/commands.md#run--search-bar).
+- **Problem markers** like Visual Studio's: a project, solution folder or solution with errors turns red, with only warnings yellow, counted from every file below it, also while it is collapsed. Files and folders get VS Code's own markers; `problems.decorations.enabled` turns both off.
 - **Auto-sync**: the active editor's file is selected (and its parents expanded) in the tree automatically — plus **Show in Solution Explorer** on demand.
 - **Copy / Cut / Paste** files and folders between folders and projects, and **drag and drop** projects between Solution Folders.
 - Manual refresh button and automatic refresh via a file system watcher.
