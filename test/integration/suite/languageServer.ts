@@ -140,6 +140,26 @@ test("an error marks its project, the solution folder above it and the solution,
   );
 });
 
+test("an error in a nested file marks the file it is nested under", 180_000, async () => {
+  const marked = async (): Promise<number> => {
+    const entry = Object.entries(await problemMarkers()).find(([key]) => {
+      const uri = vscode.Uri.parse(key);
+      return uri.scheme === "file" && uri.path.endsWith("/Components/Pages/NotFound.razor");
+    });
+    return entry?.[1].errors ?? 0;
+  };
+  await withScratchFile(
+    "src/TaskFlow.Web/Components/Pages/NotFound.razor.cs",
+    'namespace TaskFlow.Web.Components.Pages;\n\npublic class NotFoundBroken\n{\n    public int Count() => "text";\n}\n',
+    async () => {
+      await waitFor("NotFound.razor to be marked", 170_000, async () => ((await marked()) > 0 ? true : undefined));
+    },
+  );
+  await waitFor("NotFound.razor's marker to go with the error", 120_000, async () =>
+    (await marked()) === 0 ? true : undefined,
+  );
+});
+
 test("formats a C# file", 120_000, async () => {
   await withScratchFile(
     "src/TaskFlow.Domain/Messy.cs",

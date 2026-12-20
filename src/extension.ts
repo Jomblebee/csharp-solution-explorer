@@ -58,7 +58,8 @@ export function activate(context: vscode.ExtensionContext): void {
     showCollapseAll: true,
   });
 
-  context.subscriptions.push(registerProblemMarkers((listener) => activeSolution.onDidChange(listener)));
+  const problemMarkers = registerProblemMarkers((listener) => activeSolution.onDidChange(listener));
+  context.subscriptions.push(problemMarkers.disposable);
 
   registerSolutionExplorerCommands(context, provider, treeView);
   registerRunControls(context, provider, treeView);
