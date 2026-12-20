@@ -5,22 +5,35 @@ name: Integration tests
 # in one job per system. The unit tests stay in ci.yml.
 
 on:
+  # Pull requests and main only: a push to a branch with an open pull request would otherwise
+  # run everything twice. To try a branch before its pull request, start the workflow by hand
+  # (gh workflow run <file> --ref <branch>).
   push:
-    branches: [main, "feature/**"]
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      vscode-versions:
+        description: 'VS Code versions to test, as a JSON list ("stable", "insiders", "1.98.0")'
+        default: '["stable"]'
+  # Every night against what ships next (insiders) and the oldest version package.json promises
+  # (engines.vscode), so a VS Code change shows up before users get it and nothing uses an API the
+  # minimum version lacks. GitHub mails a failed scheduled run to whoever last changed this cron.
+  schedule:
+    - cron: "17 3 * * *"
 
 permissions:
   contents: read
 
 concurrency:
-  group: integration-${{ github.ref }}
+  group: integration-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   integration:
-    name: Integration (${{ matrix.os }})
+    # Stable keeps the plain name: the required checks on main are "Integration (<os>)".
+    name: Integration (${{ matrix.os }}${{ matrix.vscode != 'stable' && format(', VS Code {0}', matrix.vscode) || '' }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
@@ -28,6 +41,10 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
+        vscode: >-
+          ${{ fromJSON(github.event_name == 'schedule' && '["insiders", "1.98.0"]'
+          || github.event_name == 'workflow_dispatch' && inputs.vscode-versions
+          || '["stable"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -53,6 +70,8 @@ jobs:
 
       - name: Run the integration tests
         run: npm run test:integration
+        env:
+          CSE_VSCODE_VERSION: ${{ matrix.vscode }}
 
       # The log of every output channel (language server, extension host, test runs) of each
       # scenario, to see what the server said when a test failed.
@@ -60,7 +79,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: integration-logs-${{ matrix.os }}
+          name: integration-logs-${{ matrix.os }}-${{ matrix.vscode }}
           path: .vscode-test/logs/
           if-no-files-found: ignore
           retention-days: 14

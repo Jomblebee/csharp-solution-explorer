@@ -55,7 +55,29 @@ A third VS Code start, the `mscsharp` scenario, runs language-server tests porte
 [dotnet/vscode-csharp](https://github.com/dotnet/vscode-csharp) (`test/integration/suite/vscode-csharp/`)
 against a copy of their `slnWithCsproj` test project (`test/integration/assets/vscode-csharp/`). Their
 tests check exact lines and columns, so leave those asset files unchanged. `CSE_IT_SCENARIOS=mscsharp`
-runs only that start.
+runs only that start. `CSE_VSCODE_VERSION=insiders` (or a version such as `1.98.0`) tests against
+another VS Code than the latest stable.
+
+### What runs when on GitHub
+
+| Workflow | Pull request into `main` | Push to `main` | Every night | Required to merge |
+| --- | --- | --- | --- | --- |
+| CI (`ci.yml`): unit tests, types, lint, licenses, dependency review | ✅ | ✅ (no dependency review) | – | ✅ |
+| Integration (`integration.yml`) on Linux, Windows, macOS, VS Code stable | ✅ | ✅ | – | ✅ |
+| Integration against VS Code insiders and `1.98.0` (`engines.vscode`) | – | – | ✅ | – |
+| Dependency updates (`dependency-updates.yml`): new Roslyn or netcoredbg → pull request | – | – | ✅ | – |
+| CodeQL (default setup) | ✅ | ✅ | weekly | ✅ |
+| Release (`release.yml`) | – | ✅ for a new version | – | – |
+
+A branch without a pull request runs nothing by itself; start a workflow on it by hand with
+`gh workflow run integration.yml --ref <branch>`. A failed nightly run is mailed by GitHub.
+
+Dependabot cannot see the Roslyn language server and netcoredbg, because both are downloaded at run
+time. `npm run deps:check` shows whether either has a new version (Roslyn: the build Microsoft's C#
+extension pins; netcoredbg: Samsung's latest release); `npm run deps:apply -- <name> <version>`
+sets the pin and the CHANGELOG entry. The nightly workflow does both and opens one pull request per
+new version; merge it when its checks are green. Closing it skips that version (its branch stays
+and marks it as proposed); a newer version closes the open pull request of the older one.
 
 Optional:
 

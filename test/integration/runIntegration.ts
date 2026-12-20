@@ -13,7 +13,10 @@
 //
 // Environment:
 //   CSE_VSCODE_PATH   VS Code executable to test with (the Electron binary, e.g. .../vscode/code).
-//                     Unset: @vscode/test-electron downloads the latest stable into .vscode-test/.
+//                     Unset: @vscode/test-electron downloads a VS Code into .vscode-test/.
+//   CSE_VSCODE_VERSION Which VS Code to download when CSE_VSCODE_PATH is unset: "stable" (the
+//                     default), "insiders" (what ships next, as the nightly run tests) or a
+//                     version such as "1.98.0".
 //   CSE_IT_SHOW=1     Show the VS Code window. By default it runs on a virtual display (xvfb-run)
 //                     on Linux when one is available, so nothing appears on the desktop.
 //   CSE_IT_GREP       Only run the tests whose name contains this text (setup tests always run).
@@ -206,6 +209,7 @@ async function main(): Promise<void> {
       }
       exitCode = await runTests({
         vscodeExecutablePath: process.env.CSE_VSCODE_PATH || undefined,
+        version: process.env.CSE_VSCODE_VERSION || undefined,
         extensionDevelopmentPath: root,
         extensionTestsPath: path.join(outDir, "suite", "index.js"),
         extensionTestsEnv: {

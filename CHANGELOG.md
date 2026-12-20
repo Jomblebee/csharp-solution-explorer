@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- **The extension now needs VS Code 1.98 or newer** (was 1.91, July 2024). On 1.91 to 1.97 a doc
+  comment typed with `///` and Enter between `{}` were indented twice, because those versions
+  re-indent what the language server already indented. Older VS Code keeps the previous version
+  of the extension.
+
 ## [0.18.0] - 2026-12-20
 
 ### Added
