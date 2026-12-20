@@ -26,11 +26,49 @@ const hooks = {
 };
 
 portedTest(
+  `${NAME} Compiler and analyzer diagnostics reported for open file when set to OpenFiles (reportInformationAsHint: true)`,
+  420_000,
+  hooks,
+  async () => {
+    await setDiagnosticSettings({ scope: "openFiles", reportInformationAsHint: true });
+
+    await waitForExpectedFileDiagnostics((diagnostics) => {
+      assert.equal(diagnostics.length, 5, describeDiagnostics(diagnostics));
+
+      assert.equal(getCode(diagnostics[0]), "IDE0005");
+      assert.equal(diagnostics[0].message, "Using directive is unnecessary.");
+      assert.deepEqual(diagnostics[0].range, new vscode.Range(0, 0, 0, 16));
+      assert.equal(diagnostics[0].severity, vscode.DiagnosticSeverity.Hint);
+
+      assert.equal(getCode(diagnostics[1]), "IDE0130");
+      assert.equal(diagnostics[1].message, 'Namespace "Foo" does not match folder structure, expected "app"');
+      assert.deepEqual(diagnostics[1].range, new vscode.Range(2, 10, 2, 13));
+      assert.equal(diagnostics[1].severity, vscode.DiagnosticSeverity.Hint);
+
+      assert.equal(getCode(diagnostics[2]), "CA1822");
+      assert.equal(diagnostics[2].message, "Member 'FooBarBar' does not access instance data and can be marked as static");
+      assert.deepEqual(diagnostics[2].range, new vscode.Range(6, 20, 6, 29));
+      assert.equal(diagnostics[2].severity, vscode.DiagnosticSeverity.Hint);
+
+      assert.equal(getCode(diagnostics[3]), "CS0219");
+      assert.equal(diagnostics[3].message, "The variable 'notUsed' is assigned but its value is never used");
+      assert.deepEqual(diagnostics[3].range, new vscode.Range(8, 16, 8, 23));
+      assert.equal(diagnostics[3].severity, vscode.DiagnosticSeverity.Warning);
+
+      assert.equal(getCode(diagnostics[4]), "IDE0059");
+      assert.equal(diagnostics[4].message, "Unnecessary assignment of a value to 'notUsed'");
+      assert.deepEqual(diagnostics[4].range, new vscode.Range(8, 16, 8, 23));
+      assert.equal(diagnostics[4].severity, vscode.DiagnosticSeverity.Hint);
+    }, file);
+  },
+);
+
+portedTest(
   `${NAME} Compiler and analyzer diagnostics reported for open file when set to OpenFiles (reportInformationAsHint: false)`,
   420_000,
   hooks,
   async () => {
-    await setDiagnosticSettings({ scope: "openFiles" });
+    await setDiagnosticSettings({ scope: "openFiles", reportInformationAsHint: false });
 
     await waitForExpectedFileDiagnostics((diagnostics) => {
       assert.equal(diagnostics.length, 5, describeDiagnostics(diagnostics));
@@ -64,8 +102,6 @@ portedTest(
 );
 
 // Not ported, as they need a setting this extension does not have:
-// - "... when set to OpenFiles (reportInformationAsHint: true)": Microsoft's client turns Information
-//   into Hint; this extension has no such setting and behaves as `false` (ported above).
 // - "Compiler diagnostics reported for open file when set to FullSolution": compiler and analyzer
 //   scope differ; diagnosticsScope sets both alike.
 // - "No compiler diagnostics reported for open file when set to None": the same.

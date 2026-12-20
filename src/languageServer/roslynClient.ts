@@ -4,7 +4,7 @@
 
 import * as path from "node:path";
 import * as vscode from "vscode";
-import { WorkspaceEdit as LspWorkspaceEdit } from "vscode-languageclient";
+import { WorkspaceEdit as LspWorkspaceEdit, vsdiag } from "vscode-languageclient";
 import {
   CloseAction,
   CloseHandlerResult,
@@ -21,13 +21,14 @@ import { getActiveSolution } from "../solutionExplorer/activeSolution/activeSolu
 import { msbuildEnv } from "../shared/msbuild.js";
 import { ResolvedServer } from "./roslynDownloader.js";
 import { registerAttachDebuggerHandler, registerRunTestsCommand } from "./runTests.js";
-import { decideHandshake, LoadMode } from "./roslynHandshake.js";
+import { decideHandshake, HandshakeAction, LoadMode } from "./roslynHandshake.js";
 import { buildServerLaunch, RazorLaunch } from "./roslynServer.js";
 import { ServerStateStore } from "./serverState.js";
 import { toProtocolUri } from "./protocolUri.js";
 import { enableOnAutoInsert } from "./onAutoInsert.js";
 import { HoverFeature } from "./hoverFeature.js";
 import { completionComplexEdit } from "./completionComplexEdit.js";
+import { editorConfigCutPathMessage, reportInformationAsHint } from "./diagnosticPresentation.js";
 
 /**
  * Builds the LSP client for the Roslyn server. When `razor` is supplied, the server is launched with
@@ -92,6 +93,20 @@ export function createLanguageClient(
       workspace: {
         configuration: (params) => params.items.map((item) => resolveServerConfig(item.section)),
       },
+      // Information as Hint, as Microsoft's client does by default (see diagnosticPresentation.ts).
+      provideDiagnostics: async (document, previousResultId, token, next) => {
+        const report = await next(document, previousResultId, token);
+        presentDiagnostics(report);
+        return report;
+      },
+      provideWorkspaceDiagnostics: async (resultIds, token, resultReporter, next) => {
+        const result = await next(resultIds, token, (chunk) => {
+          chunk?.items.forEach(presentDiagnostics);
+          resultReporter(chunk);
+        });
+        result?.items.forEach(presentDiagnostics);
+        return result;
+      },
     },
   };
   const client = new LanguageClient(
@@ -103,6 +118,22 @@ export function createLanguageClient(
   enableOnAutoInsert(client);
   client.registerFeature(new HoverFeature());
   return client;
+}
+
+/**
+ * Applies `reportInformationAsHint` to one diagnostic report, in place. A change of the setting
+ * restarts the server (activate.ts), which reports everything again.
+ */
+function presentDiagnostics(report: vsdiag.DocumentDiagnosticReport | null | undefined): void {
+  if (report?.kind !== vsdiag.DocumentDiagnosticReportKind.full) {
+    return;
+  }
+  const asHint = vscode.workspace
+    .getConfiguration("csharpSolutionExplorer.languageServer")
+    .get<boolean>("reportInformationAsHint", true);
+  if (asHint) {
+    reportInformationAsHint(report.items);
+  }
 }
 
 /**
@@ -382,6 +413,7 @@ export async function performHandshake(client: LanguageClient, state: ServerStat
   }
 
   const action = decideHandshake({ mode, solutions: [], projects, openProjects, solutionPath });
+  warnAboutCutPaths(client.outputChannel, action);
 
   if (action.kind === "solution") {
     state.update({ solution: action.solution, projects: undefined, awaitingSolution: undefined, activity: "Loading solution…" });
@@ -392,6 +424,26 @@ export async function performHandshake(client: LanguageClient, state: ServerStat
   } else {
     // Nothing to open — clear the "initializing" activity so the status doesn't hang.
     state.update({ solution: undefined, projects: undefined, awaitingSolution: undefined, activity: undefined });
+  }
+}
+
+/** Folders already reported by `warnAboutCutPaths`, so a server restart does not repeat the line. */
+const reportedCutPathFolders = new Set<string>();
+
+/**
+ * Writes one line per loaded folder whose path holds `#` or `;`, where a known .NET bug leaves some
+ * analyzers such as IDE0130 silent (see `editorConfigCutPathMessage`). Only the folders of what is
+ * loaded are checked: the solution's, or each loose project's.
+ */
+function warnAboutCutPaths(output: vscode.OutputChannel, action: HandshakeAction): void {
+  const folders =
+    action.kind === "solution" ? [path.dirname(action.solution)] : action.kind === "projects" ? action.projects.map((p) => path.dirname(p)) : [];
+  for (const folder of new Set(folders)) {
+    const message = editorConfigCutPathMessage(folder);
+    if (message !== undefined && !reportedCutPathFolders.has(folder)) {
+      reportedCutPathFolders.add(folder);
+      output.appendLine(message);
+    }
   }
 }
 

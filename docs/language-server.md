@@ -19,6 +19,25 @@ Settings live under `csharpSolutionExplorer.languageServer.*` (see [Settings](se
 
 > Razor **debugging** is **not** included yet. The current Razor status (cohosting vs. highlighting only, with the reason) is shown in the **C# Language Server** view.
 
+## Suggestions show as hints
+
+Diagnostics of severity Information, such as CA1822 (member can be static) or IDE0059 (unnecessary
+assignment), show as hints: faint dots under the start of the code instead of a squiggle, as Visual
+Studio shows suggestions, and they stay out of the Problems panel. Microsoft's C# extension does the
+same by default. Set `csharpSolutionExplorer.languageServer.reportInformationAsHint` to `false` to
+see them as Information.
+
+## Known issue: `#` or `;` in the folder path
+
+When the folder of a project holds `#` or `;` (for example `C# Projects`), analyzers that compare
+against the folder, such as IDE0130 (namespace does not match folder structure), report nothing.
+MSBuild writes the project folder into a generated `.editorconfig`, where Roslyn reads `#` and `;` as
+the start of a comment and so cuts the path off. This is a .NET bug
+([dotnet/roslyn#51692](https://github.com/dotnet/roslyn/issues/51692)), not one of this extension:
+`dotnet build` and Visual Studio miss these diagnostics the same way. The **C# Language Server**
+output channel says so once when it loads such a folder. Moving the folder to a path without `#`
+and `;` brings the diagnostics back.
+
 ## Migrating from the Microsoft C# extension
 
 Contributed defaults **lose to your own settings**, and VS Code merges language-override blocks
