@@ -72,6 +72,17 @@ Roslyn's `textDocument/_vs_onAutoInsert`.
 
 (Same MIT license text as above.)
 
+### Completions with extra edits — `src/languageServer/completionComplexEdit.ts`
+
+Adapted from [dotnet/vscode-csharp](https://github.com/dotnet/vscode-csharp)
+(`src/lsptoolshost/server/serverCommands.ts`, `completionComplexEdit`): the client command Roslyn
+attaches to completions that change more than the typed word.
+
+- License: MIT
+- Copyright (c) .NET Foundation and Contributors
+
+(Same MIT license text as above.)
+
 ### Language-server integration tests — `test/integration/suite/vscode-csharp/`, `test/integration/assets/vscode-csharp/`
 
 Integration tests and their helpers are ported from

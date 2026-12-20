@@ -12,7 +12,6 @@ import {
   getCompletionsAsync,
   openFileInWorkspaceAsync,
   portedTest,
-  skippedPortedTest,
 } from "./integrationHelpers";
 
 // Not ported: afterAll's testAssetWorkspace.cleanupWorkspace (git clean/checkout of the asset);
@@ -42,14 +41,9 @@ portedTest(`${NAME} Resolve adds documentation`, 60_000, hooks, async () => {
   assert.equal(documentation.length, 10);
 });
 
-// FINDING: this extension registers no `roslyn.client.completionComplexEdit` command (Microsoft's:
-// src/lsptoolshost/server/serverCommands.ts). Roslyn attaches it to completions whose edit is more
-// than a text replacement, such as an override that also adds a using, so accepting one in the
-// editor fails. Ported and run once: the completion item was found with that command, and
-// executing it failed with "command 'roslyn.client.completionComplexEdit' not found".
-skippedPortedTest(
+portedTest(
   `${NAME} Override completion is applied`,
-  "FINDING: command roslyn.client.completionComplexEdit is not registered",
+  60_000,
   hooks,
   async () => {
     const completionList = await getCompletionsAsync(new vscode.Position(12, 24), " ", 10);

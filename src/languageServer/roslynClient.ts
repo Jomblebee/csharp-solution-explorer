@@ -26,6 +26,7 @@ import { buildServerLaunch, RazorLaunch } from "./roslynServer.js";
 import { ServerStateStore } from "./serverState.js";
 import { toProtocolUri } from "./protocolUri.js";
 import { enableOnAutoInsert } from "./onAutoInsert.js";
+import { completionComplexEdit } from "./completionComplexEdit.js";
 
 /**
  * Builds the LSP client for the Roslyn server. When `razor` is supplied, the server is launched with
@@ -150,6 +151,8 @@ function resolveServerConfig(section: string | undefined): string | null {
  *   without it VS Code shows "command 'roslyn.client.nestedCodeAction' not found" when the group is
  *   picked. It shows the sub-actions as a QuickPick, then resolves + applies the chosen one.
  * - `roslyn.client.fixAllCodeAction` backs "Fix all occurrences" (also reachable from a nested action).
+ * - `roslyn.client.completionComplexEdit` applies completions that change more than the typed word,
+ *   e.g. an `override` that adds a `using` (see `completionComplexEdit.ts`).
  * - `dotnet.test.run` backs both the "Run Test" and "Debug Test" CodeLens (see `runTests.ts`).
  *
  * Without a command VS Code shows "command '<id>' not found" on click. Ported (MIT) from vscode-csharp
@@ -176,6 +179,11 @@ export function registerServerCommands(
           await vscode.commands.executeCommand("editor.action.showReferences", uri, at, references);
         }
       },
+    ),
+    vscode.commands.registerCommand(
+      "roslyn.client.completionComplexEdit",
+      (textDocument, textEdit, isSnippetString: boolean, newOffset: number) =>
+        completionComplexEdit(textDocument, textEdit, isSnippetString, newOffset, output),
     ),
     vscode.commands.registerCommand("roslyn.client.nestedCodeAction", (data: unknown) =>
       runNestedCodeAction(getClient(), data, output),
