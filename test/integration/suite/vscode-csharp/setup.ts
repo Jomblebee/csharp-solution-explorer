@@ -5,9 +5,9 @@
 import * as assert from "node:assert/strict";
 import * as vscode from "vscode";
 import { activateCSharpExtension } from "./integrationHelpers";
-import { scenarioTest } from "../harness";
+import { scenarioSetup } from "../harness";
 
-scenarioTest("mscsharp", "vscode-csharp: the language server loads slnWithCsproj", 600_000, async () => {
+scenarioSetup("mscsharp", "vscode-csharp: the language server loads slnWithCsproj", 600_000, async () => {
   const solutions = await vscode.workspace.findFiles("*.{sln,slnx}");
   assert.deepEqual(
     solutions.map((uri) => uri.path.split("/").pop()),

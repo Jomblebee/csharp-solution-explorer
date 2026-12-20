@@ -16,7 +16,7 @@
 //                     Unset: @vscode/test-electron downloads the latest stable into .vscode-test/.
 //   CSE_IT_SHOW=1     Show the VS Code window. By default it runs on a virtual display (xvfb-run)
 //                     on Linux when one is available, so nothing appears on the desktop.
-//   CSE_IT_GREP       Only run the tests whose name contains this text.
+//   CSE_IT_GREP       Only run the tests whose name contains this text (setup tests always run).
 //   CSE_IT_SCENARIOS  Comma-separated scenarios to run, e.g. "single"; unset runs all of them.
 //
 // The profile under .vscode-test/user-data is kept between runs, so the downloaded Roslyn server

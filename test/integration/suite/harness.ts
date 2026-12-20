@@ -21,6 +21,12 @@ export interface IntegrationTest {
   run: () => Promise<void>;
   /** Why the test is skipped; set, it is listed but not run. */
   skip?: string;
+  /**
+   * A test later tests of its scenario depend on (the language server has loaded): it runs whenever
+   * its scenario runs, also when `CSE_IT_GREP` selects other tests, so a single test is not started
+   * against a server that is still loading.
+   */
+  setup?: boolean;
 }
 
 const tests: IntegrationTest[] = [];
@@ -35,13 +41,33 @@ export function scenarioTest(scenario: Scenario, name: string, timeoutMs: number
   tests.push({ name, scenario, timeoutMs, run });
 }
 
+/**
+ * Registers a setup test of the given scenario (see {@link IntegrationTest.setup}): it runs in order
+ * like any other test, and also when `CSE_IT_GREP` does not match its name.
+ */
+export function scenarioSetup(scenario: Scenario, name: string, timeoutMs: number, run: () => Promise<void>): void {
+  tests.push({ name, scenario, timeoutMs, run, setup: true });
+}
+
+/**
+ * The tests one VS Code start runs, in registration order: those of `scenario` whose name contains
+ * `grep` (all of them when `grep` is empty), plus the scenario's setup tests.
+ */
+export function selectTests<T extends Pick<IntegrationTest, "name" | "scenario" | "setup">>(
+  all: readonly T[],
+  grep: string,
+  scenario: string,
+): T[] {
+  return all.filter((t) => t.scenario === scenario && (grep === "" || t.setup === true || t.name.includes(grep)));
+}
+
 /** Registers a test of the given scenario that is listed as skipped, with the reason, and not run. */
 export function skippedScenarioTest(scenario: Scenario, name: string, reason: string, run: () => Promise<void>): void {
   tests.push({ name, scenario, timeoutMs: 0, run, skip: reason });
 }
 
 export async function runAll(grep: string, scenario: string): Promise<void> {
-  const selected = tests.filter((t) => t.scenario === scenario && (grep === "" || t.name.includes(grep)));
+  const selected = selectTests(tests, grep, scenario);
   const failures: string[] = [];
   let skipped = 0;
   for (const t of selected) {
