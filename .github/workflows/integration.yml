@@ -1,0 +1,66 @@
+name: Integration tests
+
+# Runs test/integration (npm run test:integration) in a real VS Code against the bundled Roslyn
+# server and netcoredbg, on Linux, Windows and macOS: every scenario (several, single, mscsharp)
+# in one job per system. The unit tests stay in ci.yml.
+
+on:
+  push:
+    branches: [main, "feature/**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: integration-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  integration:
+    name: Integration (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      # A failure on one system must not hide the result of the others.
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # No job pushes with git; nothing should find a token in .git/config.
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      # The sample and the ported test assets target net10.0.
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+
+      # VS Code needs a display; the runner starts it under xvfb-run when that exists.
+      - name: Install a virtual display
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y xvfb
+
+      - run: npm ci
+
+      - name: Run the integration tests
+        run: npm run test:integration
+
+      # The log of every output channel (language server, extension host, test runs) of each
+      # scenario, to see what the server said when a test failed.
+      - name: Upload the VS Code logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: integration-logs-${{ matrix.os }}
+          path: .vscode-test/logs/
+          if-no-files-found: ignore
+          retention-days: 14
