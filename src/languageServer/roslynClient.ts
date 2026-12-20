@@ -26,6 +26,7 @@ import { buildServerLaunch, RazorLaunch } from "./roslynServer.js";
 import { ServerStateStore } from "./serverState.js";
 import { toProtocolUri } from "./protocolUri.js";
 import { enableOnAutoInsert } from "./onAutoInsert.js";
+import { HoverFeature } from "./hoverFeature.js";
 import { completionComplexEdit } from "./completionComplexEdit.js";
 
 /**
@@ -100,6 +101,7 @@ export function createLanguageClient(
     clientOptions,
   );
   enableOnAutoInsert(client);
+  client.registerFeature(new HoverFeature());
   return client;
 }
 
