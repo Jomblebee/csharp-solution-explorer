@@ -1,9 +1,9 @@
-[← README](../README.md)
+[← Documentation](README.md)
 
 # Test Explorer
 
 C# test projects appear in VS Code's native **Testing** view. They are the test projects of the
-[active solution](settings.md#the-active-solution), plus those of workspace folders without any
+[active solution](solution-explorer.md#the-active-solution), plus those of workspace folders without any
 solution; a workspace with no solution at all is scanned for `*.csproj`, `*.fsproj` and `*.vbproj`
 instead. Switching the solution switches the list. A project counts as a test project when it sets `<IsTestProject>true</IsTestProject>` or references a
 package whose name contains `Microsoft.NET.Test.Sdk`, `xunit`, `nunit`, `mstest` or `tunit`. That
@@ -14,8 +14,11 @@ Which backend runs a project is decided per project, from that same file. Projec
 **Microsoft.Testing.Platform** — recognised by `UseMicrosoftTestingPlatformRunner`,
 `EnableMSTestRunner`, `EnableNUnitRunner` or `TestingPlatformDotnetTestSupport`, or by a reference
 to `Microsoft.Testing.Platform`, `xunit.v3` or `tunit` — are driven over the platform's own server
-protocol. Everything else runs through classic `dotnet test`. Microsoft.Testing.Platform is also the
-only path that works on the .NET 10 SDK.
+protocol. Everything else runs through classic `dotnet test`. On the .NET 10 SDK, the VSTest-based
+`dotnet test` no longer runs Microsoft.Testing.Platform v2 projects, and its MTP mode needs a
+`global.json` opt-in ([Microsoft Learn](https://learn.microsoft.com/dotnet/core/testing/microsoft-testing-platform-migration-from-v1-to-v2#compatibility-with-vstest-based-dotnet-test));
+the server protocol needs neither, so these projects work on any SDK. Classic VSTest projects run
+through `dotnet test` on the .NET 10 SDK as before.
 
 - **Microsoft.Testing.Platform projects** are built first, then started as `dotnet <project>.dll
   --server` and talked to over a loopback TCP socket with JSON-RPC: `initialize`, then
@@ -26,7 +29,7 @@ only path that works on the .NET 10 SDK.
   are read back from the newest `.trx` once the process exits. There is no server to query, so test
   methods only appear after the first run; a selection becomes a
   `--filter FullyQualifiedName=…|…` expression.
-- **Debugging a single test** works on both backends and always attaches the bundled netcoredbg. A
+- **Debugging a single test** works on both backends and always attaches the extension's netcoredbg. A
   VSTest run is started with `VSTEST_HOST_DEBUG=1` and the test host's process id is read out of its
   own output; an MTP client declares itself a debugger provider and the host asks it to attach.
   Debug runs therefore force the `full` output level, because the attach depends on reading that

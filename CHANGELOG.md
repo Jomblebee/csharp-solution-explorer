@@ -16,6 +16,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **A failed build opens the new Error List** instead of VS Code's Problems panel, as Visual Studio
   does; the build's entries still show in Problems too.
 
+- **Documentation rewritten.** A short README with new screenshots, a `docs/` overview with Getting
+  started, Solution Explorer and Roadmap pages, and a command and settings reference checked against
+  the extension. Screenshots are made by `npm run screenshots`.
+
 ### Added
 
 - **Projects restored on another machine are found and restored.** When a dev container and its

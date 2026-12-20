@@ -1,6 +1,8 @@
-[← README](../README.md)
+[← Documentation](README.md)
 
-# Context Menu Commands
+# Commands
+
+## Context menus and title bar
 
 | Command                  | Available on                           |
 | ------------------------ | -------------------------------------- |
@@ -22,12 +24,13 @@
 | Update Package…          | Package                                |
 | Update to Latest Version | Outdated package                       |
 | Remove Package           | Package                                |
-| Manage NuGet Packages…   | Solution, Project, Dependencies        |
+| Manage NuGet Packages…   | Solution, Project, Dependencies, Packages, view title bar |
 | Set as Startup Project   | Project                                |
 | Select Launch Profile…   | Project                                |
 | Build                    | Project, Solution                      |
 | Rebuild                  | Project, Solution                      |
 | Run Project              | Project                                |
+| Run in External Terminal | Project                                |
 | Test                     | Project, Solution                      |
 | Restore                  | Project, Solution                      |
 | Clean                    | Project, Solution                      |
@@ -39,10 +42,13 @@
 | Remove from Solution     | Project                                |
 | Open in Editor           | Project, Solution node                 |
 | Open in Terminal         | Solution, Project, Folder              |
-| Show in Finder/Explorer  | Solution, Project, Folder, File        |
+| Reveal in Finder (macOS) / Reveal in File Explorer (Windows) / Open Containing Folder (Linux) | Solution, Project, Folder, File |
 | Show in Solution Explorer| Editor tab, Command Palette            |
 | Properties               | Project                                |
+| Switch Solution…         | Solution, view title bar               |
+| Refresh                  | View title bar                         |
 | Options...               | View title bar, Command Palette        |
+| Settings                 | View title bar, Command Palette        |
 | Show Test Run Dashboard  | Command Palette                        |
 
 ## Command details
@@ -59,7 +65,9 @@
 - **Copy / Cut / Paste**: copies or moves files and folders on disk. Paste targets a folder or a project's root. Copy into a location that already has a file of that name appends a `… copy` suffix instead of overwriting; Cut moves the item and clears the clipboard.
 - **Copy Path**: copies the item's absolute path on disk to the clipboard — the `.sln`/`.slnx` file for a solution, the `.csproj` for a project, the folder or file otherwise.
 - **Open in Terminal**: opens an integrated terminal whose working directory is the solution folder, the project root, or the selected folder.
-- **Reveal in Finder / File Explorer**: opens the selected item in the operating system's file manager (Finder on macOS, File Explorer on Windows, the default file manager on Linux). The menu label matches your platform.
+- **Reveal in Finder / Reveal in File Explorer / Open Containing Folder**: opens the selected item in the operating system's file manager (Finder on macOS, File Explorer on Windows, the default file manager on Linux). The menu shows the label of your platform only.
+- **Run in External Terminal**: starts the project with `dotnet run` in an operating-system terminal window, with no debugger attached — see [Debugging](debugging.md).
+- **Switch Solution…**: changes the [active solution](solution-explorer.md#the-active-solution); **Refresh** re-reads the workspace, for example after editing `.gitignore`.
 - **Show in Solution Explorer**: reveals and selects a file in the tree — from the editor tab's context menu or the Command Palette.
 - **Open in Editor**: opens the raw `.sln`/`.slnx` (on a solution) or `.csproj` (on a project) file in the editor. The project's own `.csproj` is not listed as a child file — use this command to open it.
 - **Properties**: opens the project's csproj properties, package metadata and launch profiles as an editor tab — see [Project Properties](project-properties.md).
@@ -68,6 +76,36 @@
   `csharpSolutionExplorer.testExplorer.dashboard` says otherwise; the command exists for reopening it
   after the tab was closed. See [Test Explorer](test-explorer.md).
 - **Options...**: opens this extension's settings as an editor tab, grouped into cards with a User/Workspace switcher, search and per-setting reset. The gear icon next to it opens VS Code's built-in Settings editor instead — see [Settings](settings.md).
+
+## Command Palette
+
+Commands that matter mainly from the Command Palette (category *C# Solution Explorer* unless noted):
+
+- **Debugging** (shown while `csharpSolutionExplorer.debug.enabled` is on, the first three also in the
+  editor title bar) — see [Debugging](debugging.md):
+  - **Debug Startup Project** (F5)
+  - **Start Startup Project Without Debugging** (Ctrl+F5)
+  - **Debug Startup Project in External Terminal**
+- **Startup project and configuration**:
+  - **Select Startup Project…**
+  - **Clear Startup Project** (shown while a startup project is set)
+  - **Select Build Configuration…**
+  - **Run in External Terminal**: without a selected node it runs the startup project
+- **Debugger**:
+  - **Set as Default Debugger**: writes a `launch.json` that puts this debugger first
+  - **Show Debugger Logs**
+  - **Clear Downloaded Debugger**: deletes the downloaded netcoredbg, so the next session fetches it again
+- **Language server** (category *C# Language Server*) — see [C# Language Server](language-server.md#server-actions):
+  - **Server Actions…**: the menu behind the `C#` status bar item
+  - **Start Server**, **Stop Server**, **Restart Server**
+  - **Show Server Logs**
+  - **Open Server Cache Folder**, **Clear Server Cache**
+- **Error List** — see [Error List](error-list.md):
+  - **Show Error List**
+  - **Go to Next Error in Error List** (Ctrl+Shift+F12), **Go to Previous Error in Error List**
+- **Build Solution** (Ctrl+Shift+B): builds the active solution
+- **Search Solution Explorer** (Ctrl+;): focuses the Run & Search bar's filter
+- **Quick Add…** (Shift+F2)
 
 ## Keyboard shortcuts
 
@@ -107,7 +145,7 @@ Solution Explorer up once and VS Code keeps that height:
   300 matches its folders stay collapsed until you type more. The solution is walked once when a
   search starts; further typing filters that snapshot in memory, and only source changes re-walk it —
   build output in `bin/` and `obj/` does not. **Esc**, the ✕ in the box or the ✕ in the Solution
-  Explorer title bar clear the filter, and the tree returns to how it was before the search.
+  Explorer title bar (**Clear File Search**, also in the Command Palette) clear the filter, and the tree returns to how it was before the search.
 - **Show Current File** clears an active filter and reveals the active editor's file in the tree once (a notification says so when the file belongs to no project); **Track Active Item**
   toggles `csharpSolutionExplorer.autoReveal`.
 
