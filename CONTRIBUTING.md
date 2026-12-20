@@ -55,8 +55,12 @@ A third VS Code start, the `mscsharp` scenario, runs language-server tests porte
 [dotnet/vscode-csharp](https://github.com/dotnet/vscode-csharp) (`test/integration/suite/vscode-csharp/`)
 against a copy of their `slnWithCsproj` test project (`test/integration/assets/vscode-csharp/`). Their
 tests check exact lines and columns, so leave those asset files unchanged. `CSE_IT_SCENARIOS=mscsharp`
-runs only that start. `CSE_VSCODE_VERSION=insiders` (or a version such as `1.98.0`) tests against
-another VS Code than the latest stable.
+runs only that start. `CSE_VSCODE_VERSION=insiders`, `minimum` (the oldest supported, `engines.vscode`) or a version such as
+`1.100.0` tests against another VS Code than the latest stable.
+
+The oldest supported VS Code is set in one place, `engines.vscode` in `package.json`. The nightly
+run reads it from there; `test/scripts/minimumVsCode.test.ts` fails until `@types/vscode` and the
+README say the same, so raising it is: change `engines.vscode`, then fix what that test names.
 
 ### What runs when on GitHub
 
@@ -64,7 +68,7 @@ another VS Code than the latest stable.
 | --- | --- | --- | --- | --- |
 | CI (`ci.yml`): unit tests, types, lint, licenses, dependency review | ✅ | ✅ (no dependency review) | – | ✅ |
 | Integration (`integration.yml`) on Linux, Windows, macOS, VS Code stable | ✅ | ✅ | – | ✅ |
-| Integration against VS Code insiders and `1.98.0` (`engines.vscode`) | – | – | ✅ | – |
+| Integration against VS Code insiders and the minimum (`engines.vscode`) | – | – | ✅ | – |
 | Dependency updates (`dependency-updates.yml`): new Roslyn or netcoredbg → pull request | – | – | ✅ | – |
 | CodeQL (default setup) | ✅ | ✅ | weekly | ✅ |
 | Release (`release.yml`) | – | ✅ for a new version | – | – |
