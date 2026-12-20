@@ -15,8 +15,9 @@
 //   CSE_VSCODE_PATH   VS Code executable to test with (the Electron binary, e.g. .../vscode/code).
 //                     Unset: @vscode/test-electron downloads a VS Code into .vscode-test/.
 //   CSE_VSCODE_VERSION Which VS Code to download when CSE_VSCODE_PATH is unset: "stable" (the
-//                     default), "insiders" (what ships next, as the nightly run tests) or a
-//                     version such as "1.98.0".
+//                     default), "insiders" (what ships next), "minimum" (the oldest supported one,
+//                     engines.vscode in package.json; the nightly run tests these two) or a
+//                     version such as "1.100.0".
 //   CSE_IT_SHOW=1     Show the VS Code window. By default it runs on a virtual display (xvfb-run)
 //                     on Linux when one is available, so nothing appears on the desktop.
 //   CSE_IT_GREP       Only run the tests whose name contains this text (setup tests always run).
@@ -28,14 +29,21 @@
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { runTests } from "@vscode/test-electron";
 import { build } from "esbuild";
+import { minimumVsCode } from "../../scripts/minimumVsCode.js";
 
 const root = path.resolve(__dirname, "..", "..");
 const testRoot = path.join(root, ".vscode-test");
+
+/** The VS Code version to download; "minimum" is engines.vscode from package.json. */
+function vscodeVersion(): string | undefined {
+  const requested = process.env.CSE_VSCODE_VERSION || undefined;
+  return requested === "minimum" ? minimumVsCode(readFileSync(path.join(root, "package.json"), "utf8")) : requested;
+}
 
 function relaunchOnVirtualDisplay(): void {
   if (process.platform !== "linux" || process.env.CSE_IT_SHOW === "1" || process.env.CSE_IT_XVFB === "1") {
@@ -209,7 +217,7 @@ async function main(): Promise<void> {
       }
       exitCode = await runTests({
         vscodeExecutablePath: process.env.CSE_VSCODE_PATH || undefined,
-        version: process.env.CSE_VSCODE_VERSION || undefined,
+        version: vscodeVersion(),
         extensionDevelopmentPath: root,
         extensionTestsPath: path.join(outDir, "suite", "index.js"),
         extensionTestsEnv: {

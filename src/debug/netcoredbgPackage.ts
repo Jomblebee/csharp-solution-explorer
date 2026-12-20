@@ -6,9 +6,10 @@ import { Rid } from "../languageServer/rid.js";
 
 /**
  * Pinned release tag. Never resolve "latest": a new upstream release must not be able to change
- * what users get without a deliberate bump (same reasoning as `ROSLYN_LS_VERSION`).
- * Verified against 3.2.0-1092 — see the spike notes before bumping, and re-check `assetName`,
- * since the macOS asset switched from `.tar.gz` to `.zip` between 3.1.3 and 3.2.0.
+ * what users get without a deliberate bump (same reasoning as `ROSLYN_LS_VERSION`). The nightly
+ * dependency-updates workflow proposes a new release as a pull request, whose integration tests
+ * download and run it on all three systems. Before merging one, see the spike notes and re-check
+ * `assetName`, since the macOS asset switched from `.tar.gz` to `.zip` between 3.1.3 and 3.2.0.
  */
 export const NETCOREDBG_VERSION = "3.2.0-1092";
 

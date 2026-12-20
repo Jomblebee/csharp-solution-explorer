@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       vscode-versions:
-        description: 'VS Code versions to test, as a JSON list ("stable", "insiders", "1.98.0")'
+        description: 'VS Code versions to test, as a JSON list ("stable", "insiders", "minimum" = engines.vscode, or e.g. "1.100.0")'
         default: '["stable"]'
   # Every night against what ships next (insiders) and the oldest version package.json promises
   # (engines.vscode), so a VS Code change shows up before users get it and nothing uses an API the
@@ -42,7 +42,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
         vscode: >-
-          ${{ fromJSON(github.event_name == 'schedule' && '["insiders", "1.98.0"]'
+          ${{ fromJSON(github.event_name == 'schedule' && '["insiders", "minimum"]'
           || github.event_name == 'workflow_dispatch' && inputs.vscode-versions
           || '["stable"]') }}
     steps:
@@ -53,7 +53,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
 
       # The sample and the ported test assets target net10.0.

@@ -5,6 +5,8 @@ Thanks for taking the time. This is a small project, so the process is short. Pl
 
 ## Setup
 
+Node.js in the version of `.nvmrc` (`nvm use` picks it up; CI reads the same file), then:
+
 ```bash
 npm ci
 ```
@@ -55,8 +57,21 @@ A third VS Code start, the `mscsharp` scenario, runs language-server tests porte
 [dotnet/vscode-csharp](https://github.com/dotnet/vscode-csharp) (`test/integration/suite/vscode-csharp/`)
 against a copy of their `slnWithCsproj` test project (`test/integration/assets/vscode-csharp/`). Their
 tests check exact lines and columns, so leave those asset files unchanged. `CSE_IT_SCENARIOS=mscsharp`
-runs only that start. `CSE_VSCODE_VERSION=insiders` (or a version such as `1.98.0`) tests against
-another VS Code than the latest stable.
+runs only that start. `CSE_VSCODE_VERSION=insiders`, `minimum` (the oldest supported, `engines.vscode`) or a version such as
+`1.100.0` tests against another VS Code than the latest stable.
+
+Every pinned version is written in one place; `test/scripts/versionPins.test.ts` fails when a copy
+appears where it would go stale:
+
+| Version | Its one place | Also follows it |
+| --- | --- | --- |
+| Oldest supported VS Code | `engines.vscode` in `package.json` | nightly run (`minimum`); the test names `@types/vscode` and the README until they agree |
+| Node.js for development and CI | `.nvmrc` | every workflow (`node-version-file`) |
+| Roslyn language server | `ROSLYN_LS_VERSION` | the nightly dependency updates |
+| netcoredbg | `NETCOREDBG_VERSION` | the nightly dependency updates |
+
+npm packages and GitHub Actions are kept in step by Dependabot; the .NET SDK for the tests is named
+once, in `integration.yml`.
 
 ### What runs when on GitHub
 
@@ -64,7 +79,7 @@ another VS Code than the latest stable.
 | --- | --- | --- | --- | --- |
 | CI (`ci.yml`): unit tests, types, lint, licenses, dependency review | ✅ | ✅ (no dependency review) | – | ✅ |
 | Integration (`integration.yml`) on Linux, Windows, macOS, VS Code stable | ✅ | ✅ | – | ✅ |
-| Integration against VS Code insiders and `1.98.0` (`engines.vscode`) | – | – | ✅ | – |
+| Integration against VS Code insiders and the minimum (`engines.vscode`) | – | – | ✅ | – |
 | Dependency updates (`dependency-updates.yml`): new Roslyn or netcoredbg → pull request | – | – | ✅ | – |
 | CodeQL (default setup) | ✅ | ✅ | weekly | ✅ |
 | Release (`release.yml`) | – | ✅ for a new version | – | – |
