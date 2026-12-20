@@ -25,7 +25,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   Solution Explorer: a node with errors below it turns red, with only warnings yellow, with a dot
   and the count in its tooltip, also while it is collapsed. Files and folders already had VS Code's
   own markers; the projects, solution folders and the solution had none. VS Code's
-  `problems.decorations.enabled` turns them off with the rest.
+  `problems.decorations.enabled` turns them off with the rest. The idea came from comparing with
+  [Shinobi .NET Studio](https://github.com/hempe/vscode-dot-studio) by hempe; no code was taken from it.
 
 - **A note when a folder path holds `#` or `;`.** A .NET bug cuts such paths off for analyzers, so
   rules such as IDE0130 (namespace does not match folder structure) stay silent there, also in
