@@ -23,6 +23,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- **The bundled C# language server is now Roslyn `5.15.0-1.26615.14`** (was `5.12.0-1.26452.1`),
+  the build Microsoft's C# extension ships since 2026-12-16. It brings two months of Roslyn fixes,
+  e.g. Find References in files with malformed conversion operators. The old server is removed
+  from the download cache on the next start.
+
 - The tree shows only the active solution instead of every solution found, and Build Solution and
   the NuGet manager no longer ask which solution each time.
 - The Test Explorer, the startup project and debug pickers, Properties, New File and Add Project
