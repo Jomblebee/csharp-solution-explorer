@@ -8,9 +8,10 @@ import * as path from "node:path";
 /**
  * The workspace a VS Code start of the runner opens (see runIntegration.ts): `several` is the
  * TaskFlow sample with its three solutions and runs most tests, `single` a copy with only
- * TaskFlow.slnx.
+ * TaskFlow.slnx, `mscsharp` Microsoft's slnWithCsproj test asset for the tests ported from
+ * dotnet/vscode-csharp (suite/vscode-csharp/).
  */
-export type Scenario = "several" | "single";
+export type Scenario = "several" | "single" | "mscsharp";
 
 export interface IntegrationTest {
   name: string;
