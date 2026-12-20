@@ -25,6 +25,7 @@ import { decideHandshake, LoadMode } from "./roslynHandshake.js";
 import { buildServerLaunch, RazorLaunch } from "./roslynServer.js";
 import { ServerStateStore } from "./serverState.js";
 import { toProtocolUri } from "./protocolUri.js";
+import { enableOnAutoInsert } from "./onAutoInsert.js";
 
 /**
  * Builds the LSP client for the Roslyn server. When `razor` is supplied, the server is launched with
@@ -91,12 +92,14 @@ export function createLanguageClient(
       },
     },
   };
-  return new LanguageClient(
+  const client = new LanguageClient(
     "csharpSolutionExplorer.languageServer",
     "C# Language Server",
     serverOptions,
     clientOptions,
   );
+  enableOnAutoInsert(client);
+  return client;
 }
 
 /**

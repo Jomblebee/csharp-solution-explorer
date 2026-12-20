@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **Typing `///` above a member writes the doc comment for it**, as in Visual Studio: `<summary>`
+  plus a `<param>` per parameter and `<returns>`, with the cursor in the summary. Enter inside a
+  `///` comment continues it on the next line, and Enter between `{}` puts the closing brace on its
+  own line, indented with the file's tab size.
+
 - **One active solution, as in Visual Studio.** The Solution Explorer, the language server, Build
   Solution and the NuGet manager now all work on the same solution. With one solution in the folder
   it opens right away; with several, the Solution Explorer shows a start page with **Open

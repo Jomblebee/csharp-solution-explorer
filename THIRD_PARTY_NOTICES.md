@@ -61,6 +61,17 @@ The virtual-HTML-document manager and the cohosting request handlers
 
 (Same MIT license text as above.)
 
+### Auto insert (doc comments, Enter) — `src/languageServer/onAutoInsert.ts`, `src/languageServer/onAutoInsertTrigger.ts`
+
+Adapted from [dotnet/vscode-csharp](https://github.com/dotnet/vscode-csharp)
+(`src/lsptoolshost/autoInsert/onAutoInsert.ts` and `onAutoInsertFeature.ts`): the client side of
+Roslyn's `textDocument/_vs_onAutoInsert`.
+
+- License: MIT
+- Copyright (c) .NET Foundation and Contributors
+
+(Same MIT license text as above.)
+
 ### Language-server integration tests — `test/integration/suite/vscode-csharp/`, `test/integration/assets/vscode-csharp/`
 
 Integration tests and their helpers are ported from
