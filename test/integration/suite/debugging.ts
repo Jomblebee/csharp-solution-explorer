@@ -30,6 +30,9 @@ interface DebugRun {
   exitCode: number | undefined;
 }
 
+/** netcoredbg on macOS arm64 reports exit code 0 for every program (Samsung/netcoredbg#256). */
+const NETCOREDBG_REPORTS_EXIT_CODE_0 = process.platform === "darwin" && process.arch === "arm64";
+
 /** Starts the project under the debugger and resolves once the session ended. */
 async function debugProject(project: string): Promise<DebugRun> {
   const run: DebugRun = { output: "", exitCode: undefined };
@@ -73,6 +76,18 @@ test("F5 builds, runs a console project under the debugger and reports its exit 
   await new Promise((resolve) => setTimeout(resolve, 2_000));
   const run = await debugProject(project);
   assert.ok(run.output.includes(MARKER), `program output missing; got: ${run.output.slice(-500)}`);
+  if (NETCOREDBG_REPORTS_EXIT_CODE_0) {
+    // Expected failure, inverted on purpose: netcoredbg on macOS arm64 reports 0 whatever the
+    // program returns (https://github.com/Samsung/netcoredbg/issues/256). Once a fixed netcoredbg is
+    // pinned this turns red, and the special case goes.
+    assert.equal(
+      run.exitCode,
+      0,
+      `netcoredbg#256 looks fixed: the exit code is now ${String(run.exitCode)} on macOS arm64. ` +
+        "Remove NETCOREDBG_REPORTS_EXIT_CODE_0 and the note in docs/debugging.md.",
+    );
+    return;
+  }
   assert.equal(run.exitCode, 7);
 });
 

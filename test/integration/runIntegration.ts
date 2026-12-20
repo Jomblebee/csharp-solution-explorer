@@ -19,7 +19,7 @@
 //   CSE_IT_GREP       Only run the tests whose name contains this text (setup tests always run).
 //   CSE_IT_SCENARIOS  Comma-separated scenarios to run, e.g. "single"; unset runs all of them.
 //
-// The profile under .vscode-test/user-data is kept between runs, so the downloaded Roslyn server
+// The profile under .vscode-test/user-data (see userDataDir) is kept between runs, so the downloaded Roslyn server
 // and debugger stay cached; the workspace and the logs are fresh every time. Each run copies the
 // workspace to a new path, so VS Code remembers nothing from an earlier run for it.
 
@@ -77,6 +77,22 @@ function copyWorkspace(run: string, name: string): string {
 const msCSharpWorkspaceRoot = /[#;]/.test(testRoot)
   ? path.join(tmpdir(), `cse-it-workspace-${createHash("sha256").update(root).digest("hex").slice(0, 8)}`)
   : path.join(testRoot, "workspace");
+
+/**
+ * VS Code's profile. It stays between runs, so the downloaded Roslyn server and debugger stay
+ * cached. VS Code opens a Unix socket in it (`1.15-main.sock`), and a socket path longer than
+ * about 103 bytes fails with `listen EINVAL` on macOS; in a deep checkout such as a CI runner's
+ * the profile then goes to a per-checkout folder in the temp directory, as Microsoft's runner
+ * shortens its path for the same reason.
+ */
+const SOCKET_PATH_LIMIT = 103;
+const userDataDir = (() => {
+  const inCheckout = path.join(testRoot, "user-data");
+  if (Buffer.byteLength(path.join(inCheckout, "1.15-main.sock")) <= SOCKET_PATH_LIMIT - 4) {
+    return inCheckout;
+  }
+  return path.join(tmpdir(), `cse-it-${createHash("sha256").update(root).digest("hex").slice(0, 8)}`);
+})();
 
 /**
  * A fresh copy of Microsoft's test assets under `<msCSharpWorkspaceRoot>/<run>/<name>/vscode-csharp`;
@@ -206,7 +222,11 @@ async function main(): Promise<void> {
           "--skip-welcome",
           "--skip-release-notes",
           "--disable-gpu",
+          `--user-data-dir=${userDataDir}`,
           `--logsPath=${scenarioLogs}`,
+          // As Microsoft's runner does: CI machines and containers have a small /dev/shm, which can
+          // crash VS Code's renderer.
+          ...(process.platform === "linux" ? ["--disable-dev-shm-usage"] : []),
         ],
       });
     } catch (error) {

@@ -1,6 +1,10 @@
 # Normalize line endings to LF on all platforms
 * text=auto eol=lf
 
+# Microsoft's test assets for the ported vscode-csharp integration tests keep the platform's line
+# endings, as in their repository: the tests expect CRLF on Windows (os.EOL).
+test/integration/assets/vscode-csharp/** text=auto -eol
+
 # Binary files — no line ending conversion
 *.png binary
 *.jpg binary
