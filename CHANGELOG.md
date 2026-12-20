@@ -6,16 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-20
+
 ### Added
-
-- **Hovers colour the C# declaration**, e.g. `bool Example.Compare(int value, string name)`, like
-  Microsoft's C# extension: the extension now tells the language server it understands Roslyn's
-  declaration marker.
-
-- **Typing `///` above a member writes the doc comment for it**, as in Visual Studio: `<summary>`
-  plus a `<param>` per parameter and `<returns>`, with the cursor in the summary. Enter inside a
-  `///` comment continues it on the next line, and Enter between `{}` puts the closing brace on its
-  own line, indented with the file's tab size.
 
 - **One active solution, as in Visual Studio.** The Solution Explorer, the language server, Build
   Solution and the NuGet manager now all work on the same solution. With one solution in the folder
@@ -24,6 +17,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   that mounts the folder elsewhere, and **Switch Solution…** in the view's title bar changes it.
   The new `csharpSolutionExplorer.solution` setting names a repository's default for a fresh clone
   or a rebuilt dev container.
+
+- **Typing `///` above a member writes the doc comment for it**, as in Visual Studio: `<summary>`
+  plus a `<param>` per parameter and `<returns>`, with the cursor in the summary. Enter inside a
+  `///` comment continues it on the next line, and Enter between `{}` puts the closing brace on its
+  own line, indented with the file's tab size.
+
+- **Hovers colour the C# declaration**, e.g. `bool Example.Compare(int value, string name)`, like
+  Microsoft's C# extension: the extension now tells the language server it understands Roslyn's
+  declaration marker.
 
 ### Changed
 
