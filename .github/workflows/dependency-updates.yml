@@ -1,8 +1,9 @@
 name: Dependency updates
 
-# Every night: is there a new Roslyn language server (the build Microsoft's C# extension pins) or a
-# new netcoredbg release? Dependabot cannot see either, since both are downloaded at run time. For
-# each new version this opens one pull request that sets the pin and the CHANGELOG entry
+# Every night: is there a new Roslyn language server (the build Microsoft's C# extension pins), a
+# new netcoredbg release or a newer Node.js LTS (.nvmrc)? Dependabot cannot see any of them. For
+# each new version this opens one pull request that sets the pin and, for what users notice, the
+# CHANGELOG entry
 # (npm run deps:apply); the CI and integration tests on it, on all three systems, decide whether
 # it is merged. A version that already has a branch is not proposed again, so closing a pull
 # request without merging skips that version. A newer version closes the open pull request of an
@@ -95,7 +96,8 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$BRANCH"
-          git commit -am "deps: $TITLE $LATEST (was $CURRENT)"
+          git add -A
+          git commit -m "deps: $TITLE $LATEST (was $CURRENT)"
           git push origin "$BRANCH"
 
       - name: Open the pull request

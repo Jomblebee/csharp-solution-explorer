@@ -1,7 +1,8 @@
 // Finds new versions of the pins Dependabot cannot see (see pins.ts) and applies one:
 //   npm run deps:check                      what is outdated; in GitHub Actions also the step
 //                                           output `outdated` (a JSON list for a job matrix)
-//   npm run deps:apply -- <name> <version>  sets the pin and adds a CHANGELOG entry
+//   npm run deps:apply -- <name> <version>  sets the pin and, if users notice it, adds a CHANGELOG
+//                                           entry
 //
 // .github/workflows/dependency-updates.yml runs both every night and opens one pull request per
 // new version; the integration tests on that pull request decide whether it is merged. Nothing
@@ -9,7 +10,16 @@
 
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { addChangedEntry, checkedVersion, PINS, readPin, replacePin, roslynFromVsCodeCSharp, type Pin } from "./pins.js";
+import {
+  addChangedEntry,
+  checkedVersion,
+  latestLtsMajor,
+  PINS,
+  readVersion,
+  roslynFromVsCodeCSharp,
+  writeVersion,
+  type Pin,
+} from "./pins.js";
 
 const repoRoot = join(__dirname, "..", "..");
 const read = (file: string): string => readFileSync(join(repoRoot, file), "utf8");
@@ -36,6 +46,8 @@ async function latest(pin: Pin): Promise<string> {
       ) as { tag_name?: unknown };
       return String(release.tag_name);
     }
+    case "node":
+      return latestLtsMajor(await get("https://nodejs.org/dist/index.json"));
   }
 }
 
@@ -48,7 +60,7 @@ function changelogEntry(pin: Pin, from: string, to: string): string {
 async function check(): Promise<void> {
   const outdated: { name: string; title: string; current: string; latest: string; source: string }[] = [];
   for (const pin of PINS) {
-    const current = readPin(read(pin.file), pin.constant);
+    const current = readVersion(pin, read(pin.file));
     const newest = checkedVersion(pin, await latest(pin));
     const state = newest === current ? "up to date" : `new: ${newest}`;
     process.stdout.write(`${pin.name}: ${current} (${state})\n`);
@@ -68,12 +80,14 @@ function apply(name: string | undefined, version: string | undefined): void {
   }
   checkedVersion(pin, version);
   const source = read(pin.file);
-  const current = readPin(source, pin.constant);
+  const current = readVersion(pin, source);
   if (current === version) {
     throw new Error(`${pin.name} is already pinned to ${version}`);
   }
-  writeFileSync(join(repoRoot, pin.file), replacePin(source, pin.constant, version));
-  writeFileSync(join(repoRoot, "CHANGELOG.md"), addChangedEntry(read("CHANGELOG.md"), changelogEntry(pin, current, version)));
+  writeFileSync(join(repoRoot, pin.file), writeVersion(pin, source, version));
+  if (pin.changelog) {
+    writeFileSync(join(repoRoot, "CHANGELOG.md"), addChangedEntry(read("CHANGELOG.md"), changelogEntry(pin, current, version)));
+  }
   process.stdout.write(`${pin.name}: ${current} → ${version}\n`);
 }
 

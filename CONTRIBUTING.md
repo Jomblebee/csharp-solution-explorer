@@ -66,7 +66,7 @@ appears where it would go stale:
 | Version | Its one place | Also follows it |
 | --- | --- | --- |
 | Oldest supported VS Code | `engines.vscode` in `package.json` | nightly run (`minimum`); the test names `@types/vscode` and the README until they agree |
-| Node.js for development and CI | `.nvmrc` | every workflow (`node-version-file`) |
+| Node.js for development and CI | `.nvmrc` | every workflow (`node-version-file`); the nightly dependency updates |
 | Roslyn language server | `ROSLYN_LS_VERSION` | the nightly dependency updates |
 | netcoredbg | `NETCOREDBG_VERSION` | the nightly dependency updates |
 
@@ -80,17 +80,18 @@ once, in `integration.yml`.
 | CI (`ci.yml`): unit tests, types, lint, licenses, dependency review | ✅ | ✅ (no dependency review) | – | ✅ |
 | Integration (`integration.yml`) on Linux, Windows, macOS, VS Code stable | ✅ | ✅ | – | ✅ |
 | Integration against VS Code insiders and the minimum (`engines.vscode`) | – | – | ✅ | – |
-| Dependency updates (`dependency-updates.yml`): new Roslyn or netcoredbg → pull request | – | – | ✅ | – |
+| Dependency updates (`dependency-updates.yml`): new Roslyn, netcoredbg or Node.js LTS → pull request | – | – | ✅ | – |
 | CodeQL (default setup) | ✅ | ✅ | weekly | ✅ |
 | Release (`release.yml`) | – | ✅ for a new version | – | – |
 
 A branch without a pull request runs nothing by itself; start a workflow on it by hand with
 `gh workflow run integration.yml --ref <branch>`. A failed nightly run is mailed by GitHub.
 
-Dependabot cannot see the Roslyn language server and netcoredbg, because both are downloaded at run
-time. `npm run deps:check` shows whether either has a new version (Roslyn: the build Microsoft's C#
-extension pins; netcoredbg: Samsung's latest release); `npm run deps:apply -- <name> <version>`
-sets the pin and the CHANGELOG entry. The nightly workflow does both and opens one pull request per
+Dependabot cannot see the Roslyn language server and netcoredbg, which are downloaded at run time,
+nor Node.js in `.nvmrc`. `npm run deps:check` shows whether any has a new version (Roslyn: the build
+Microsoft's C# extension pins; netcoredbg: Samsung's latest release; Node.js: the newest LTS major);
+`npm run deps:apply -- <name> <version>` sets the pin and, for Roslyn and netcoredbg, the CHANGELOG
+entry. The nightly workflow does both and opens one pull request per
 new version; merge it when its checks are green. Closing it skips that version (its branch stays
 and marks it as proposed); a newer version closes the open pull request of the older one.
 
