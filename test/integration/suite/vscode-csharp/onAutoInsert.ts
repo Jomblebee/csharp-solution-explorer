@@ -12,7 +12,7 @@ import {
   closeAllEditorsAsync,
   openFileInWorkspaceAsync,
   revertActiveFile,
-  skippedPortedTest,
+  portedTest,
   waitForExpectedResult,
 } from "./integrationHelpers";
 
@@ -31,20 +31,7 @@ const hooks = {
   },
 };
 
-// FINDING: this extension's client has no onAutoInsert feature. Microsoft's client sends
-// textDocument/_vs_onAutoInsert after a typed `/` or newline and applies the returned edit
-// (src/lsptoolshost/autoInsert/onAutoInsertFeature.ts); ours never sends it (no match for
-// "onAutoInsert" in src/), so typing `///` above a method inserts no doc-comment skeleton and Enter
-// neither continues a `///` comment nor fixes the braces. Ported and run once: all four failed
-// after their 10 s poll with the buffer unchanged apart from the typed character (e.g. line 3 stays
-// `    ///` with no `<summary>`). Skipped until the feature exists.
-const ON_AUTO_INSERT_MISSING = "FINDING: no textDocument/_vs_onAutoInsert support in this extension's client";
-const register = (
-  name: string,
-  _timeoutMs: number,
-  hooks: { beforeEach?: () => Promise<void>; afterEach?: () => Promise<void> },
-  run: () => Promise<void>,
-): void => skippedPortedTest(name, ON_AUTO_INSERT_MISSING, hooks, run);
+const register = portedTest;
 
 register(`${NAME} Triple slash inserts doc comment snippet`, 60_000, hooks, async () => {
   await vscode.window.activeTextEditor!.edit((editBuilder) => {
