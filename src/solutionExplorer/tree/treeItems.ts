@@ -13,6 +13,7 @@ import {
   SolutionFolderInfo,
   SolutionInfo,
 } from "../types.js";
+import { projectNodeUri, solutionFolderNodeUri, solutionNodeUri } from "./treeNodeUris.js";
 
 const CATEGORY_LABEL: Record<DependencyCategory, string> = {
   frameworks: "Frameworks",
@@ -33,6 +34,7 @@ export class SolutionTreeItem extends vscode.TreeItem {
     super(info.name, vscode.TreeItemCollapsibleState.Expanded);
     this.id = `solution::${info.uri.fsPath}`;
     this.contextValue = "csharpSolutionExplorer.solution";
+    this.resourceUri = solutionNodeUri(info.uri);
     this.iconPath = new vscode.ThemeIcon("folder-library");
     // Surface the file type (and folder, for nested/duplicate-named solutions) so root nodes are
     // clearly recognizable as solutions rather than plain folders.
@@ -49,10 +51,14 @@ export class SolutionFolderTreeItem extends vscode.TreeItem {
       info.isVirtual ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.Collapsed,
     );
     this.id = `solutionFolder::${info.solutionUri.fsPath}::${info.stableId}`;
+    this.resourceUri = solutionFolderNodeUri(info.solutionUri, info.stableId);
     this.contextValue = info.isVirtual
       ? "csharpSolutionExplorer.pathSegmentFolder"
       : "csharpSolutionExplorer.solutionFolder";
-    this.iconPath = vscode.ThemeIcon.Folder;
+    // `symbol-folder` is the folder codicon's other name. With a resourceUri set, the "folder" id
+    // (`ThemeIcon.Folder`) is taken from the file icon theme instead, and the default theme (Seti) has
+    // no folder icons, so the solution folder would lose its icon.
+    this.iconPath = new vscode.ThemeIcon("symbol-folder");
   }
 }
 
@@ -65,7 +71,7 @@ export class ProjectTreeItem extends vscode.TreeItem {
     this.contextValue = info.parentFolderGuid
       ? "csharpSolutionExplorer.project.nested"
       : "csharpSolutionExplorer.project";
-    this.resourceUri = info.uri;
+    this.resourceUri = projectNodeUri(info.uri);
     // The startup project is marked the way the rest of the tree marks state: a themed icon plus a
     // description, not a bold label (VS-style bold has no equivalent here).
     this.iconPath = info.isStartup

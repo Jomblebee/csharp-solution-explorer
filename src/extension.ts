@@ -33,6 +33,7 @@ import { SolutionExplorerTreeItem } from "./solutionExplorer/tree/treeItems.js";
 import { findWorkspaceProjects } from "./solutionExplorer/workspaceProjects.js";
 import { initActiveSolution } from "./solutionExplorer/activeSolution/activeSolution.js";
 import type { ActiveSolutionState } from "./solutionExplorer/activeSolution/activeSolutionState.js";
+import { registerProblemMarkers } from "./solutionExplorer/problemMarkers/problemMarkers.js";
 
 export function activate(context: vscode.ExtensionContext): void {
   // Must precede everything that spawns `dotnet`: the build settings decide the environment those
@@ -56,6 +57,8 @@ export function activate(context: vscode.ExtensionContext): void {
     // The title-bar Collapse All button, as in Visual Studio's Solution Explorer.
     showCollapseAll: true,
   });
+
+  context.subscriptions.push(registerProblemMarkers((listener) => activeSolution.onDidChange(listener)));
 
   registerSolutionExplorerCommands(context, provider, treeView);
   registerRunControls(context, provider, treeView);

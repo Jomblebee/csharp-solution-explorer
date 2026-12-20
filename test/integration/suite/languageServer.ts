@@ -109,6 +109,37 @@ test("reports a compile error in a new file", 180_000, async () => {
   );
 });
 
+type MarkerCounts = Record<string, { errors: number; warnings: number }>;
+const problemMarkers = (): Thenable<MarkerCounts> =>
+  vscode.commands.executeCommand<MarkerCounts>("csharpSolutionExplorer.internal.problemMarkers");
+
+test("an error marks its project, the solution folder above it and the solution, and goes again", 180_000, async () => {
+  const errorsOf = (counts: MarkerCounts, scheme: string, pathEnd: string): number =>
+    Object.entries(counts)
+      .filter(([key]) => {
+        const uri = vscode.Uri.parse(key);
+        return uri.scheme === scheme && uri.path.endsWith(pathEnd);
+      })
+      .reduce((sum, [, count]) => sum + count.errors, 0);
+  const domain = (counts: MarkerCounts): number => errorsOf(counts, "csharp-project-node", "/TaskFlow.Domain.csproj");
+  const before = await problemMarkers();
+  await withScratchFile(
+    "src/TaskFlow.Domain/BrokenMarker.cs",
+    'namespace TaskFlow.Domain;\n\npublic class BrokenMarker\n{\n    public int Count() => "text";\n}\n',
+    async () => {
+      const counts = await waitFor("the TaskFlow.Domain project to be marked", 170_000, async () => {
+        const now = await problemMarkers();
+        return domain(now) > domain(before) ? now : undefined;
+      });
+      assert.ok(errorsOf(counts, "csharp-solution-node", ".slnx") + errorsOf(counts, "csharp-solution-node", ".sln") > 0, "the solution is not marked");
+      assert.ok(errorsOf(counts, "csharp-solution-folder-node", "") > 0, "no solution folder is marked");
+    },
+  );
+  await waitFor("the project's marker to go with the error", 120_000, async () =>
+    domain(await problemMarkers()) === domain(before) ? true : undefined,
+  );
+});
+
 test("formats a C# file", 120_000, async () => {
   await withScratchFile(
     "src/TaskFlow.Domain/Messy.cs",
