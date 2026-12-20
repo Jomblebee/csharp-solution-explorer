@@ -93,6 +93,29 @@ Adapted from [dotnet/vscode-csharp](https://github.com/dotnet/vscode-csharp)
 
 (Same MIT license text as above.)
 
+### Test CodeLens client — `src/languageServer/runTests.ts`
+
+Ported in shape from [dotnet/vscode-csharp](https://github.com/dotnet/vscode-csharp)
+(`lsptoolshost/testing/dotnetTest.ts`), without the C# Dev Kit hand-off and telemetry: the
+client command `dotnet.test.run` behind Roslyn's **Run Test** / **Debug Test** CodeLens.
+
+- License: MIT
+- Copyright (c) .NET Foundation and Contributors
+
+(Same MIT license text as above.)
+
+### Server client commands — `src/languageServer/roslynClient.ts` (`registerServerCommands`)
+
+Ported from [dotnet/vscode-csharp](https://github.com/dotnet/vscode-csharp)
+(`serverCommands.ts`, `diagnostics/nestedCodeAction.ts`, `diagnostics/fixAllCodeAction.ts` under
+`lsptoolshost/`): the client commands Roslyn's CodeLens and code
+actions invoke (`roslyn.client.peekReferences`, `nestedCodeAction`, `fixAllCodeAction`).
+
+- License: MIT
+- Copyright (c) .NET Foundation and Contributors
+
+(Same MIT license text as above.)
+
 ### Language-server integration tests — `test/integration/suite/vscode-csharp/`, `test/integration/assets/vscode-csharp/`
 
 Integration tests and their helpers are ported from
@@ -495,8 +518,8 @@ The C# language server is downloaded on first use from Microsoft's anonymous Azu
 DevOps `azure-public/vside` feed (`msft_consumption`, with a `vs-impl` fallback) — the
 official `roslyn-language-server.{rid}` .NET tool packages, published by Microsoft from
 the Roslyn source — and cached locally. It is **not** bundled with this extension. (The
-`msft_consumption` feed carries the pinned `5.10` built-in-Razor builds; nuget.org caps
-this package at `5.9`, which is why the Azure feed is used.) The same package also
+`msft_consumption` feed carries the builds with built-in Razor, including the pinned one;
+nuget.org stops before Razor became built in, which is why the Azure feed is used.) The same package also
 contains the Razor cohost service (`Microsoft.VisualStudioCode.RazorExtension.dll` and
 the Razor compiler/targets), which is loaded into the same Roslyn process (cohosting) to
 provide Razor language features — there is no separate download.

@@ -1,5 +1,8 @@
 # Agent instructions
 
+The goal: everything Visual Studio offers for .NET in VS Code — not a 1:1 copy but better, the way
+Rider goes beyond it — with Razor/Blazor on par with C#. See `docs/roadmap.md`.
+
 For every coding agent in this repository. Keep it short: it is loaded into every session. Detail
 lives in `CONTRIBUTING.md` and `docs/`; this file says where, and what must not be broken.
 
@@ -8,8 +11,8 @@ lives in `CONTRIBUTING.md` and `docs/`; this file says where, and what must not 
 A VS Code extension (TypeScript, bundled with esbuild) that brings a Visual Studio–style Solution
 Explorer, the Roslyn C# language server, netcoredbg debugging, a Test Explorer and NuGet to VS Code.
 
-- `src/<area>/`: `solutionExplorer`, `languageServer`, `debug`, `testExplorer`, `nuget`, `options`,
-  `shared`. Pure logic (no `vscode` import, no IO) sits in its own modules so it is unit-testable;
+- `src/<area>/`: `solutionExplorer`, `languageServer`, `debug`, `testExplorer`, `errorList`, `nuget`,
+  `options`, `shared`. Pure logic (no `vscode` import, no IO) sits in its own modules so it is unit-testable;
   keep that split when adding code.
 - `test/` mirrors `src/`; `test/integration/` starts a real VS Code (see below); `test/scripts/`
   tests `scripts/`.
@@ -25,6 +28,10 @@ Explorer, the Roslyn C# language server, netcoredbg debugging, a Test Explorer a
 | The language server, Razor | `docs/language-server.md`, `docs/razor-formatting.md` |
 | Debugging | `docs/debugging.md` |
 | The active solution, tree, pickers | `docs/design/active-solution.md` |
+| The Test Explorer | `docs/test-explorer.md` |
+| The Error List | `docs/error-list.md` |
+| NuGet | `docs/nuget.md` |
+| Options, settings | `docs/settings.md` |
 | Code adapted from dotnet/vscode-csharp | `THIRD_PARTY_NOTICES.md` (MIT attribution) |
 
 ## Commands
@@ -45,8 +52,10 @@ Integration variables: `CSE_VSCODE_PATH` (an installed VS Code), `CSE_VSCODE_VER
 
 - **One home per version.** The oldest VS Code is `engines.vscode`, Node.js is `.nvmrc`, Roslyn is
   `ROSLYN_LS_VERSION`, netcoredbg is `NETCOREDBG_VERSION`. Never write one of them again in code,
-  settings, workflows or the README; `test/scripts/versionPins.test.ts` fails if you do. Raising
-  the VS Code minimum is a decision for the maintainer, not a routine bump.
+  settings, workflows or docs; `test/scripts/versionPins.test.ts` fails if you do. Raising the VS
+  Code minimum is a decision for the maintainer, not a routine bump.
+- **Docs name no pins.** Documentation does not write the pinned Roslyn, netcoredbg or Node.js
+  version; it points to where the pin lives (`ROSLYN_LS_VERSION`, `NETCOREDBG_VERSION`, `.nvmrc`).
 - **Pins are deliberate.** Roslyn follows the build Microsoft's C# extension pins; never resolve
   "latest" at run time. New Roslyn and netcoredbg versions arrive as pull requests from the nightly
   dependency-updates workflow.
