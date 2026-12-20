@@ -125,11 +125,13 @@ test("an error marks its project, the solution folder above it and the solution,
   // The project's marker is compared with the errors the language server reports for its files, not
   // with a count taken before: an error of an earlier test's deleted file can still be reported then
   // and go while this one comes (seen on the slower macOS runner), which leaves the count unchanged.
-  const domainDir = path.join(workspace(), "src", "TaskFlow.Domain") + path.sep;
+  // Windows paths compare without case: VS Code gives the drive as "d:", the workspace as "D:".
+  const comparable = (p: string): string => (process.platform === "win32" ? p.toLowerCase() : p);
+  const domainDir = comparable(path.join(workspace(), "src", "TaskFlow.Domain") + path.sep);
   const reported = (): number =>
     vscode.languages
       .getDiagnostics()
-      .filter(([uri]) => uri.scheme === "file" && uri.fsPath.startsWith(domainDir))
+      .filter(([uri]) => uri.scheme === "file" && comparable(uri.fsPath).startsWith(domainDir))
       .reduce((sum, [, diagnostics]) => sum + diagnostics.filter((d) => d.severity === vscode.DiagnosticSeverity.Error).length, 0);
   const markerMatches = async (): Promise<MarkerCounts | undefined> => {
     const now = await problemMarkers();
