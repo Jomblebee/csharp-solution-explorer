@@ -47,7 +47,8 @@ debugger including the skipped second build. On Linux it runs on a virtual displ
 one is installed; `CSE_IT_SHOW=1` shows the window instead. It needs the .NET SDK. The first run
 downloads VS Code (unless `CSE_VSCODE_PATH` points to an installed one), the Roslyn server and
 netcoredbg into `.vscode-test/`; later runs reuse them. `CSE_IT_GREP=<text>` runs only the tests
-whose name contains the text. The log of every output channel ends up under `.vscode-test/logs/`,
+whose name contains the text, plus each scenario's setup test that waits for the language server
+(`scenarioSetup`), so a single test never starts against a server that is still loading. The log of every output channel ends up under `.vscode-test/logs/`,
 and the run prints their paths.
 
 A third VS Code start, the `mscsharp` scenario, runs language-server tests ported from

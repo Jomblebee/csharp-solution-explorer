@@ -2,7 +2,7 @@ import * as assert from "node:assert/strict";
 import { rmSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
-import { outputChannelText, test, waitFor } from "./harness";
+import { outputChannelText, scenarioSetup, test, waitFor } from "./harness";
 
 const workspace = (): string => process.env.CSE_IT_WORKSPACE ?? "";
 const FORMAT_OPTIONS: vscode.FormattingOptions = { tabSize: 4, insertSpaces: true };
@@ -46,7 +46,8 @@ async function format(document: vscode.TextDocument): Promise<string> {
   return document.getText().replace(/\r\n/g, "\n");
 }
 
-test("language server loads the solution and answers for a C# file", 600_000, async () => {
+// A setup test: later language-server tests of this scenario need the loaded solution.
+scenarioSetup("several", "language server loads the solution and answers for a C# file", 600_000, async () => {
   const document = await openFile("src/TaskFlow.Domain/Entities/Tag.cs");
   const symbols = await waitFor("document symbols from the language server", 590_000, async () => {
     const result = await vscode.commands.executeCommand<vscode.DocumentSymbol[] | undefined>(
