@@ -3,6 +3,8 @@
 .claude/**
 .github/**
 docs/**
+# The README loads them from GitHub; the package needs no copy.
+resources/screenshots/**
 samples/**
 test/**
 src/**
