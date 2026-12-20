@@ -12,7 +12,7 @@ function harness(predict: (id: string) => number | undefined = () => undefined):
   const now = 1000;
   let changes = 0;
   const tracker = new TestRunTracker({
-    header: { runId: 1, startedAt: now, debug: false, coverage: false, title: "Running 2 projects" },
+    header: { runId: 1, startedAt: now, debug: false, coverage: false, scope: "2 projects" },
     now: () => now,
     predict,
     onChange: () => {

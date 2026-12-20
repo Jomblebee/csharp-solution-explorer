@@ -36,7 +36,7 @@ export interface DashboardRunner {
 }
 
 export interface BeginRunOptions {
-  title: string;
+  scope: string;
   debug: boolean;
   coverage: boolean;
 }
@@ -99,7 +99,7 @@ export class TestRunDashboard implements vscode.Disposable, PanelHost {
         startedAt: Date.now(),
         debug: options.debug,
         coverage: options.coverage,
-        title: options.title,
+        scope: options.scope,
       },
       now: () => Date.now(),
       predict: (testId) => predict(this.cache, testId),

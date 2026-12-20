@@ -64,8 +64,11 @@ export interface RunHeader {
   startedAt: number;
   debug: boolean;
   coverage: boolean;
-  /** "Running 3 projects" / "Running 12 selected tests" — set once, when the run starts. */
-  title: string;
+  /**
+   * What the run covers, "3 projects" or "12 selected tests", set once when it starts. The panel
+   * shows "Running …" while the run is live and the bare scope once it ended.
+   */
+  scope: string;
 }
 
 export interface DashboardUpdate {
