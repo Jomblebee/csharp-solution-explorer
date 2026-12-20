@@ -42,7 +42,8 @@
       if (child == null) {
         continue;
       }
-      node.appendChild(typeof child === "string" ? document.createTextNode(child) : child);
+      // Anything but a node becomes text, never markup: rows carry text from diagnostics and files.
+      node.appendChild(child instanceof Node ? child : document.createTextNode(String(child)));
     }
     return node;
   }

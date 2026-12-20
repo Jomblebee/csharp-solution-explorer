@@ -122,21 +122,37 @@ test("an error marks its project, the solution folder above it and the solution,
       })
       .reduce((sum, [, count]) => sum + count.errors, 0);
   const domain = (counts: MarkerCounts): number => errorsOf(counts, "csharp-project-node", "/TaskFlow.Domain.csproj");
-  const before = await problemMarkers();
+  // The project's marker is compared with the errors the language server reports for its files, not
+  // with a count taken before: an error of an earlier test's deleted file can still be reported then
+  // and go while this one comes (seen on the slower macOS runner), which leaves the count unchanged.
+  const domainDir = path.join(workspace(), "src", "TaskFlow.Domain") + path.sep;
+  const reported = (): number =>
+    vscode.languages
+      .getDiagnostics()
+      .filter(([uri]) => uri.scheme === "file" && uri.fsPath.startsWith(domainDir))
+      .reduce((sum, [, diagnostics]) => sum + diagnostics.filter((d) => d.severity === vscode.DiagnosticSeverity.Error).length, 0);
+  const markerMatches = async (): Promise<MarkerCounts | undefined> => {
+    const now = await problemMarkers();
+    return domain(now) === reported() ? now : undefined;
+  };
+  let scratch: vscode.Uri | undefined;
   await withScratchFile(
     "src/TaskFlow.Domain/BrokenMarker.cs",
     'namespace TaskFlow.Domain;\n\npublic class BrokenMarker\n{\n    public int Count() => "text";\n}\n',
-    async () => {
-      const counts = await waitFor("the TaskFlow.Domain project to be marked", 170_000, async () => {
-        const now = await problemMarkers();
-        return domain(now) > domain(before) ? now : undefined;
-      });
+    async (document) => {
+      scratch = document.uri;
+      const counts = await waitFor("the TaskFlow.Domain project to be marked with its error", 170_000, async () =>
+        vscode.languages.getDiagnostics(document.uri).some((d) => d.severity === vscode.DiagnosticSeverity.Error)
+          ? markerMatches()
+          : undefined,
+      );
+      assert.ok(domain(counts) > 0, "the project is not marked");
       assert.ok(errorsOf(counts, "csharp-solution-node", ".slnx") + errorsOf(counts, "csharp-solution-node", ".sln") > 0, "the solution is not marked");
       assert.ok(errorsOf(counts, "csharp-solution-folder-node", "") > 0, "no solution folder is marked");
     },
   );
   await waitFor("the project's marker to go with the error", 120_000, async () =>
-    domain(await problemMarkers()) === domain(before) ? true : undefined,
+    scratch && vscode.languages.getDiagnostics(scratch).length === 0 ? markerMatches() : undefined,
   );
 });
 
