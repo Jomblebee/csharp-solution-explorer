@@ -315,3 +315,98 @@ td.code a:hover {
 .filter-list {
   overflow: auto;
 }
+
+/* ---- Groups ---- */
+
+tbody tr.group {
+  height: 24px;
+  cursor: pointer;
+  font-weight: normal;
+  background: var(--vscode-sideBarSectionHeader-background, transparent);
+}
+
+tbody tr.group td {
+  padding-left: 4px;
+}
+
+tbody tr.group .chevron {
+  display: inline-block;
+  width: 16px;
+  text-align: center;
+  opacity: 0.8;
+}
+
+tbody tr.group .group-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 10px;
+  opacity: 0.85;
+}
+
+tbody tr.group .icon {
+  width: 12px;
+  height: 12px;
+}
+
+/* ---- Header menu ---- */
+
+.header-menu {
+  max-width: none;
+  max-height: none;
+  overflow: auto;
+}
+
+.header-menu .menu-columns {
+  display: flex;
+}
+
+.header-menu .menu-section {
+  min-width: 140px;
+}
+
+.header-menu .menu-section + .menu-section {
+  border-left: 1px solid var(--vscode-menu-separatorBackground, var(--vscode-widget-border));
+}
+
+.header-menu .menu-item {
+  flex-shrink: 0;
+}
+
+.header-menu .menu-heading {
+  padding: 4px 10px 2px;
+  font-size: 0.85em;
+  opacity: 0.7;
+}
+
+.header-menu .menu-separator {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--vscode-menu-separatorBackground, var(--vscode-widget-border));
+}
+
+.header-menu .menu-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 3px 10px 3px 4px;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+
+.header-menu .menu-item:hover,
+.header-menu .menu-item:focus-visible {
+  color: var(--vscode-menu-selectionForeground, inherit);
+  background: var(--vscode-menu-selectionBackground, var(--vscode-list-hoverBackground));
+  outline: none;
+}
+
+.header-menu .check {
+  display: inline-block;
+  width: 18px;
+  text-align: center;
+}

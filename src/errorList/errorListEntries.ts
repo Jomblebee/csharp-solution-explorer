@@ -1,5 +1,5 @@
 // The Error List's rows, as in Visual Studio's Error List: severity, code (linked to its help page),
-// description, project, file and line. Kept free of `vscode` so it can be unit-tested; the view
+// description, project, file and line, and the columns one can add: category, tool, column, path. Kept free of `vscode` so it can be unit-tested; the view
 // (errorListView.ts) turns VS Code's diagnostics into `RawProblem`s.
 
 import * as path from "node:path";
@@ -23,6 +23,10 @@ export interface RawProblem {
   line: number;
   character: number;
   fromBuild: boolean;
+  /** The diagnostic's `source` (the language server, a linter), when it names one. */
+  tool?: string;
+  /** The file's folder relative to the workspace, as Visual Studio's Path column. */
+  folder: string;
 }
 
 export interface ErrorListEntry {
@@ -38,6 +42,12 @@ export interface ErrorListEntry {
   /** One-based, as Visual Studio shows them. */
   line: number;
   column: number;
+  /** The rule's category (Design, Performance, Style, …), from the code's family and number. */
+  category: string;
+  /** What reported it: MSBuild for a build entry, otherwise the diagnostic's source. */
+  tool: string;
+  /** The file's folder relative to the workspace. */
+  path: string;
   fromBuild: boolean;
   /** Whether "Suppress" applies: warnings and messages with a code in a C# file, never errors. */
   canSuppress: boolean;
@@ -81,13 +91,71 @@ export function helpUrl(code: string, own?: string): string | undefined {
   }
 }
 
+/**
+ * The category of a rule, as Visual Studio's Category column shows it. VS Code's diagnostics do not
+ * carry the rule's own category, so it is taken from the code: the .NET analyzers' (CA) categories
+ * by their number ranges (learn.microsoft.com/dotnet/fundamentals/code-analysis/categories), Style
+ * for the code-style rules (IDE), and the tool for the rest. Empty when the code tells nothing.
+ */
+export function category(code: string): string {
+  const match = /^([A-Za-z]+)(\d+)$/.exec(code.trim());
+  if (!match) {
+    return "";
+  }
+  const prefix = match[1].toUpperCase();
+  const n = Number(match[2]);
+  switch (prefix) {
+    case "CS":
+    case "BC":
+      return "Compiler";
+    case "IDE":
+      return n >= 1000 && n < 2000 ? "Naming" : "Style";
+    case "NU":
+      return "NuGet";
+    case "MSB":
+      return "MSBuild";
+    case "NETSDK":
+      return "SDK";
+    case "RZ":
+      return "Razor";
+    case "CA":
+      break;
+    default:
+      return "";
+  }
+  // The upper end of each category's range, in order.
+  const ranges: [number, string][] = [
+    [1100, "Design"],
+    [1300, "Documentation"],
+    [1400, "Globalization"],
+    [1500, "Interoperability"],
+    [1700, "Maintainability"],
+    [1800, "Naming"],
+    [1900, "Performance"],
+    [2100, "Reliability"],
+    [2200, "Security"],
+    [2300, "Usage"],
+  ];
+  const range = ranges.find(([end]) => n < end);
+  if (range) {
+    return range[1];
+  }
+  return n >= 3000 && n < 6000 ? "Security" : "";
+}
+
 /** Builds the rows; `projectOf` names the project a file belongs to (empty outside every project). */
 export function toEntries(problems: RawProblem[], projectOf: (fsPath: string) => string | undefined): ErrorListEntry[] {
-  return problems.map((problem, index) => {
+  // An id names the problem, not its place in the list, so the selection stays on it when the list
+  // refreshes; the same problem twice (rare) counts up.
+  const seen = new Map<string, number>();
+  return problems.map((problem) => {
     const severity = toSeverity(problem.severity);
     const code = problem.code ?? "";
+    const key = [problem.uri, problem.line, problem.character, code, problem.severity, problem.fromBuild ? "b" : "l", problem.message].join("\u0000");
+    const count = seen.get(key) ?? 0;
+    seen.set(key, count + 1);
     return {
-      id: String(index),
+      id: count === 0 ? key : `${key}\u0000${count}`,
       severity,
       code,
       helpUrl: code ? helpUrl(code, problem.codeHref) : undefined,
@@ -98,6 +166,9 @@ export function toEntries(problems: RawProblem[], projectOf: (fsPath: string) =>
       uri: problem.uri,
       line: problem.line + 1,
       column: problem.character + 1,
+      category: code ? category(code) : "",
+      tool: problem.fromBuild ? "MSBuild" : (problem.tool ?? ""),
+      path: problem.folder,
       fromBuild: problem.fromBuild,
       canSuppress: severity !== "error" && code !== "" && problem.fsPath.toLowerCase().endsWith(".cs"),
     };
@@ -140,14 +211,31 @@ export function countEntries(entries: ErrorListEntry[]): EntryCounts {
   return counts;
 }
 
-/** A row as Visual Studio copies it: the visible columns separated by tabs. */
-export function copyText(entries: ErrorListEntry[]): string {
-  const header = ["Severity", "Code", "Description", "Project", "File", "Line"].join("\t");
+/** The columns a copy can hold, with their headers, as Visual Studio names them. */
+export const COPY_COLUMNS = {
+  severity: "Severity",
+  code: "Code",
+  description: "Description",
+  project: "Project",
+  file: "File",
+  line: "Line",
+  column: "Column",
+  category: "Category",
+  tool: "Tool",
+  path: "Path",
+} as const;
+export type CopyColumn = keyof typeof COPY_COLUMNS;
+
+/** Rows as Visual Studio copies them: the visible columns separated by tabs, under a header row. */
+export function copyText(
+  entries: ErrorListEntry[],
+  columns: CopyColumn[] = ["severity", "code", "description", "project", "file", "line"],
+): string {
   const severityName = { error: "Error", warning: "Warning", message: "Message" } as const;
-  const rows = entries.map((entry) =>
-    [severityName[entry.severity], entry.code, entry.description, entry.project, entry.file, String(entry.line)].join("\t"),
-  );
-  return [header, ...rows].join("\n");
+  const cell = (entry: ErrorListEntry, column: CopyColumn): string =>
+    column === "severity" ? severityName[entry.severity] : String(entry[column]);
+  const header = columns.map((column) => COPY_COLUMNS[column]).join("\t");
+  return [header, ...entries.map((entry) => columns.map((column) => cell(entry, column)).join("\t"))].join("\n");
 }
 
 /**

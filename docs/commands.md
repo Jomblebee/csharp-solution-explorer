@@ -82,6 +82,7 @@ The Visual Studio keys, in the Solution Explorer tree unless noted:
 | Ctrl+Shift+B (macOS: Cmd+Shift+B) | Build Solution (the active solution), from anywhere. Without a `.sln`/`.slnx` it runs VS Code's own *Run Build Task*, as before. To keep VS Code's binding, remove this one in *Keyboard Shortcuts* |
 | Ctrl+C / Ctrl+X / Ctrl+V | Copy, cut, paste files and folders |
 | F5 / Ctrl+F5 | Debug / start the startup project |
+| Ctrl+Shift+F12 (macOS: Cmd+Shift+F12) | Go to the next entry of the [Error List](error-list.md), from anywhere. It takes the key from VS Code's *Peek Implementation*; to keep that, remove this one in *Keyboard Shortcuts* |
 
 ## Run & Search bar
 

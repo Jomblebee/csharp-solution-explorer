@@ -1781,6 +1781,21 @@
         "command": "csharpSolutionExplorer.errorList.setSeverityError",
         "title": "Error",
         "category": "C# Solution Explorer"
+      },
+      {
+        "command": "csharpSolutionExplorer.errorList.quickFix",
+        "title": "Quick Fix…",
+        "category": "C# Solution Explorer"
+      },
+      {
+        "command": "csharpSolutionExplorer.errorList.next",
+        "title": "Go to Next Error in Error List",
+        "category": "C# Solution Explorer"
+      },
+      {
+        "command": "csharpSolutionExplorer.errorList.previous",
+        "title": "Go to Previous Error in Error List",
+        "category": "C# Solution Explorer"
       }
     ],
     "submenus": [
@@ -2187,6 +2202,18 @@
         {
           "command": "csharpSolutionExplorer.errorList.setSeverityError",
           "when": "false"
+        },
+        {
+          "command": "csharpSolutionExplorer.errorList.quickFix",
+          "when": "false"
+        },
+        {
+          "command": "csharpSolutionExplorer.errorList.next",
+          "when": "csharpSolutionExplorer.errorListAvailable"
+        },
+        {
+          "command": "csharpSolutionExplorer.errorList.previous",
+          "when": "csharpSolutionExplorer.errorListAvailable"
         }
       ],
       "webview/context": [
@@ -2194,6 +2221,11 @@
           "command": "csharpSolutionExplorer.errorList.goTo",
           "when": "webviewId == 'csharpSolutionExplorer.errorList' && webviewSection == 'row'",
           "group": "1_navigation@1"
+        },
+        {
+          "command": "csharpSolutionExplorer.errorList.quickFix",
+          "when": "webviewId == 'csharpSolutionExplorer.errorList' && webviewSection == 'row'",
+          "group": "1_navigation@2"
         },
         {
           "command": "csharpSolutionExplorer.errorList.copy",
@@ -2305,6 +2337,12 @@
         "command": "csharpSolutionExplorer.buildSolution",
         "key": "ctrl+shift+b",
         "mac": "cmd+shift+b"
+      },
+      {
+        "command": "csharpSolutionExplorer.errorList.next",
+        "key": "ctrl+shift+f12",
+        "mac": "cmd+shift+f12",
+        "when": "csharpSolutionExplorer.errorListAvailable"
       }
     ]
   },

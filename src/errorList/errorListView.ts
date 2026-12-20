@@ -14,7 +14,9 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 import { buildPanelHtml } from "../shared/webviewHtml.js";
 import { isBuildDiagnostic, lastBuildProblems } from "../solutionExplorer/buildProblems/buildProblems.js";
-import { copyText, countEntries, defaultOrder, EntrySource, ErrorListEntry, RawProblem, toEntries } from "./errorListEntries.js";
+import { watchChangedFiles } from "./changedFiles.js";
+import { CopyColumn, copyText, countEntries, defaultOrder, EntrySource, ErrorListEntry, RawProblem, toEntries } from "./errorListEntries.js";
+import { quickFix, quickFixesFor } from "./quickFix.js";
 import { RuleSeverity, setSeverity, suppress } from "./suppress.js";
 
 export const ERROR_LIST_VIEW_ID = "csharpSolutionExplorer.errorList";
@@ -28,7 +30,8 @@ type Incoming =
   | { type: "open"; id: string; preview: boolean }
   | { type: "help"; id: string }
   | { type: "copy"; ids: string[] }
-  | { type: "selection"; ids: string[] };
+  | { type: "selection"; ids: string[] }
+  | { type: "columns"; columns: CopyColumn[] };
 
 /** The right-clicked row, as VS Code passes a webview's `data-vscode-context` to a menu command. */
 interface RowContext {
@@ -40,6 +43,9 @@ export class ErrorListView implements vscode.WebviewViewProvider, vscode.Disposa
   private entries: ErrorListEntry[] = [];
   private byId = new Map<string, ErrorListEntry>();
   private selection: string[] = [];
+  /** The columns the table shows, in order: what Copy copies, as in Visual Studio. */
+  private columns: CopyColumn[] = ["severity", "code", "description", "project", "file", "line"];
+  private changedFiles: string[] = [];
   private source: EntrySource;
   private refreshTimer: NodeJS.Timeout | undefined;
   private readonly subscriptions: vscode.Disposable[] = [];
@@ -55,6 +61,10 @@ export class ErrorListView implements vscode.WebviewViewProvider, vscode.Disposa
       onDidChangeProjects(() => this.scheduleRefresh()),
       vscode.window.onDidChangeActiveTextEditor(() => this.postScope()),
       vscode.window.tabGroups.onDidChangeTabs(() => this.postScope()),
+      watchChangedFiles((uris) => {
+        this.changedFiles = uris;
+        this.postScope();
+      }),
     );
     this.refresh();
   }
@@ -90,9 +100,39 @@ export class ErrorListView implements vscode.WebviewViewProvider, vscode.Disposa
   async copy(row?: RowContext): Promise<void> {
     const entries = this.targets(row);
     if (entries.length > 0) {
-      await vscode.env.clipboard.writeText(copyText(entries));
+      await vscode.env.clipboard.writeText(copyText(entries, this.columns));
     }
   }
+
+  async quickFixFor(entryId: string, title?: string): Promise<string[]> {
+    const entry = this.targets({ entryId })[0];
+    if (!entry) {
+      return [];
+    }
+    if (title === undefined) {
+      return (await quickFixesFor(entry)).map((fix) => fix.title);
+    }
+    await quickFix(entry, () => title);
+    return [title];
+  }
+
+  async quickFix(row?: RowContext): Promise<void> {
+    const entry = this.targets(row)[0];
+    if (entry) {
+      await quickFix(entry);
+    }
+  }
+
+  /** Visual Studio's next/previous error: the row after (or before) the selected one, opened in the editor. */
+  async step(delta: 1 | -1): Promise<void> {
+    if (!this.view) {
+      // The webview knows the order the user sees; open the list first so it can answer.
+      await this.show();
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    }
+    void this.view?.webview.postMessage({ type: "step", delta });
+  }
+
 
   async showHelp(row?: RowContext): Promise<void> {
     const entry = this.targets(row)[0];
@@ -164,6 +204,10 @@ export class ErrorListView implements vscode.WebviewViewProvider, vscode.Disposa
       case "selection":
         this.selection = message.ids;
         break;
+      case "columns":
+        // What Copy copies: the visible columns, as in Visual Studio.
+        this.columns = message.columns;
+        break;
     }
   }
 
@@ -206,6 +250,8 @@ export class ErrorListView implements vscode.WebviewViewProvider, vscode.Disposa
         line: diagnostic.range.start.line,
         character: diagnostic.range.start.character,
         fromBuild,
+        tool: diagnostic.source,
+        folder: folderOf(uri),
       });
     };
     if (this.source === "build") {
@@ -258,6 +304,7 @@ export class ErrorListView implements vscode.WebviewViewProvider, vscode.Disposa
       activeFileName: activeFsPath ? path.basename(activeFsPath) : undefined,
       activeProject: activeFsPath ? this.projectOf(activeFsPath) : undefined,
       openFiles,
+      changedFiles: this.changedFiles,
     });
   }
 
@@ -269,6 +316,12 @@ export class ErrorListView implements vscode.WebviewViewProvider, vscode.Disposa
       subscription.dispose();
     }
   }
+}
+
+/** The file's folder relative to the workspace, empty for a file at its root. */
+function folderOf(uri: vscode.Uri): string {
+  const folder = path.dirname(vscode.workspace.asRelativePath(uri, false));
+  return folder === "." ? "" : folder;
 }
 
 let current: ErrorListView | undefined;
@@ -298,6 +351,9 @@ export function registerErrorList(
     command("copy", (row) => view.copy(row)),
     command("showHelp", (row) => view.showHelp(row)),
     command("goTo", (row) => view.goTo(row)),
+    command("quickFix", (row) => view.quickFix(row)),
+    vscode.commands.registerCommand("csharpSolutionExplorer.errorList.next", () => view.step(1)),
+    vscode.commands.registerCommand("csharpSolutionExplorer.errorList.previous", () => view.step(-1)),
     command("suppressInSource", (row) => view.suppress("source", row)),
     command("suppressInFile", (row) => view.suppress("file", row)),
     ...(["None", "Silent", "Suggestion", "Warning", "Error"] as const).map((severity) =>
@@ -305,6 +361,10 @@ export function registerErrorList(
     ),
     // Read-only view of the rows for the integration tests (hidden from the palette).
     vscode.commands.registerCommand("csharpSolutionExplorer.internal.errorList", () => view.snapshot()),
+    // For the integration tests: the titles of an entry's quick fixes, or applies the one titled `title`.
+    vscode.commands.registerCommand("csharpSolutionExplorer.internal.errorListQuickFix", (entryId: string, title?: string) =>
+      view.quickFixFor(entryId, title),
+    ),
     { dispose: () => (current = current === view ? undefined : current) },
   );
 }

@@ -204,6 +204,24 @@ test("Suppress > In Source wraps the warning's line in #pragma lines", 180_000, 
   );
 });
 
+test("Quick Fix in the Error List applies the language server's fix", 180_000, async () => {
+  await withScratchFile(
+    "src/TaskFlow.Domain/Fixable.cs",
+    "namespace TaskFlow.Domain;\n\npublic class Fixable\n{\n    public void Run()\n    {\n        int unused;\n    }\n}\n",
+    async (document) => {
+      const row = await waitFor("CS0168 in the Error List", 170_000, async () =>
+        (await errorList()).find((entry) => entry.file === "Fixable.cs" && entry.code === "CS0168"),
+      );
+      const titles = await vscode.commands.executeCommand<string[]>("csharpSolutionExplorer.internal.errorListQuickFix", row.id);
+      const remove = titles.find((title) => /remove unused variable/i.test(title));
+      assert.ok(remove, `no "Remove unused variable" among ${JSON.stringify(titles)}`);
+      assert.ok(!titles.some((title) => /^suppress or configure/i.test(title)), "the suppress group stays in Suppress");
+      await vscode.commands.executeCommand("csharpSolutionExplorer.internal.errorListQuickFix", row.id, remove);
+      await waitFor("the variable removed", 30_000, () => (!document.getText().includes("int unused;") ? true : undefined));
+    },
+  );
+});
+
 test("formats a C# file", 120_000, async () => {
   await withScratchFile(
     "src/TaskFlow.Domain/Messy.cs",

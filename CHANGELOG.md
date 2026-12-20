@@ -34,10 +34,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - **Error List**, as in Visual Studio: a tab in the panel next to Problems, Output and Terminal
   with errors, warnings and messages as a table (Code linked to its help page, Description,
-  Project, File, Line). Visual Studio's scope (Entire Solution, Open Documents, Current Project,
-  Current Document) and source (Build + IntelliSense, Build Only, IntelliSense Only), severity
-  toggles with counts, search, sorting, column filters and resizable columns. A right-click offers
-  Go To Location, Copy, Show Error Help, Suppress (In Source, In Suppression File) and Set Severity.
+  Project, File, Line; Category, Path, Column and Tool on request). Visual Studio's scope (Entire
+  Solution, Open Documents, Current Project, Current Document, Changed Documents) and source
+  (Build + IntelliSense, Build Only, IntelliSense Only), severity toggles with counts, search,
+  sorting by several columns (Shift+click), grouping (by Severity, Code, Project, File, Category or
+  Tool), column filters, columns to show or hide and resizable columns. Ctrl+Shift+F12 goes to the
+  next entry. A right-click on a row offers Go To Location, Quick Fix…, Copy, Show Error Help,
+  Suppress (In Source, In Suppression File) and Set Severity.
   Messages include the infos and hints VS Code's Problems panel leaves out. See
   [Error List](docs/error-list.md). The idea came from comparing with
   [Shinobi .NET Studio](https://github.com/hempe/vscode-dot-studio) by hempe; no code was taken from it.

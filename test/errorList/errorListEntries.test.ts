@@ -1,6 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
+  category,
   copyText,
   countEntries,
   defaultOrder,
@@ -19,6 +20,7 @@ const problem = (overrides: Partial<RawProblem>): RawProblem => ({
   line: 4,
   character: 26,
   fromBuild: false,
+  folder: "src/App",
   ...overrides,
 });
 
@@ -117,5 +119,53 @@ describe("pragmaLines", () => {
       disable: "#pragma warning disable CS0168",
       restore: "#pragma warning restore CS0168",
     });
+  });
+});
+
+describe("category", () => {
+  it("takes the .NET analyzers' category from the rule's number range", () => {
+    assert.equal(category("CA1062"), "Design");
+    assert.equal(category("CA1822"), "Performance");
+    assert.equal(category("CA2000"), "Reliability");
+    assert.equal(category("CA2254"), "Usage");
+    assert.equal(category("CA5394"), "Security");
+  });
+
+  it("names the other families by their tool", () => {
+    assert.equal(category("CS0168"), "Compiler");
+    assert.equal(category("IDE0059"), "Style");
+    assert.equal(category("IDE1006"), "Naming");
+    assert.equal(category("NU1603"), "NuGet");
+    assert.equal(category("XYZ1"), "");
+  });
+});
+
+describe("copyText with columns", () => {
+  it("copies the visible columns in their order", () => {
+    const [entry] = toEntries([problem({ severity: 1, code: "CA1822", tool: "csharp" })], () => "App");
+    assert.equal(
+      copyText([entry], ["severity", "code", "category", "tool", "path", "column"]),
+      "Severity\tCode\tCategory\tTool\tPath\tColumn\nWarning\tCA1822\tPerformance\tcsharp\tsrc/App\t27",
+    );
+  });
+
+  it("names a build entry's tool MSBuild", () => {
+    const [entry] = toEntries([problem({ fromBuild: true, tool: "build" })], () => "App");
+    assert.equal(entry.tool, "MSBuild");
+  });
+});
+
+describe("entry ids", () => {
+  it("keep naming the same problem when the list around it changes", () => {
+    const tag = problem({ code: "CS0168", line: 10 });
+    const [before] = toEntries([tag], () => "App");
+    const after = toEntries([problem({ code: "CS0029", line: 3 }), tag], () => "App");
+    assert.equal(after[1].id, before.id);
+    assert.notEqual(after[0].id, before.id);
+  });
+
+  it("stay unique for the same problem reported twice", () => {
+    const twice = toEntries([problem({}), problem({})], () => "App");
+    assert.notEqual(twice[0].id, twice[1].id);
   });
 });

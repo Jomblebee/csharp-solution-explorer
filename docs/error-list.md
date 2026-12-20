@@ -13,12 +13,18 @@ Error List** in the Command Palette, or let a failed build open it, as Visual St
 | File        | The file name; the full path is in its tooltip                                   |
 | Line        | The line                                                                         |
 
+More columns can be shown with a right-click on the header: **Category** (Compiler, Style, Naming,
+Performance, Security, …, from the code), **Path** (the file's folder in the workspace), **Column**
+(the column in the line) and **Tool** (the language server that reported the entry, or MSBuild for a
+build entry). Code, Project, File and Line can be hidden there too.
+
 The tab's badge counts the errors.
 
 ## Toolbar
 
 - **Scope**: *Entire Solution*, *Open Documents*, *Current Project* (the project of the active
-  editor's file) or *Current Document*, as in Visual Studio.
+  editor's file), *Current Document* or *Changed Documents* (the files git sees as changed, staged
+  or new), as in Visual Studio.
 - **Errors / Warnings / Messages**: show or hide each severity; each button shows how many entries
   of that severity the scope, the search and the column filters leave. Messages are infos and hints
   (the editor's faint dots, such as IDE0059 or CA1822), which VS Code's Problems panel leaves out.
@@ -33,22 +39,32 @@ The tab's badge counts the errors.
 ## Table
 
 - **Sort** by a column with a click on its header; a second click sorts descending, a third goes back
-  to Visual Studio's order (errors, warnings, messages; then project, file and line).
+  to Visual Studio's order (errors, warnings, messages; then project, file and line). **Shift+click**
+  adds a column to the sort (the header numbers them: ▲1, ▲2) or turns it around; a third Shift+click
+  takes it out again.
+- **Group** with a right-click on the header › *Group By*: by Severity, Code, Project, File, Category
+  or Tool. Each group's row names it, counts its entries and folds with a click.
+- **Show or hide columns** with a right-click on the header › *Columns*.
 - **Filter** Code, Project and File by their values with the funnel in the header, as in Visual
   Studio's column filters; **Clear filters** in the toolbar shows everything again.
 - **Resize** a column by dragging the right border of its header; a double click on the border sets
   it back. Description takes the room the other columns leave.
 - **Go to the location** with a double click or Enter.
+- **Next and previous entry**: **Ctrl+Shift+F12** (as in Visual Studio) opens the entry after the
+  selected one, in the order the list shows; **C# Solution Explorer: Go to Previous Error in Error
+  List** goes back. Both go round at the ends.
 - **Select** with a click, Ctrl+click, Shift+click, the arrow keys or Ctrl+A; **Ctrl+C** copies the
-  selected rows as Visual Studio does (the columns separated by tabs, under a header row); **F1**
+  selected rows as Visual Studio does (the visible columns separated by tabs, under a header row); **F1**
   opens the help page of the selected entry.
 
-The scope, the toggles, the search, the sort, the column filters and the column widths are kept
-across reloads; the source is kept per workspace.
+The scope, the toggles, the search, the sort, the column filters, the columns shown, their widths,
+the grouping and the folded groups are kept across reloads; the source is kept per workspace.
 
 ## Right-click on a row
 
 - **Go To Location**, **Copy**, **Show Error Help**.
+- **Quick Fix…**: the language server's fixes for the entry's location (the editor's light bulb),
+  to pick one and apply it without going to the file first.
 - **Suppress › In Source**: puts `#pragma warning disable` and `restore` around the line, as Visual
   Studio does. The C# language server writes them, with the rule's title as a comment; when it
   offers no suppression (a build entry of a file it has not loaded yet, or Microsoft's C# extension
