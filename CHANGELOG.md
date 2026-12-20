@@ -81,6 +81,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - The description of `csharpSolutionExplorer.languageServer.diagnosticsScope` named `openFiles` as
   the default; the default is `fullSolution`.
 
+- **The Test Run dashboard no longer looks busy after the run.** Its headline kept saying
+  "Running 4 projects" and the dimmed Cancel run button still looked like the main action. Once the
+  run has ended, the headline names only what ran ("4 projects") and Cancel run is gone.
+
 ## [0.18.0] - 2026-12-20
 
 ### Added

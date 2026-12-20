@@ -66,7 +66,7 @@ export function createTestController(
         .filter((e): e is { projectItem: vscode.TestItem; selection: Selection; project: TargetProject } => !!e.project);
       // The dashboard is opened before anything is resolved, so the first thing the user sees is the
       // run starting rather than a blank tab appearing several seconds in.
-      const tracker = dashboard.beginRun({ title: runTitle(entries), debug, coverage });
+      const tracker = dashboard.beginRun({ scope: runScope(entries), debug, coverage });
       try {
 
         // Serial pre-pass: resolve each project's target framework first. resolveRunFramework may show a
@@ -218,13 +218,13 @@ function reportPlan(
   }
 }
 
-/** The dashboard's headline, fixed when the run starts. */
-function runTitle(entries: readonly { selection: Selection }[]): string {
+/** What the run covers, for the dashboard's headline: "3 projects" or "12 selected tests". */
+function runScope(entries: readonly { selection: Selection }[]): string {
   const selected = entries.reduce((total, entry) => total + (entry.selection === "ALL" ? 0 : entry.selection.size), 0);
   if (selected > 0 && entries.every((entry) => entry.selection !== "ALL")) {
-    return `Running ${selected} selected test${selected === 1 ? "" : "s"}`;
+    return `${selected} selected test${selected === 1 ? "" : "s"}`;
   }
-  return `Running ${entries.length} project${entries.length === 1 ? "" : "s"}`;
+  return `${entries.length} project${entries.length === 1 ? "" : "s"}`;
 }
 
 /** The items behind a set of ids, skipping any the tree no longer holds (a re-run after a rename). */

@@ -209,7 +209,7 @@
     clockOffset = Date.now() - update.serverNow;
     receivedAt = Date.now();
 
-    setText("runTitle", historical ? `Last run — ${ago(endedAt || update.endedAt)}` : update.header.title);
+    setText("runTitle", runTitleText(update, historical, endedAt));
     setBadge(update.state);
     renderCounts(update);
     renderProjects(update);
@@ -225,6 +225,20 @@
     } else {
       stopTicker();
     }
+  }
+
+  /**
+   * "Running 3 projects" while the run is live, "3 projects" once it ended, and for a run restored
+   * from an earlier session when it ended.
+   * @param {any} update
+   * @param {boolean} historical
+   * @param {number | undefined} endedAt
+   */
+  function runTitleText(update, historical, endedAt) {
+    if (historical) {
+      return `Last run — ${ago(endedAt || update.endedAt)}`;
+    }
+    return update.state === "running" ? `Running ${update.header.scope}` : update.header.scope;
   }
 
   function showEmpty() {
@@ -438,7 +452,9 @@
   /** @param {any} update */
   function renderButtons(update) {
     const running = update.state === "running" && !historical;
-    disable("btnCancel", !running);
+    // Only a live run can be cancelled; afterwards the button goes away rather than staying as a
+    // dimmed primary button that still reads like the main action.
+    hide("btnCancel", !running);
     disable("btnRerunFailed", running || (update.failed || 0) + (update.errored || 0) === 0);
     disable("btnRerunAll", running);
   }
@@ -571,6 +587,17 @@
     const node = byId(id);
     if (node instanceof HTMLButtonElement) {
       node.disabled = disabled;
+    }
+  }
+
+  /**
+   * @param {string} id
+   * @param {boolean} hidden
+   */
+  function hide(id, hidden) {
+    const node = byId(id);
+    if (node) {
+      node.classList.toggle("hidden", hidden);
     }
   }
 
