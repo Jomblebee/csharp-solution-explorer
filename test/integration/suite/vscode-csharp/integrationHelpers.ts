@@ -10,9 +10,10 @@
 
 import * as assert from "node:assert/strict";
 import { existsSync } from "node:fs";
+import { EOL } from "node:os";
 import * as path from "node:path";
 import * as vscode from "vscode";
-import { scenarioTest, waitFor } from "../harness";
+import { scenarioTest, skippedScenarioTest, waitFor } from "../harness";
 
 const EXTENSION_ID = "jomblebee.jomblebee-csharp-solution-explorer";
 
@@ -90,6 +91,26 @@ export function portedTest(
   });
 }
 
+/**
+ * Registers a ported test that is listed as skipped and not run, for a test whose expectations this
+ * extension does not meet (a FINDING); the body stays so the test can be turned back on.
+ */
+export function skippedPortedTest(
+  name: string,
+  reason: string,
+  hooks: { beforeEach?: () => Promise<void>; afterEach?: () => Promise<void> },
+  run: () => Promise<void>,
+): void {
+  skippedScenarioTest("mscsharp", name, reason, async () => {
+    await hooks.beforeEach?.();
+    try {
+      await run();
+    } finally {
+      await hooks.afterEach?.();
+    }
+  });
+}
+
 export async function openFileInWorkspaceAsync(relativeFilePath: string): Promise<vscode.Uri> {
   const uri = getFilePath(relativeFilePath);
   await vscode.commands.executeCommand("vscode.open", uri);
@@ -108,6 +129,60 @@ export function getFilePath(relativeFilePath: string): vscode.Uri {
 
 export async function closeAllEditorsAsync(): Promise<void> {
   await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+}
+
+/**
+ * Reverts any unsaved changes to the active file.
+ * Useful to reset state between tests without fully reloading everything.
+ */
+export async function revertActiveFile(): Promise<void> {
+  await vscode.commands.executeCommand("workbench.action.files.revert");
+}
+
+/**
+ * The revert part of Microsoft's `testAssetWorkspace.cleanupWorkspace`: reverts every dirty file of
+ * the workspace (also those an edit changed without an editor) and closes all editors. Their git
+ * clean/checkout of the asset is left out: each run starts from a fresh copy.
+ */
+export async function revertWorkspaceDocuments(): Promise<void> {
+  const workspaceRootPath = vscode.workspace.workspaceFolders![0].uri.fsPath;
+  for (const document of vscode.workspace.textDocuments) {
+    const relativePath = path.relative(workspaceRootPath, document.uri.fsPath);
+    if (
+      document.isDirty &&
+      document.uri.scheme === "file" &&
+      relativePath !== ".." &&
+      !relativePath.startsWith(`..${path.sep}`) &&
+      !path.isAbsolute(relativePath)
+    ) {
+      await vscode.window.showTextDocument(document);
+      await vscode.commands.executeCommand("workbench.action.files.revert");
+      if (document.isDirty) {
+        throw new Error(`Failed to revert test fixture document: ${document.uri.fsPath}`);
+      }
+    }
+  }
+
+  await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+}
+
+export async function getCompletionsAsync(
+  position: vscode.Position,
+  triggerCharacter: string | undefined,
+  completionsToResolve: number,
+): Promise<vscode.CompletionList> {
+  const activeEditor = vscode.window.activeTextEditor;
+  if (!activeEditor) {
+    throw new Error("No active editor");
+  }
+
+  return await vscode.commands.executeCommand(
+    "vscode.executeCompletionItemProvider",
+    activeEditor.document.uri,
+    position,
+    triggerCharacter,
+    completionsToResolve,
+  );
 }
 
 export async function getCodeLensesAsync(): Promise<vscode.CodeLens[]> {
@@ -246,4 +321,9 @@ export async function waitForExpectedResult<T>(
 
 export async function sleep(ms = 0): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
+}
+
+export async function expectText(document: vscode.TextDocument, expectedLines: string[]): Promise<void> {
+  const expectedText = expectedLines.join(EOL);
+  assert.equal(document.getText(), expectedText);
 }

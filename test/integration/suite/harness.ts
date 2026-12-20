@@ -19,6 +19,8 @@ export interface IntegrationTest {
   /** Upper bound for this test; the first language-server test includes the server download. */
   timeoutMs: number;
   run: () => Promise<void>;
+  /** Why the test is skipped; set, it is listed but not run. */
+  skip?: string;
 }
 
 const tests: IntegrationTest[] = [];
@@ -33,10 +35,21 @@ export function scenarioTest(scenario: Scenario, name: string, timeoutMs: number
   tests.push({ name, scenario, timeoutMs, run });
 }
 
+/** Registers a test of the given scenario that is listed as skipped, with the reason, and not run. */
+export function skippedScenarioTest(scenario: Scenario, name: string, reason: string, run: () => Promise<void>): void {
+  tests.push({ name, scenario, timeoutMs: 0, run, skip: reason });
+}
+
 export async function runAll(grep: string, scenario: string): Promise<void> {
   const selected = tests.filter((t) => t.scenario === scenario && (grep === "" || t.name.includes(grep)));
   const failures: string[] = [];
+  let skipped = 0;
   for (const t of selected) {
+    if (t.skip !== undefined) {
+      console.log(`  - ${t.name} (skipped: ${t.skip})`);
+      skipped++;
+      continue;
+    }
     const started = Date.now();
     let timer: NodeJS.Timeout | undefined;
     try {
@@ -55,7 +68,8 @@ export async function runAll(grep: string, scenario: string): Promise<void> {
       clearTimeout(timer);
     }
   }
-  console.log(`\n${selected.length - failures.length} passed, ${failures.length} failed`);
+  const skippedText = skipped > 0 ? `, ${skipped} skipped` : "";
+  console.log(`\n${selected.length - skipped - failures.length} passed, ${failures.length} failed${skippedText}`);
   if (failures.length > 0) {
     throw new Error(`Failed: ${failures.join(", ")}`);
   }
