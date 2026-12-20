@@ -4,6 +4,8 @@
 // suite/harness.ts) run in this order:
 //   several  the sample with its three solutions; most tests run here
 //   single   a copy with only TaskFlow.slnx
+//   mscsharp Microsoft's slnWithCsproj test asset (test/integration/assets/vscode-csharp), for the
+//            language-server tests ported from dotnet/vscode-csharp
 // There is no "reopen" scenario: an extension-test window never writes its workspace state to
 // disk, so what a reopened folder remembers is covered by the unit tests instead.
 //
@@ -15,14 +17,16 @@
 //   CSE_IT_SHOW=1     Show the VS Code window. By default it runs on a virtual display (xvfb-run)
 //                     on Linux when one is available, so nothing appears on the desktop.
 //   CSE_IT_GREP       Only run the tests whose name contains this text.
-//   CSE_IT_SCENARIOS  Comma-separated scenarios to run, e.g. "single"; unset runs both.
+//   CSE_IT_SCENARIOS  Comma-separated scenarios to run, e.g. "single"; unset runs all of them.
 //
 // The profile under .vscode-test/user-data is kept between runs, so the downloaded Roslyn server
 // and debugger stay cached; the workspace and the logs are fresh every time. Each run copies the
 // workspace to a new path, so VS Code remembers nothing from an earlier run for it.
 
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { runTests } from "@vscode/test-electron";
 import { build } from "esbuild";
@@ -48,7 +52,7 @@ function relaunchOnVirtualDisplay(): void {
   process.exit(result.status ?? 1);
 }
 
-const SCENARIOS = ["several", "single"] as const;
+const SCENARIOS = ["several", "single", "mscsharp"] as const;
 type Scenario = (typeof SCENARIOS)[number];
 
 /** A fresh copy of the TaskFlow sample under `.vscode-test/workspace/<run>/<name>/TaskFlow`. */
@@ -62,14 +66,56 @@ function copyWorkspace(run: string, name: string): string {
   return target;
 }
 
+/**
+ * Where the `mscsharp` workspace goes: `.vscode-test/workspace` like the others, unless the path of
+ * this checkout holds a `#` or `;`. MSBuild writes the project directory as it is into the generated
+ * .editorconfig (`build_property.ProjectDir`), where Roslyn takes `#` or `;` for the start of a
+ * comment; analyzers that use it, such as IDE0130 (namespace does not match folder), then see a
+ * cut-off path and report nothing, and Microsoft's diagnostics tests expect IDE0130. The folder in
+ * the temp directory is per checkout, so runs of two checkouts do not remove each other's workspace.
+ */
+const msCSharpWorkspaceRoot = /[#;]/.test(testRoot)
+  ? path.join(tmpdir(), `cse-it-workspace-${createHash("sha256").update(root).digest("hex").slice(0, 8)}`)
+  : path.join(testRoot, "workspace");
+
+/**
+ * A fresh copy of Microsoft's test assets under `<msCSharpWorkspaceRoot>/<run>/<name>/vscode-csharp`;
+ * returns its slnWithCsproj folder. The files around that folder (NuGet.config, Directory.Build.props
+ * with the target framework, .editorconfig with `root = true`) stand in for what surrounds the asset
+ * in their repository, so nothing of this repository's own configuration leaks into the workspace.
+ */
+function copyMsCSharpWorkspace(run: string, name: string): string {
+  const source = path.join(root, "test", "integration", "assets", "vscode-csharp");
+  const target = path.join(msCSharpWorkspaceRoot, run, name, "vscode-csharp");
+  cpSync(source, target, {
+    recursive: true,
+    filter: (src) => !["bin", "obj", ".vs"].includes(path.basename(src)),
+  });
+  return path.join(target, "slnWithCsproj");
+}
+
+/**
+ * Restores Microsoft's asset before VS Code starts, as their harness does (`restoreLspToolsHostAsync`
+ * in `activateCSharpExtension`): their tests start once the server reports the projects loaded, and
+ * without a restore that report comes before the server's own restore has reloaded the projects.
+ */
+function restoreMsCSharpWorkspace(workspace: string): void {
+  const result = spawnSync("dotnet", ["restore", workspace], { stdio: "inherit", env: { ...process.env, DOTNET_CLI_UI_LANGUAGE: "en" } });
+  if (result.status !== 0) {
+    throw new Error(`dotnet restore of ${workspace} failed`);
+  }
+}
+
 /** The workspaces of one run. */
 function prepareWorkspaces(run: string): Record<Scenario, string> {
   rmSync(path.join(testRoot, "workspace"), { recursive: true, force: true });
+  rmSync(msCSharpWorkspaceRoot, { recursive: true, force: true });
   const several = copyWorkspace(run, "several");
   const single = copyWorkspace(run, "single");
   rmSync(path.join(single, "TaskFlow.sln"));
   rmSync(path.join(single, "Nested"), { recursive: true, force: true });
-  return { several, single };
+  const mscsharp = copyMsCSharpWorkspace(run, "mscsharp");
+  return { several, single, mscsharp };
 }
 
 function selectedScenarios(): Scenario[] {
@@ -135,9 +181,13 @@ async function main(): Promise<void> {
   for (const scenario of selectedScenarios()) {
     const workspace = workspaces[scenario];
     const scenarioLogs = path.join(logsPath, scenario);
-    console.log(`\n── Scenario ${scenario}: ${path.relative(root, workspace)}`);
+    const shown = path.relative(root, workspace);
+    console.log(`\n── Scenario ${scenario}: ${shown.startsWith("..") ? workspace : shown}`);
     let exitCode = 1;
     try {
+      if (scenario === "mscsharp") {
+        restoreMsCSharpWorkspace(workspace);
+      }
       exitCode = await runTests({
         vscodeExecutablePath: process.env.CSE_VSCODE_PATH || undefined,
         extensionDevelopmentPath: root,

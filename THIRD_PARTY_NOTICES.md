@@ -61,6 +61,21 @@ The virtual-HTML-document manager and the cohosting request handlers
 
 (Same MIT license text as above.)
 
+### Language-server integration tests — `test/integration/suite/vscode-csharp/`, `test/integration/assets/vscode-csharp/`
+
+Integration tests and their helpers are ported from
+[dotnet/vscode-csharp](https://github.com/dotnet/vscode-csharp)
+(`test/lsptoolshost/integrationTests/**`) to this repository's test harness; the
+`slnWithCsproj` test project, its `NuGet.config` and the repository's
+`Directory.Build.props` and `.editorconfig` are copied unchanged, together with
+its licence (`LICENSE.txt`). Test-only: none of it is part of the extension
+package.
+
+- License: MIT
+- Copyright (c) .NET Foundation and Contributors
+
+(Same MIT license text as above.)
+
 <!-- BEGIN GENERATED npm NOTICES -->
 
 ## Bundled npm dependencies

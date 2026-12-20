@@ -50,6 +50,12 @@ netcoredbg into `.vscode-test/`; later runs reuse them. `CSE_IT_GREP=<text>` run
 whose name contains the text. The log of every output channel ends up under `.vscode-test/logs/`,
 and the run prints their paths.
 
+A third VS Code start, the `mscsharp` scenario, runs language-server tests ported from
+[dotnet/vscode-csharp](https://github.com/dotnet/vscode-csharp) (`test/integration/suite/vscode-csharp/`)
+against a copy of their `slnWithCsproj` test project (`test/integration/assets/vscode-csharp/`). Their
+tests check exact lines and columns, so leave those asset files unchanged. `CSE_IT_SCENARIOS=mscsharp`
+runs only that start.
+
 Optional:
 
 ```bash
