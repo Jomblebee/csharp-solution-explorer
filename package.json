@@ -205,12 +205,17 @@
               "none"
             ],
             "enumDescriptions": [
-              "Report errors and warnings only for files you have open (default). Closed files are still understood for navigation and IntelliSense.",
-              "Report errors and warnings for every file in the loaded solution/projects, including files you have not opened. Uses more CPU and memory on large solutions.",
+              "Report errors and warnings only for files you have open. Closed files are still understood for navigation and IntelliSense.",
+              "Report errors and warnings for every file in the loaded solution/projects, including files you have not opened (default). Uses more CPU and memory on large solutions.",
               "Do not compute background diagnostics; errors appear only while typing in a file."
             ],
             "default": "fullSolution",
             "description": "How widely the C# language server reports diagnostics (errors/warnings). 'fullSolution' analyzes closed files too. This only affects proactive diagnostics — go-to-definition, find-references, and rename already work across closed files whenever their project is loaded."
+          },
+          "csharpSolutionExplorer.languageServer.reportInformationAsHint": {
+            "type": "boolean",
+            "default": true,
+            "description": "Show the language server's suggestions of severity Information (such as CA1822, member can be static, or IDE0059, unnecessary assignment) as hints: faint dots under the code instead of a squiggle, as Visual Studio shows them, and not in the Problems panel. As Microsoft's C# extension does by default. Changing it restarts the language server."
           },
           "csharpSolutionExplorer.languageServer.razor.enabled": {
             "type": "boolean",

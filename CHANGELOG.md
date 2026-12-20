@@ -13,11 +13,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   re-indent what the language server already indented. Older VS Code keeps the previous version
   of the extension.
 
+### Added
+
+- **Suggestions show as hints, as in Visual Studio.** Diagnostics of severity Information, such as
+  CA1822 (member can be static) or IDE0059 (unnecessary assignment), now show as faint dots instead
+  of a blue squiggle and stay out of the Problems panel, as Microsoft's C# extension does by
+  default. The new `csharpSolutionExplorer.languageServer.reportInformationAsHint` setting turns
+  this off.
+
+- **A note when a folder path holds `#` or `;`.** A .NET bug cuts such paths off for analyzers, so
+  rules such as IDE0130 (namespace does not match folder structure) stay silent there, also in
+  `dotnet build` and Visual Studio. The **C# Language Server** output channel now says so once,
+  with a link to the .NET issue.
+
 ### Fixed
 
 - **A debug session no longer ends before the program's last output arrived.** When the debugger
   quit right after a short program, the session could end while its last lines and exit code were
   still on the way, so the Debug Console missed them. Seen once on Windows.
+
+- The description of `csharpSolutionExplorer.languageServer.diagnosticsScope` named `openFiles` as
+  the default; the default is `fullSolution`.
 
 ## [0.18.0] - 2026-12-20
 

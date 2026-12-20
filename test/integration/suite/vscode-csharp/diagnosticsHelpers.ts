@@ -50,13 +50,14 @@ export type DiagnosticsScope = "openFiles" | "fullSolution" | "none";
 
 /**
  * Microsoft's version takes a compiler scope, an analyzer scope and `reportInformationAsHint`. This
- * extension has one setting, `diagnosticsScope`, that answers both Roslyn scope options alike. And
- * `reportInformationAsHint` is no server option but Microsoft's client turning Information into Hint
- * (src/lsptoolshost/diagnostics/diagnosticMiddleware.ts); this extension does not, so it behaves as
- * `false`. So only `scope` is taken here: a ported test stands for Microsoft's variant with both
- * scopes set to it and `reportInformationAsHint: false`.
+ * extension has one setting, `diagnosticsScope`, that answers both Roslyn scope options alike, so a
+ * ported test stands for Microsoft's variant with both scopes set to `scope`.
+ * `reportInformationAsHint` is this extension's setting of the same name.
  */
-export async function setDiagnosticSettings(options: { scope: DiagnosticsScope }): Promise<void> {
+export async function setDiagnosticSettings(options: {
+  scope: DiagnosticsScope;
+  reportInformationAsHint: boolean;
+}): Promise<void> {
   const config = vscode.workspace.getConfiguration("csharpSolutionExplorer.languageServer");
 
   // Restart the language server to ensure diagnostics are reported with the correct configuration.
@@ -68,11 +69,20 @@ export async function setDiagnosticSettings(options: { scope: DiagnosticsScope }
   // This extension restarts its server by itself on any change to a languageServer setting, so a
   // changed scope needs only the update; an unchanged one gets an explicit restart, as Microsoft's
   // helper always does one.
+  const scopeChanged = config.get<string>("diagnosticsScope") !== options.scope;
+  const hintChanged = config.get<boolean>("reportInformationAsHint") !== options.reportInformationAsHint;
   const restarted = waitForServerRestart(300_000);
-  if (config.get<string>("diagnosticsScope") === options.scope) {
+  if (!scopeChanged && !hintChanged) {
     void vscode.commands.executeCommand("csharpSolutionExplorer.languageServer.restart");
-  } else {
+  }
+  // Only what differs is written: each update restarts the server. Should both differ, the second
+  // restart may follow the awaited one; the callers poll for the expected diagnostics, so they
+  // simply wait for it.
+  if (scopeChanged) {
     await config.update("diagnosticsScope", options.scope, vscode.ConfigurationTarget.Workspace);
+  }
+  if (hintChanged) {
+    await config.update("reportInformationAsHint", options.reportInformationAsHint, vscode.ConfigurationTarget.Workspace);
   }
   await restarted;
 }
