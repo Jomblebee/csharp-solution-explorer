@@ -43,6 +43,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **Completions that change more than the typed word are applied.** Picking an `override`
+  (or another completion) that also adds a `using` or moves the cursor failed with "command
+  'roslyn.client.completionComplexEdit' not found" and inserted nothing. It is now applied in full.
+
 - **The Problems panel no longer stops filling up partway through a large solution.** With
   full-solution diagnostics, a project using a source generator such as `[GeneratedRegex]` made
   every request for the remaining diagnostics fail after the first minute, and after six failures
