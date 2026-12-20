@@ -11,6 +11,7 @@ const workspace = process.env.CSE_SHOT_WORKSPACE ?? "";
 const outDir = process.env.CSE_SHOT_OUT ?? "";
 const port = Number(process.env.CSE_SHOT_PORT ?? "9339");
 const sample = process.env.CSE_SHOT_SAMPLE ?? "";
+const walkthroughDir = process.env.CSE_SHOT_WALKTHROUGH ?? "";
 
 /**
  * Logical size of the window; captured at twice the pixels so the pictures stay sharp. Smaller than
@@ -107,6 +108,51 @@ async function capture(name: string): Promise<void> {
   console.log(`  captured ${name}.png`);
 }
 
+interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** Where the workbench parts matching `selectors` sit together, in logical pixels. */
+async function boxOf(selectors: string[]): Promise<Box> {
+  const result = await page.send<{ result: { value?: Box } }>("Runtime.evaluate", {
+    expression: `(() => {
+      const rects = ${JSON.stringify(selectors)}.map((s) => document.querySelector(s)).filter(Boolean)
+        .map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
+      if (rects.length === 0) return undefined;
+      const x = Math.min(...rects.map((r) => r.left)), y = Math.min(...rects.map((r) => r.top));
+      return { x, y, width: Math.max(...rects.map((r) => r.right)) - x, height: Math.max(...rects.map((r) => r.bottom)) - y };
+    })()`,
+    returnByValue: true,
+  });
+  const box = result.result.value;
+  if (!box) {
+    throw new Error(`None of ${selectors.join(", ")} is on screen`);
+  }
+  return box;
+}
+
+/**
+ * A cut-out for the walkthrough: the parts matching `selectors`, at most `maxWidth` × `maxHeight`
+ * logical pixels from their top left, or from `offsetY` below it. Saved at 1.2× so the walkthrough's narrow side shows it sharp
+ * without making the package heavy.
+ */
+async function cut(name: string, selectors: string[], maxWidth: number, maxHeight: number, offsetY = 0): Promise<void> {
+  await exec("notifications.clearAll");
+  await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: WIDTH - 40, y: HEIGHT - 120 });
+  await sleep(1_500);
+  const box = await boxOf(selectors);
+  const y = Math.max(box.y, TITLE_BAR) + offsetY;
+  const { data } = await page.send<{ data: string }>("Page.captureScreenshot", {
+    format: "png",
+    clip: { x: box.x, y, width: Math.min(box.width, maxWidth), height: Math.min(box.y + box.height - y, maxHeight), scale: 0.6 },
+  });
+  writeFileSync(path.join(walkthroughDir, `${name}.png`), Buffer.from(data, "base64"));
+  console.log(`  cut ${name}.png`);
+}
+
 async function key(name: string, code: number): Promise<void> {
   for (const type of ["keyDown", "keyUp"]) {
     await page.send("Input.dispatchKeyEvent", { type, key: name, code: name, windowsVirtualKeyCode: code });
@@ -197,7 +243,18 @@ async function hero(): Promise<void> {
   await exec("workbench.view.extension.csharp-solution-explorer-activitybar");
   await vscode.window.showTextDocument(editor.document);
   await capture("hero");
+  await cut("error-list", [".part.panel"], 1100, 330);
   await exec("workbench.action.closePanel");
+  await cut("solution", [".part.sidebar"], 400, 600);
+  // Member completion after `Tasks.` in the seeded method.
+  const active = vscode.window.activeTextEditor ?? editor;
+  const after = new vscode.Position(15, active.document.lineAt(15).text.indexOf("Tasks.") + "Tasks.".length);
+  active.selection = new vscode.Selection(after, after);
+  await exec("editor.action.triggerSuggest");
+  await sleep(3_000);
+  // From the method's signature down, so the list below the cursor fits.
+  await cut("intellisense", [".part.editor"], 820, 470, 230);
+  await exec("hideSuggestWidget");
   await exec("workbench.action.closeAllEditors");
   // The seeded error would stop the builds of the next scenes.
   const project = path.join("src", "TaskFlow.Domain", "Entities", "Project.cs");
@@ -229,6 +286,7 @@ async function debugging(): Promise<void> {
   await key("ArrowDown", 40);
   await key("ArrowRight", 39);
   await capture("debugging");
+  await cut("debugging", [".part.sidebar", ".part.editor"], 1000, 420);
   await vscode.debug.stopDebugging();
   vscode.debug.removeBreakpoints(vscode.debug.breakpoints);
   await exec("workbench.action.closePanel");
@@ -242,6 +300,7 @@ async function tests(): Promise<void> {
   await exec("csharpSolutionExplorer.showTestRunDashboard");
   await exec("workbench.action.closePanel");
   await capture("tests");
+  await cut("tests", [".part.editor"], 1200, 420);
   await exec("workbench.action.closeAllEditors");
 }
 
@@ -261,6 +320,7 @@ async function nuget(): Promise<void> {
     await sleep(10_000);
   }
   await capture("nuget");
+  await cut("nuget", [".part.editor"], 900, 480);
   await exec("workbench.action.closeAllEditors");
 }
 
