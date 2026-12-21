@@ -452,6 +452,34 @@
   headRow.addEventListener("contextmenu", openHeaderMenu);
 
   // ---- Filtering, order and groups ----
+  //
+  // A large repository brings tens of thousands of entries, so the work is split by what changes it:
+  // what only depends on the entries (each column's sort rank, the search text) is worked out once
+  // per batch of entries; the order once per sort; filters, toggles and groups then walk that order;
+  // and only the rows on screen are drawn (see Drawing).
+
+  /** Compares as Visual Studio sorts a column: numbers inside text by value, case ignored. */
+  const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+  /** The tie-breaker's order of paths, as `localeCompare` without options. */
+  const pathCollator = new Intl.Collator();
+
+  /** What depends on the entries alone; dropped when new entries arrive. */
+  let derived = newDerived();
+
+  function newDerived() {
+    return {
+      /** Each column's rank per entry index: comparing two entries compares two numbers. */
+      /** @type {Map<string, Float64Array>} */
+      ranks: new Map(),
+      /** Each entry's searchable text, lower-cased. */
+      /** @type {string[] | undefined} */
+      searchText: undefined,
+      /** The entry indices in the order of `sortKey`. */
+      /** @type {number[] | undefined} */
+      order: undefined,
+      sortKey: "",
+    };
+  }
 
   /** @param {Entry} entry @param {string} key */
   function valueOf(entry, key) {
@@ -461,68 +489,123 @@
     return String(/** @type {any} */ (entry)[key] ?? "");
   }
 
-  /** @param {Entry} entry */
-  function inScope(entry) {
-    switch (state.scope) {
-      case "open":
-        return scope.openFiles.includes(entry.uri);
-      case "project":
-        return scope.activeProject !== undefined && entry.project === scope.activeProject;
-      case "document":
-        return entry.uri === scope.activeFile;
-      case "changed":
-        return scope.changedFiles.includes(entry.uri);
-      default:
-        return true;
+  /**
+   * Each entry's rank in a column: equal values (for the collator) share a rank, so sorting by ranks
+   * gives the same order as comparing the texts, at the cost of sorting each distinct value once.
+   *
+   * @param {string} column
+   */
+  function ranks(column) {
+    let result = derived.ranks.get(column);
+    if (result) {
+      return result;
     }
-  }
-
-  /** @param {Entry} entry */
-  function matchesSearch(entry) {
-    const term = state.search.trim().toLowerCase();
-    if (!term) {
-      return true;
+    result = new Float64Array(entries.length);
+    if (column === "severity") {
+      entries.forEach((entry, i) => (result[i] = SEVERITY_RANK[entry.severity]));
+    } else if (column === "line" || column === "column") {
+      entries.forEach((entry, i) => (result[i] = entry[column]));
+    } else {
+      const compare = column === "\u0000path" ? pathCollator.compare : collator.compare;
+      const values = entries.map((entry) => (column === "\u0000path" ? entry.fsPath : valueOf(entry, column)));
+      const distinct = [...new Set(values)].sort(compare);
+      /** @type {Map<string, number>} */
+      const rankOf = new Map();
+      let rank = 0;
+      distinct.forEach((value, i) => {
+        if (i > 0 && compare(distinct[i - 1], value) !== 0) {
+          rank++;
+        }
+        rankOf.set(value, rank);
+      });
+      values.forEach((value, i) => (result[i] = /** @type {number} */ (rankOf.get(value))));
     }
-    return [entry.code, entry.description, entry.project, entry.file, entry.category, entry.tool, entry.path, String(entry.line)].some(
-      (text) => text.toLowerCase().includes(term),
-    );
+    derived.ranks.set(column, result);
+    return result;
   }
 
   /**
-   * The rows scope, search and the column filters leave (all filters but `except`'s): the severity
-   * toggles' counts and a column filter's values come from these, as in Visual Studio.
+   * The entry indices in the order the user chose: the extension's (Visual Studio's) order without a
+   * sort, otherwise by the sort keys, then by path and line. Kept until the sort or the entries change.
+   */
+  function sortedOrder() {
+    const sortKey = JSON.stringify(state.sorts);
+    if (derived.order && derived.sortKey === sortKey) {
+      return derived.order;
+    }
+    const order = entries.map((_, i) => i);
+    if (state.sorts.length > 0) {
+      const keys = state.sorts.map(({ column, descending }) => ({ rank: ranks(column), sign: descending ? -1 : 1 }));
+      const pathRank = ranks("\u0000path");
+      const lineRank = ranks("line");
+      order.sort((a, b) => {
+        for (const { rank, sign } of keys) {
+          const result = rank[a] - rank[b];
+          if (result !== 0) {
+            return sign * result;
+          }
+        }
+        return pathRank[a] - pathRank[b] || lineRank[a] - lineRank[b];
+      });
+    }
+    derived.order = order;
+    derived.sortKey = sortKey;
+    return order;
+  }
+
+  function searchTexts() {
+    if (!derived.searchText) {
+      derived.searchText = entries.map((entry) =>
+        [entry.code, entry.description, entry.project, entry.file, entry.category, entry.tool, entry.path, String(entry.line)].join("\u0001").toLowerCase(),
+      );
+    }
+    return derived.searchText;
+  }
+
+  /**
+   * A test for the rows scope, search and the column filters leave (all filters but `except`'s): the
+   * severity toggles' counts and a column filter's values come from these, as in Visual Studio.
    *
    * @param {string} [except]
+   * @returns {(index: number) => boolean}
    */
-  function filtered(except) {
-    return entries.filter(
-      (entry) =>
-        inScope(entry) &&
-        matchesSearch(entry) &&
-        Object.entries(state.hidden).every(([key, values]) => key === except || !values.includes(valueOf(entry, key))),
-    );
-  }
-
-  /** @param {Entry} a @param {Entry} b @param {string} column */
-  function compareBy(a, b, column) {
-    if (column === "severity") {
-      return SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity];
-    }
-    if (column === "line" || column === "column") {
-      return a[column] - b[column];
-    }
-    return valueOf(a, column).localeCompare(valueOf(b, column), undefined, { numeric: true, sensitivity: "base" });
-  }
-
-  /** @param {Entry} a @param {Entry} b */
-  function compare(a, b) {
-    for (const { column, descending } of state.sorts) {
-      const result = compareBy(a, b, column);
-      if (result !== 0) {
-        return descending ? -result : result;
+  function filter(except) {
+    const term = state.search.trim().toLowerCase();
+    const texts = term ? searchTexts() : [];
+    const hidden = Object.entries(state.hidden)
+      .filter(([key, values]) => key !== except && values.length > 0)
+      .map(([key, values]) => ({ key, values: new Set(values) }));
+    const openFiles = new Set(scope.openFiles);
+    const changedFiles = new Set(scope.changedFiles);
+    /** @param {Entry} entry */
+    const inScope = (entry) => {
+      switch (state.scope) {
+        case "open":
+          return openFiles.has(entry.uri);
+        case "project":
+          return scope.activeProject !== undefined && entry.project === scope.activeProject;
+        case "document":
+          return entry.uri === scope.activeFile;
+        case "changed":
+          return changedFiles.has(entry.uri);
+        default:
+          return true;
       }
-    }
-    return a.fsPath.localeCompare(b.fsPath) || a.line - b.line;
+    };
+    return (index) => {
+      const entry = entries[index];
+      return (
+        inScope(entry) &&
+        (!term || texts[index].includes(term)) &&
+        hidden.every(({ key, values }) => !values.has(valueOf(entry, key)))
+      );
+    };
+  }
+
+  /** @param {string} [except] */
+  function filtered(except) {
+    const keep = filter(except);
+    return entries.filter((_, i) => keep(i));
   }
 
   /**
@@ -537,28 +620,176 @@
     const byValue = new Map();
     for (const row of rows) {
       const value = valueOf(row, state.groupBy);
-      const list = byValue.get(value) ?? [];
-      list.push(row);
-      byValue.set(value, list);
+      const list = byValue.get(value);
+      if (list) {
+        list.push(row);
+      } else {
+        byValue.set(value, [row]);
+      }
     }
     const values = [...byValue.keys()];
     if (state.groupBy === "severity") {
       values.sort((a, b) => ["Error", "Warning", "Message"].indexOf(a) - ["Error", "Warning", "Message"].indexOf(b));
     } else {
       // Rows without a value (no project, no code) last, as "(none)".
-      values.sort((a, b) => Number(a === "") - Number(b === "") || a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" }));
+      values.sort((a, b) => Number(a === "") - Number(b === "") || collator.compare(a, b));
     }
     return values.map((value) => ({ key: `${state.groupBy}:${value}`, value, rows: byValue.get(value) ?? [] }));
   }
 
   // ---- Drawing ----
+  //
+  // The table holds only the rows on screen and a few around them, between two spacer rows as tall
+  // as the rows above and below: scrolling draws the next ones. `items` is everything the list
+  // shows, in order, and `tops` where each item starts.
+
+  /** Heights from main.css (tbody tr, tbody tr.group); measured again after drawing. */
+  let entryHeight = 22;
+  let groupHeight = 24;
+  /** Rows drawn above and below the visible ones, so a fast scroll shows no gap. */
+  const OVERSCAN = 20;
+
+  /** @typedef {{ group: { key: string, value: string, rows: Entry[] }, collapsed: boolean }} GroupItem */
+  /** @type {(Entry | GroupItem)[]} */
+  let items = [];
+  /** Where each item starts, and the total height last. */
+  /** @type {Float64Array} */
+  let tops = new Float64Array(1);
+  /** The items drawn, as [first, end). */
+  let drawn = { first: 0, end: 0 };
+  /** The columns the header was built for. */
+  let headerColumns = "";
+
+  /** @param {Entry | GroupItem} item @returns {item is GroupItem} */
+  const isGroup = (item) => "group" in item;
+
+  function layout() {
+    tops = new Float64Array(items.length + 1);
+    for (let i = 0; i < items.length; i++) {
+      tops[i + 1] = tops[i] + (isGroup(items[i]) ? groupHeight : entryHeight);
+    }
+  }
+
+  /** The first item whose bottom is below `y`. @param {number} y */
+  function itemAt(y) {
+    let low = 0;
+    let high = items.length;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      if (tops[middle + 1] <= y) {
+        low = middle + 1;
+      } else {
+        high = middle;
+      }
+    }
+    return low;
+  }
+
+  /** The header's height, which the table's first row starts below. */
+  function headerHeight() {
+    return headRow.getBoundingClientRect().height || 24;
+  }
+
+  /**
+   * Draws the items in view (and OVERSCAN around them); `force` draws them again even when the same
+   * ones are drawn, after the rows changed.
+   *
+   * @param {boolean} force
+   */
+  function drawWindow(force) {
+    // Below the sticky header the rows from `scrollTop` on are in view.
+    const viewTop = scroller.scrollTop;
+    const viewBottom = viewTop + Math.max(scroller.clientHeight - headerHeight(), 200);
+    const first = Math.max(0, itemAt(viewTop) - OVERSCAN);
+    const end = Math.min(items.length, itemAt(viewBottom) + 1 + OVERSCAN);
+    if (!force && first === drawn.first && end === drawn.end) {
+      return;
+    }
+    drawn = { first, end };
+    const span = columns().length;
+    const fragment = document.createDocumentFragment();
+    // The height through the style object, not a style attribute: the webview's CSP blocks those.
+    const spacer = (/** @type {number} */ height) => {
+      const tr = el("tr", { class: "spacer", "aria-hidden": "true" }, [el("td", { colspan: String(span) })]);
+      tr.style.height = `${height}px`;
+      return tr;
+    };
+    if (tops[first] > 0) {
+      fragment.appendChild(spacer(tops[first]));
+    }
+    for (let i = first; i < end; i++) {
+      const item = items[i];
+      const tr = isGroup(item) ? groupRow(item.group, item.collapsed, span) : row(item);
+      tr.setAttribute("aria-rowindex", String(i + 2));
+      fragment.appendChild(tr);
+    }
+    if (tops[items.length] > tops[end]) {
+      fragment.appendChild(spacer(tops[items.length] - tops[end]));
+    }
+    body.replaceChildren(fragment);
+    table.setAttribute("aria-rowcount", String(items.length + 1));
+    measureRows();
+  }
+
+  /** Takes the rows' real heights (a larger font makes them taller) and lays out again if they differ. */
+  function measureRows() {
+    const entryRow = /** @type {HTMLElement | null} */ (body.querySelector("tr[data-id]"));
+    const groupRowEl = /** @type {HTMLElement | null} */ (body.querySelector("tr.group"));
+    const entryReal = entryRow ? entryRow.getBoundingClientRect().height : entryHeight;
+    const groupReal = groupRowEl ? groupRowEl.getBoundingClientRect().height : groupHeight;
+    if ((entryReal > 0 && Math.abs(entryReal - entryHeight) > 0.5) || (groupReal > 0 && Math.abs(groupReal - groupHeight) > 0.5)) {
+      entryHeight = entryReal || entryHeight;
+      groupHeight = groupReal || groupHeight;
+      layout();
+      drawWindow(true);
+    }
+  }
+
+  let scrollFrame = 0;
+  scroller.addEventListener("scroll", () => {
+    if (!scrollFrame) {
+      scrollFrame = requestAnimationFrame(() => {
+        scrollFrame = 0;
+        drawWindow(false);
+      });
+    }
+  });
+  window.addEventListener("resize", () => drawWindow(false));
+
+  /** Builds the header when the columns changed; marks the sort and the filters every time. */
+  function updateHeader() {
+    const keys = columns()
+      .map((column) => column.key)
+      .join(",");
+    if (keys !== headerColumns) {
+      headerColumns = keys;
+      buildHeader();
+    }
+    for (const th of headRow.children) {
+      const key = /** @type {HTMLElement} */ (th).dataset.column;
+      const index = state.sorts.findIndex((sort) => sort.column === key);
+      const sort = state.sorts[index];
+      th.setAttribute("aria-sort", sort ? (sort.descending ? "descending" : "ascending") : "none");
+      const mark = sort ? `${sort.descending ? "▼" : "▲"}${state.sorts.length > 1 ? index + 1 : ""}` : "";
+      /** @type {HTMLElement} */ (th.querySelector(".sort-mark")).textContent = mark;
+      th.querySelector(".filter")?.classList.toggle("active", Boolean(key && state.hidden[key]));
+    }
+  }
 
   function render() {
-    buildHeader();
-    const candidates = filtered();
+    updateHeader();
+    const keep = filter();
     const counts = { error: 0, warning: 0, message: 0 };
-    for (const entry of candidates) {
-      counts[entry.severity]++;
+    /** @type {Entry[]} */
+    const rows = [];
+    for (const index of sortedOrder()) {
+      if (keep(index)) {
+        const entry = entries[index];
+        counts[entry.severity]++;
+        if (state.show[entry.severity]) {
+          rows.push(entry);
+        }
+      }
     }
     for (const severity of /** @type {const} */ (["error", "warning", "message"])) {
       const n = counts[severity];
@@ -569,44 +800,31 @@
       toggle.title = `${state.show[severity] ? "Hide" : "Show"} ${word.toLowerCase()}`;
     }
     clearFilters.hidden = Object.keys(state.hidden).length === 0;
-    for (const th of headRow.children) {
-      const key = /** @type {HTMLElement} */ (th).dataset.column;
-      const index = state.sorts.findIndex((sort) => sort.column === key);
-      const sort = state.sorts[index];
-      th.setAttribute("aria-sort", sort ? (sort.descending ? "descending" : "ascending") : "none");
-      const mark = sort ? `${sort.descending ? "▼" : "▲"}${state.sorts.length > 1 ? index + 1 : ""}` : "";
-      /** @type {HTMLElement} */ (th.querySelector(".sort-mark")).textContent = mark;
-      th.querySelector(".filter")?.classList.toggle("active", Boolean(key && state.hidden[key]));
-    }
 
-    let rows = candidates.filter((entry) => state.show[entry.severity]);
-    if (state.sorts.length > 0) {
-      rows = [...rows].sort(compare);
-    }
-    const fragment = document.createDocumentFragment();
-    const span = columns().length;
     if (state.groupBy === "none") {
       shown = rows;
-      for (const entry of rows) {
-        fragment.appendChild(row(entry));
-      }
+      items = rows;
     } else {
       shown = [];
+      items = [];
       const collapsed = new Set(state.collapsed);
       for (const group of groups(rows)) {
         const isCollapsed = collapsed.has(group.key);
-        fragment.appendChild(groupRow(group.key, group.value, group.rows, isCollapsed, span));
+        items.push({ group, collapsed: isCollapsed });
         if (!isCollapsed) {
           for (const entry of group.rows) {
             shown.push(entry);
-            fragment.appendChild(row(entry));
+            items.push(entry);
           }
         }
       }
     }
-    const visible = new Set(shown.map((entry) => entry.id));
-    selected = new Set([...selected].filter((id) => visible.has(id)));
-    body.replaceChildren(fragment);
+    if (selected.size > 0) {
+      const visible = new Set(shown.map((entry) => entry.id));
+      selected = new Set([...selected].filter((id) => visible.has(id)));
+    }
+    layout();
+    drawWindow(true);
     empty.textContent = emptyText();
     empty.hidden = rows.length > 0;
   }
@@ -630,9 +848,9 @@
   /**
    * A group's header row, as Visual Studio's: "Project: TaskFlow.Domain (3)"; a click folds it.
    *
-   * @param {string} key @param {string} value @param {Entry[]} rows @param {boolean} isCollapsed @param {number} span
+   * @param {{ key: string, value: string, rows: Entry[] }} group @param {boolean} isCollapsed @param {number} span
    */
-  function groupRow(key, value, rows, isCollapsed, span) {
+  function groupRow({ key, value, rows }, isCollapsed, span) {
     const label = /** @type {Record<string, string>} */ (GROUP_LABELS)[state.groupBy] || state.groupBy;
     const counts = { error: 0, warning: 0, message: 0 };
     for (const entry of rows) {
@@ -748,9 +966,19 @@
     postSelection();
   }
 
-  /** @param {string} id */
+  /** Scrolls the row into view; only the rows on screen exist, so it goes by the row's place. @param {string} id */
   function reveal(id) {
-    body.querySelector(`tr[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest" });
+    const index = items.findIndex((item) => !isGroup(item) && item.id === id);
+    if (index < 0) {
+      return;
+    }
+    const view = scroller.clientHeight - headerHeight();
+    if (tops[index] < scroller.scrollTop) {
+      scroller.scrollTop = tops[index];
+    } else if (tops[index + 1] > scroller.scrollTop + view) {
+      scroller.scrollTop = tops[index + 1] - view;
+    }
+    drawWindow(false);
   }
 
   /** @param {EventTarget | null} target */
@@ -832,6 +1060,8 @@
     const message = event.data;
     if (message.type === "entries") {
       entries = message.entries;
+      // Ranks, search texts and the order belong to the old entries.
+      derived = newDerived();
       source = message.source;
       sourceSelect.value = source;
       render();

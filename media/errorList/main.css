@@ -240,6 +240,16 @@ tbody tr.selected {
   background: var(--vscode-list-activeSelectionBackground);
 }
 
+/* Stands in for the rows above and below the ones drawn (main.js draws only those on screen). */
+tbody tr.spacer,
+tbody tr.spacer:hover {
+  background: none;
+}
+
+tbody tr.spacer td {
+  padding: 0;
+}
+
 tbody td {
   padding: 0 6px;
   white-space: nowrap;

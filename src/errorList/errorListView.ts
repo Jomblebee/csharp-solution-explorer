@@ -238,11 +238,18 @@ export class ErrorListView implements vscode.WebviewViewProvider, vscode.Disposa
   /** The diagnostics of the chosen source, as Visual Studio's Build + IntelliSense / Build Only / IntelliSense Only. */
   private read(): RawProblem[] {
     const problems: RawProblem[] = [];
+    // A file's URI text and folder once per file, not per diagnostic: a file can have hundreds.
+    const files = new Map<vscode.Uri, { uri: string; fsPath: string; folder: string }>();
     const add = (uri: vscode.Uri, diagnostic: vscode.Diagnostic, fromBuild: boolean): void => {
       const code = diagnostic.code;
+      let file = files.get(uri);
+      if (!file) {
+        file = { uri: uri.toString(), fsPath: uri.fsPath, folder: folderOf(uri) };
+        files.set(uri, file);
+      }
       problems.push({
-        uri: uri.toString(),
-        fsPath: uri.fsPath,
+        uri: file.uri,
+        fsPath: file.fsPath,
         severity: diagnostic.severity,
         code: typeof code === "object" ? String(code.value) : code === undefined ? undefined : String(code),
         codeHref: typeof code === "object" ? code.target.toString() : undefined,
@@ -251,7 +258,7 @@ export class ErrorListView implements vscode.WebviewViewProvider, vscode.Disposa
         character: diagnostic.range.start.character,
         fromBuild,
         tool: diagnostic.source,
-        folder: folderOf(uri),
+        folder: file.folder,
       });
     };
     if (this.source === "build") {
