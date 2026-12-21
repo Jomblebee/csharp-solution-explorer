@@ -143,34 +143,79 @@ export function category(code: string): string {
   return n >= 3000 && n < 6000 ? "Security" : "";
 }
 
-/** Builds the rows; `projectOf` names the project a file belongs to (empty outside every project). */
+/**
+ * A short, stable name for a problem's key: two 32-bit FNV-1a hashes, so an id is 13 characters
+ * instead of the key's path and message, which the list sends to its webview tens of thousands of
+ * times.
+ */
+export function shortId(key: string): string {
+  let a = 0x811c9dc5;
+  let b = 0x01000193 ^ 0x5bd1e995;
+  for (let i = 0; i < key.length; i++) {
+    const c = key.charCodeAt(i);
+    a = Math.imul(a ^ c, 0x01000193);
+    b = Math.imul(b ^ c, 0x5bd1e995);
+  }
+  return (a >>> 0).toString(36).padStart(7, "0") + (b >>> 0).toString(36).padStart(7, "0");
+}
+
+/**
+ * Builds the rows; `projectOf` names the project a file belongs to (empty outside every project).
+ * What depends only on the file (project, name) or only on the code (help page, category) is worked
+ * out once per file and per code: a large repository has tens of thousands of entries in far fewer
+ * files.
+ */
 export function toEntries(problems: RawProblem[], projectOf: (fsPath: string) => string | undefined): ErrorListEntry[] {
   // An id names the problem, not its place in the list, so the selection stays on it when the list
   // refreshes; the same problem twice (rare) counts up.
   const seen = new Map<string, number>();
+  /** The key each id was given to, so two keys with the same hash still get different ids. */
+  const keyOfId = new Map<string, string>();
+  const files = new Map<string, { project: string; file: string; isCSharp: boolean }>();
+  const codes = new Map<string, { helpUrl?: string; category: string }>();
   return problems.map((problem) => {
     const severity = toSeverity(problem.severity);
     const code = problem.code ?? "";
+    let file = files.get(problem.fsPath);
+    if (!file) {
+      file = {
+        project: projectOf(problem.fsPath) ?? "",
+        file: path.basename(problem.fsPath),
+        isCSharp: problem.fsPath.toLowerCase().endsWith(".cs"),
+      };
+      files.set(problem.fsPath, file);
+    }
+    const codeKey = `${code}\u0000${problem.codeHref ?? ""}`;
+    let rule = codes.get(codeKey);
+    if (!rule) {
+      rule = { helpUrl: code ? helpUrl(code, problem.codeHref) : undefined, category: code ? category(code) : "" };
+      codes.set(codeKey, rule);
+    }
     const key = [problem.uri, problem.line, problem.character, code, problem.severity, problem.fromBuild ? "b" : "l", problem.message].join("\u0000");
     const count = seen.get(key) ?? 0;
     seen.set(key, count + 1);
+    let id = shortId(count === 0 ? key : `${key}\u0000${count}`);
+    for (let n = 1; keyOfId.has(id) && keyOfId.get(id) !== key; n++) {
+      id = shortId(`${key}\u0000${count}\u0000${n}`);
+    }
+    keyOfId.set(id, key);
     return {
-      id: count === 0 ? key : `${key}\u0000${count}`,
+      id,
       severity,
       code,
-      helpUrl: code ? helpUrl(code, problem.codeHref) : undefined,
+      helpUrl: rule.helpUrl,
       description: problem.message,
-      project: projectOf(problem.fsPath) ?? "",
-      file: path.basename(problem.fsPath),
+      project: file.project,
+      file: file.file,
       fsPath: problem.fsPath,
       uri: problem.uri,
       line: problem.line + 1,
       column: problem.character + 1,
-      category: code ? category(code) : "",
+      category: rule.category,
       tool: problem.fromBuild ? "MSBuild" : (problem.tool ?? ""),
       path: problem.folder,
       fromBuild: problem.fromBuild,
-      canSuppress: severity !== "error" && code !== "" && problem.fsPath.toLowerCase().endsWith(".cs"),
+      canSuppress: severity !== "error" && code !== "" && file.isCSharp,
     };
   });
 }

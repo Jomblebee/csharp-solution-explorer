@@ -168,4 +168,32 @@ describe("entry ids", () => {
     const twice = toEntries([problem({}), problem({})], () => "App");
     assert.notEqual(twice[0].id, twice[1].id);
   });
+
+  it("are short, whatever the path and message (the list sends tens of thousands of them)", () => {
+    const [entry] = toEntries([problem({ message: "x".repeat(500), fsPath: `/repo/${"deep/".repeat(40)}File.cs` })], () => "App");
+    assert.equal(entry.id.length, 14);
+  });
+
+  it("stay unique across many problems", () => {
+    const many = Array.from({ length: 20000 }, (_, i) => problem({ line: i % 400, message: `message ${i}` }));
+    const ids = new Set(toEntries(many, () => "App").map((entry) => entry.id));
+    assert.equal(ids.size, many.length);
+  });
+});
+
+describe("toEntries in a large repository", () => {
+  it("asks for a file's project once, however many problems the file has", () => {
+    const asked: string[] = [];
+    const problems = [
+      ...Array.from({ length: 50 }, (_, i) => problem({ line: i })),
+      ...Array.from({ length: 50 }, (_, i) => problem({ line: i, fsPath: "/repo/src/Lib/Util.cs", uri: "file:///repo/src/Lib/Util.cs" })),
+    ];
+    const entries = toEntries(problems, (fsPath) => {
+      asked.push(fsPath);
+      return fsPath.includes("/Lib/") ? "Lib" : "App";
+    });
+    assert.deepEqual(asked, ["/repo/src/App/Program.cs", "/repo/src/Lib/Util.cs"]);
+    assert.equal(entries[0].project, "App");
+    assert.equal(entries[99].project, "Lib");
+  });
 });
