@@ -19,12 +19,12 @@ import { timed } from "../../shared/perfStats.js";
 import {
   changedKeys,
   describeCount,
-  MarkerProblem,
+  FileProblems,
   MarkerProject,
-  nestedProblems,
+  nestedFileProblems,
   ProblemCount,
   projectFinder,
-  rollUpProblems,
+  rollUpFileProblems,
 } from "./problemRollup.js";
 
 /** Diagnostics arrive in bursts (a build, a full-solution analysis): count once per burst. */
@@ -200,26 +200,31 @@ export class ProblemMarkerProvider implements vscode.FileDecorationProvider, vsc
 
   private recountNow(): void {
     this.recountTimer = undefined;
-    const problems: MarkerProblem[] = [];
+    // Counted per file first: a large repository has tens of thousands of problems in far fewer
+    // files, and each file is then looked up (project, nesting) once.
+    const files: FileProblems[] = [];
     const ownProblemKeys = new Set<string>();
     for (const [uri, diagnostics] of vscode.languages.getDiagnostics()) {
       if (uri.scheme !== "file") {
         continue;
       }
+      let errors = 0;
+      let warnings = 0;
       for (const diagnostic of diagnostics) {
         if (diagnostic.severity === vscode.DiagnosticSeverity.Error) {
-          problems.push({ fsPath: uri.fsPath, severity: "error" });
+          errors++;
         } else if (diagnostic.severity === vscode.DiagnosticSeverity.Warning) {
-          problems.push({ fsPath: uri.fsPath, severity: "warning" });
-        } else {
-          continue;
+          warnings++;
         }
+      }
+      if (errors + warnings > 0) {
+        files.push({ fsPath: uri.fsPath, errors, warnings });
         ownProblemKeys.add(uri.toString());
       }
     }
-    const counts = rollUpProblems(this.projects, problems);
+    const counts = rollUpFileProblems(this.projects, files);
     const nestedCounts = new Map<string, ProblemCount>();
-    for (const [fsPath, count] of nestedProblems(problems, nestingParents())) {
+    for (const [fsPath, count] of nestedFileProblems(files, nestingParents())) {
       nestedCounts.set(this.remember(vscode.Uri.file(fsPath)), count);
     }
     // A file whose own problems came or went changes its badge too.

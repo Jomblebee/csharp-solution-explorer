@@ -25,6 +25,29 @@ export interface ProblemCount {
   warnings: number;
 }
 
+/** A file's errors and warnings, counted once per file rather than once per problem. */
+export interface FileProblems extends ProblemCount {
+  fsPath: string;
+}
+
+/** Adds up the problems per file, so the roll-ups below look each file up once. */
+export function problemsPerFile(problems: MarkerProblem[]): FileProblems[] {
+  const byFile = new Map<string, FileProblems>();
+  for (const problem of problems) {
+    let file = byFile.get(problem.fsPath);
+    if (!file) {
+      file = { fsPath: problem.fsPath, errors: 0, warnings: 0 };
+      byFile.set(problem.fsPath, file);
+    }
+    if (problem.severity === "error") {
+      file.errors++;
+    } else {
+      file.warnings++;
+    }
+  }
+  return [...byFile.values()];
+}
+
 /**
  * Counts the problems per project, solution folder and solution. A problem belongs to the project
  * whose directory holds the file most deeply, so a project nested in another project's folder takes
@@ -35,26 +58,42 @@ export function rollUpProblems(
   problems: MarkerProblem[],
   ignoreCase = process.platform === "win32",
 ): Map<string, ProblemCount> {
+  return rollUpFileProblems(projects, problemsPerFile(problems), ignoreCase);
+}
+
+/** `rollUpProblems` for problems already counted per file: one project lookup per file. */
+export function rollUpFileProblems(
+  projects: MarkerProject[],
+  files: FileProblems[],
+  ignoreCase = process.platform === "win32",
+): Map<string, ProblemCount> {
   const ownerOf = projectFinder(projects, ignoreCase);
   const counts = new Map<string, ProblemCount>();
-  const add = (key: string, severity: MarkerProblem["severity"]): void => {
-    const count = counts.get(key) ?? { errors: 0, warnings: 0 };
-    if (severity === "error") {
-      count.errors++;
+  const add = (key: string, file: FileProblems): void => {
+    const count = counts.get(key);
+    if (count) {
+      count.errors += file.errors;
+      count.warnings += file.warnings;
     } else {
-      count.warnings++;
+      counts.set(key, { errors: file.errors, warnings: file.warnings });
     }
-    counts.set(key, count);
   };
+  // The nodes above a project, each once even when the solution lists a folder twice.
+  const above = new Map<MarkerProject, string[]>();
 
-  for (const problem of problems) {
-    const owner = ownerOf(problem.fsPath);
+  for (const file of files) {
+    const owner = ownerOf(file.fsPath);
     if (!owner) {
       continue;
     }
-    add(owner.key, problem.severity);
-    for (const container of new Set(owner.containers)) {
-      add(container, problem.severity);
+    add(owner.key, file);
+    let containers = above.get(owner);
+    if (!containers) {
+      containers = [...new Set(owner.containers)];
+      above.set(owner, containers);
+    }
+    for (const container of containers) {
+      add(container, file);
     }
   }
   return counts;
@@ -93,17 +132,22 @@ export function nestedProblems(
   problems: MarkerProblem[],
   parentOf: (fsPath: string) => string | undefined,
 ): Map<string, ProblemCount> {
+  return nestedFileProblems(problemsPerFile(problems), parentOf);
+}
+
+/** `nestedProblems` for problems already counted per file: `parentOf` is asked once per file. */
+export function nestedFileProblems(
+  files: FileProblems[],
+  parentOf: (fsPath: string) => string | undefined,
+): Map<string, ProblemCount> {
   const counts = new Map<string, ProblemCount>();
-  for (const problem of problems) {
-    const seen = new Set<string>([problem.fsPath]);
-    for (let parent = parentOf(problem.fsPath); parent !== undefined && !seen.has(parent); parent = parentOf(parent)) {
+  for (const file of files) {
+    const seen = new Set<string>([file.fsPath]);
+    for (let parent = parentOf(file.fsPath); parent !== undefined && !seen.has(parent); parent = parentOf(parent)) {
       seen.add(parent);
       const count = counts.get(parent) ?? { errors: 0, warnings: 0 };
-      if (problem.severity === "error") {
-        count.errors++;
-      } else {
-        count.warnings++;
-      }
+      count.errors += file.errors;
+      count.warnings += file.warnings;
       counts.set(parent, count);
     }
   }
