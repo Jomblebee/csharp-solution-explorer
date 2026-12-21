@@ -15,7 +15,7 @@ import * as vscode from "vscode";
 import { buildPanelHtml } from "../shared/webviewHtml.js";
 import { isBuildDiagnostic, lastBuildProblems } from "../solutionExplorer/buildProblems/buildProblems.js";
 import { watchChangedFiles } from "./changedFiles.js";
-import { CopyColumn, copyText, countEntries, EntrySource, ErrorListEntry, inDefaultOrder, RawProblem, toEntries } from "./errorListEntries.js";
+import { CopyColumn, copyText, countEntries, EntrySource, ErrorListEntry, inDefaultOrder, packEntries, RawProblem, toEntries } from "./errorListEntries.js";
 import { quickFix, quickFixesFor } from "./quickFix.js";
 import { RuleSeverity, setSeverity, suppress } from "./suppress.js";
 import { count, timed } from "../shared/perfStats.js";
@@ -94,7 +94,7 @@ export class ErrorListView implements vscode.WebviewViewProvider, vscode.Disposa
       extensionUri: this.context.extensionUri,
       title: "Error List",
       styles: ["errorList/main.css"],
-      scripts: ["shared/dom.js", "errorList/main.js"],
+      scripts: ["shared/dom.js", "errorList/packedEntries.js", "errorList/main.js"],
     });
     view.webview.onDidReceiveMessage((message: Incoming) => this.handle(message), null, this.subscriptions);
     view.onDidDispose(() => (this.view = undefined), null, this.subscriptions);
@@ -399,7 +399,12 @@ export class ErrorListView implements vscode.WebviewViewProvider, vscode.Disposa
   }
 
   private post(): void {
-    void this.view?.webview.postMessage({ type: "entries", entries: this.entries, source: this.source });
+    if (!this.view) {
+      return;
+    }
+    // Packed: the same paths and help pages tens of thousands of times would take VS Code a tenth
+    // of a second to serialize on every change.
+    void this.view.webview.postMessage({ type: "entries", packed: packEntries(this.entries), source: this.source });
   }
 
   /** What the scopes Open Documents, Current Project and Current Document need to know. */

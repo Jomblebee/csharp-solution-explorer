@@ -112,9 +112,46 @@
     return entries;
   }
 
+  /**
+   * Packs entries as the extension does (packEntries in src/errorList/errorListEntries.ts, whose unit
+   * test checks that media/errorList/packedEntries.js unpacks them unchanged).
+   */
+  function pack(/** @type {any[]} */ entries) {
+    /** @type {any[][]} */ const files = [];
+    /** @type {any[][]} */ const rules = [];
+    /** @type {string[]} */ const tools = [];
+    const index = (/** @type {Map<string, number>} */ map, /** @type {string} */ key, /** @type {any[]} */ list, /** @type {any} */ value) => {
+      let i = map.get(key);
+      if (i === undefined) {
+        i = list.push(value) - 1;
+        map.set(key, i);
+      }
+      return i;
+    };
+    const fileIndex = new Map();
+    const ruleIndex = new Map();
+    const toolIndex = new Map();
+    const severity = { error: 0, warning: 1, message: 2 };
+    /** @type {any[]} */ const rows = [];
+    for (const e of entries) {
+      rows.push(
+        e.id,
+        index(fileIndex, `${e.uri}\u0000${e.project}\u0000${e.path}`, files, [e.uri, e.fsPath, e.file, e.project, e.path]),
+        index(ruleIndex, `${e.code}\u0000${e.helpUrl ?? ""}\u0000${e.category}`, rules, [e.code, e.helpUrl ?? null, e.category]),
+        index(toolIndex, e.tool, tools, e.tool),
+        /** @type {any} */ (severity)[e.severity],
+        e.line,
+        e.column,
+        e.description,
+        (e.fromBuild ? 1 : 0) | (e.canSuppress ? 2 : 0),
+      );
+    }
+    return { files, rules, tools, rows };
+  }
+
   /** Hands entries to the list as the extension does, synchronously, so the step can be timed. */
   function sendEntries(/** @type {any[]} */ entries) {
-    window.dispatchEvent(new MessageEvent("message", { data: { type: "entries", entries, source: "all" } }));
+    window.dispatchEvent(new MessageEvent("message", { data: { type: "entries", packed: pack(entries), source: "all" } }));
   }
 
   const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));

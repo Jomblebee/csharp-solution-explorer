@@ -7,6 +7,7 @@ import {
   defaultOrder,
   helpUrl,
   inDefaultOrder,
+  packEntries,
   pragmaLines,
   RawProblem,
   toEntries,
@@ -207,6 +208,37 @@ describe("inDefaultOrder", () => {
 
   it("leaves out files without entries", () => {
     assert.deepEqual(inDefaultOrder([[], []]), []);
+  });
+});
+
+describe("packEntries", () => {
+  it("sends each file and rule once, and the webview unpacks exactly the entries", async () => {
+    // A webview script without types: it puts its functions on globalThis.
+    const script: string = "../../media/errorList/packedEntries.js";
+    await import(script);
+    const { unpackEntries } = (globalThis as unknown as { CseErrorListPacked: { unpackEntries: (packed: unknown) => unknown[] } })
+      .CseErrorListPacked;
+    const entries = toEntries(
+      [
+        problem({}),
+        problem({ severity: 1, code: "CA1822", line: 9, tool: "csharp" }),
+        problem({ severity: 2, code: "", line: 3, fromBuild: true, message: "no code" }),
+        problem({ severity: 1, code: "IDE0059", codeHref: "https://example.test/ide0059", fsPath: "/repo/src/Lib/A.cs", uri: "file:///repo/src/Lib/A.cs", folder: "src/Lib" }),
+      ],
+      (fsPath) => (fsPath.includes("/Lib/") ? "Lib" : "App"),
+    );
+    const packed = packEntries(entries);
+    assert.equal(packed.files.length, 2);
+    assert.equal(packed.rules.length, 4);
+    assert.deepEqual(unpackEntries(JSON.parse(JSON.stringify(packed))), entries);
+  });
+
+  it("is a fraction of the entries' size in a large repository", () => {
+    const problems = Array.from({ length: 2000 }, (_, i) =>
+      problem({ severity: 1, code: `CA${1000 + (i % 50)}`, line: i, fsPath: `/repo/src/App/File${i % 40}.cs`, uri: `file:///repo/src/App/File${i % 40}.cs` }),
+    );
+    const entries = toEntries(problems, () => "App");
+    assert.ok(JSON.stringify(packEntries(entries)).length < JSON.stringify(entries).length / 2.5);
   });
 });
 
