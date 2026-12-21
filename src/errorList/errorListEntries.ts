@@ -236,6 +236,39 @@ export function defaultOrder(a: ErrorListEntry, b: ErrorListEntry): number {
   );
 }
 
+/**
+ * The entries of many files in `defaultOrder`, without sorting them all: the files are sorted by
+ * project, name and path, each file's entries by line and column (in place), and the severities
+ * laid out one after the other. Each group must hold the entries of one file; the list keeps them
+ * per file so that a change to one file rebuilds only that file's group.
+ */
+export function inDefaultOrder(files: Iterable<ErrorListEntry[]>): ErrorListEntry[] {
+  const groups: ErrorListEntry[][] = [];
+  let total = 0;
+  for (const group of files) {
+    if (group.length > 0) {
+      group.sort((a, b) => a.line - b.line || a.column - b.column);
+      groups.push(group);
+      total += group.length;
+    }
+  }
+  groups.sort(
+    ([a], [b]) => a.project.localeCompare(b.project) || a.file.localeCompare(b.file) || a.fsPath.localeCompare(b.fsPath),
+  );
+  const ordered: ErrorListEntry[] = new Array<ErrorListEntry>(total);
+  let next = 0;
+  for (const severity of ["error", "warning", "message"] as const) {
+    for (const group of groups) {
+      for (const entry of group) {
+        if (entry.severity === severity) {
+          ordered[next++] = entry;
+        }
+      }
+    }
+  }
+  return ordered;
+}
+
 export interface EntryCounts {
   errors: number;
   warnings: number;

@@ -6,6 +6,7 @@ import {
   countEntries,
   defaultOrder,
   helpUrl,
+  inDefaultOrder,
   pragmaLines,
   RawProblem,
   toEntries,
@@ -178,6 +179,34 @@ describe("entry ids", () => {
     const many = Array.from({ length: 20000 }, (_, i) => problem({ line: i % 400, message: `message ${i}` }));
     const ids = new Set(toEntries(many, () => "App").map((entry) => entry.id));
     assert.equal(ids.size, many.length);
+  });
+});
+
+describe("inDefaultOrder", () => {
+  it("orders files' entries exactly as sorting them all by defaultOrder does", () => {
+    // A seeded mix of projects, names that sort differently by case and number, and lines.
+    let seed = 7;
+    const random = (n: number): number => {
+      seed = (seed * 1103515245 + 12345) % 2 ** 31;
+      return seed % n;
+    };
+    const names = ["a.cs", "B.cs", "file10.cs", "file2.cs", "Ä.cs", "z.cs"];
+    const problems = Array.from({ length: 3000 }, () => {
+      const folder = `/repo/src/P${random(4)}/${["x", "Y", "z"][random(3)]}`;
+      const fsPath = `${folder}/${names[random(names.length)]}`;
+      return problem({ fsPath, uri: `file://${fsPath}`, severity: random(4), line: random(30), character: random(5), message: `m${random(1000)}` });
+    });
+    const entries = toEntries(problems, (fsPath) => ["App", "app", "Lib", ""][Number(fsPath.split("/")[3].slice(1))]);
+    const byFile = new Map<string, typeof entries>();
+    for (const entry of entries) {
+      byFile.set(entry.uri, [...(byFile.get(entry.uri) ?? []), entry]);
+    }
+    const key = (entry: (typeof entries)[number]): string => `${entry.severity} ${entry.fsPath} ${entry.line}:${entry.column}`;
+    assert.deepEqual(inDefaultOrder(byFile.values()).map(key), [...entries].sort(defaultOrder).map(key));
+  });
+
+  it("leaves out files without entries", () => {
+    assert.deepEqual(inDefaultOrder([[], []]), []);
   });
 });
 
