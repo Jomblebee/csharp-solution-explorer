@@ -169,8 +169,10 @@ npm run sample:error-list-stress -- --projects 80 --files 100 --errors 20
   machine: compare runs on the same one, before and after a change with `--save` and `--compare`.
   `harness.html?n=50000` opened in a browser lets you try the list by hand.
 - `test/errorList/errorListPerformance.test.ts`, part of `npm test`, runs the same steps with
-  50,000 entries and fails when a step takes longer than 300 ms (median of 3 runs; a developer
-  machine needs well under 100 ms) or when the page holds more than a screenful of rows. It is
+  50,000 entries and fails when a step takes longer than 500 ms (median of 3 runs; a developer
+  machine needs under 50 ms, a GitHub runner about 200 ms), when the page holds more than a
+  screenful of rows, or when a step shows the wrong entries. It prints each step's time, so the CI
+  log shows how much room is left. It is
   skipped on a machine without Chrome, but not in CI, where the runners have it.
 - `sample:error-list-stress` writes a git-ignored solution that is full of compiler warnings,
   .NET analyzer rules (all of them on), code-style messages and a few errors, about 20 entries per
