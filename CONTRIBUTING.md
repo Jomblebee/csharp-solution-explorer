@@ -146,6 +146,37 @@ npm run sample:reset-coverage   # strip coverage packages so the "Add & Continue
 `npm run sample:reset-coverage -- --with-coverage` does the opposite: it pre-installs the coverage
 packages so a run collects coverage without prompting.
 
+### A large repository for the Error List
+
+Two tools reproduce what the Error List does with the tens of thousands of entries a large
+repository produces, and a test keeps it quick:
+
+```bash
+npm run bench:error-list                          # 1000, 20000, 50000 entries, median of 5 runs
+npm run bench:error-list -- 5000 100000 --runs 3  # other counts and runs
+npm run bench:error-list -- --save before         # keep the result (.bench/, git-ignored) …
+npm run bench:error-list -- --compare before      # … and compare a later run with it, step by step
+npm run sample:error-list-stress                  # writes samples/ErrorListStress: 40 projects × 50 files
+npm run sample:error-list-stress -- --projects 80 --files 100 --errors 20
+```
+
+- `bench:error-list` opens `scripts/errorList/harness.html` (the list's webview with made-up
+  entries) in a headless Chrome and times each step a user takes: the first draw, a refresh,
+  sorting, the severity toggles, search, grouping, a column filter, selecting a row. A step is timed
+  to a tenth of a millisecond, from the action until the table is laid out (script, style and
+  layout; painting is left out). An error in the list's script fails the run instead of looking
+  fast. It needs Chrome or Chromium (`CHROME_PATH` names another). The numbers depend on the
+  machine: compare runs on the same one, before and after a change with `--save` and `--compare`.
+  `harness.html?n=50000` opened in a browser lets you try the list by hand.
+- `test/errorList/errorListPerformance.test.ts`, part of `npm test`, runs the same steps with
+  50,000 entries and fails when a step takes longer than 300 ms (median of 3 runs; a developer
+  machine needs well under 100 ms) or when the page holds more than a screenful of rows. It is
+  skipped on a machine without Chrome, but not in CI, where the runners have it.
+- `sample:error-list-stress` writes a git-ignored solution that is full of compiler warnings,
+  .NET analyzer rules (all of them on), code-style messages and a few errors, about 20 entries per
+  file. Open it with the launch configuration **Run Extension (Error List stress solution)**, then
+  build it or let the language server analyse it.
+
 ## Commits and pull requests
 
 [Conventional Commits](https://www.conventionalcommits.org/), with the feature area as the scope:

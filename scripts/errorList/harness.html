@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<!--
+  The Error List's webview (media/errorList/main.js) outside VS Code, fed with as many made-up
+  entries as a large repository produces, to reproduce and measure how fast it is. Open it in a
+  Chromium browser (VS Code's webviews are Chromium) with ?n=50000 for the entry count, or let
+  `npm run bench:error-list` run it headless and print the timings.
+-->
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Error List benchmark</title>
+  <style>
+    /* The few theme variables the table needs, as a dark VS Code theme sets them. */
+    :root {
+      --vscode-font-family: -apple-system, "Segoe UI", sans-serif;
+      --vscode-font-size: 13px;
+      --vscode-foreground: #cccccc;
+      --vscode-panel-background: #1e1e1e;
+      --vscode-panel-border: #3c3c3c;
+      --vscode-list-hoverBackground: #2a2d2e;
+      --vscode-list-inactiveSelectionBackground: #37373d;
+      --vscode-list-inactiveSelectionForeground: #cccccc;
+      --vscode-list-activeSelectionBackground: #04395e;
+      --vscode-list-activeSelectionForeground: #ffffff;
+      --vscode-editorError-foreground: #f14c4c;
+      --vscode-editorWarning-foreground: #cca700;
+      --vscode-editorInfo-foreground: #3794ff;
+      --vscode-editorWidget-background: #252526;
+      --vscode-textLink-foreground: #3794ff;
+      --vscode-focusBorder: #007fd4;
+      --vscode-input-background: #3c3c3c;
+      --vscode-input-foreground: #cccccc;
+      --vscode-input-border: transparent;
+      --vscode-inputOption-activeBackground: #24527680;
+      --vscode-inputOption-activeBorder: #007acc;
+      --vscode-dropdown-background: #3c3c3c;
+      --vscode-dropdown-foreground: #f0f0f0;
+      --vscode-dropdown-border: #3c3c3c;
+      --vscode-sideBarSectionHeader-background: #00000000;
+      --vscode-toolbar-hoverBackground: #5a5d5e50;
+      --vscode-tree-tableColumnsBorder: #cccccc20;
+      --vscode-widget-border: #303031;
+      --vscode-widget-shadow: #0000005c;
+      --vscode-menu-background: #252526;
+      --vscode-menu-foreground: #cccccc;
+      --vscode-menu-border: #454545;
+      --vscode-menu-selectionBackground: #04395e;
+      --vscode-menu-selectionForeground: #ffffff;
+      --vscode-menu-separatorBackground: #454545;
+    }
+  </style>
+  <link rel="stylesheet" href="../../media/errorList/main.css" />
+</head>
+<body>
+  <div id="app" aria-busy="true"></div>
+  <script>
+    // What VS Code gives a webview: a host bridge and a state store. Messages to the host are kept,
+    // so the benchmark can see what the list sent.
+    window.hostMessages = [];
+    let webviewState;
+    window.acquireVsCodeApi = () => ({
+      postMessage: (message) => window.hostMessages.push(message),
+      getState: () => webviewState,
+      setState: (state) => (webviewState = state),
+    });
+  </script>
+  <script src="../../media/shared/dom.js"></script>
+  <script src="../../media/errorList/main.js"></script>
+  <script src="harness.js"></script>
+</body>
+</html>
