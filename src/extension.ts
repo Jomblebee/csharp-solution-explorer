@@ -35,6 +35,7 @@ import { initActiveSolution } from "./solutionExplorer/activeSolution/activeSolu
 import type { ActiveSolutionState } from "./solutionExplorer/activeSolution/activeSolutionState.js";
 import { registerProblemMarkers } from "./solutionExplorer/problemMarkers/problemMarkers.js";
 import { registerErrorList } from "./errorList/errorListView.js";
+import { count, perfSnapshot, resetPerfStats } from "./shared/perfStats.js";
 
 export function activate(context: vscode.ExtensionContext): void {
   // Must precede everything that spawns `dotnet`: the build settings decide the environment those
@@ -85,6 +86,18 @@ export function activate(context: vscode.ExtensionContext): void {
     { dispose: activeSolution.onDidChange(() => provider.refresh()) },
     // Every solution has its own startup project, as in Visual Studio.
     { dispose: activeSolution.onDidChange(() => followStartupScope(activeSolution)) },
+    // For the performance run (test/perf/): how often the busy spots ran and how long they took;
+    // "reset" starts counting afresh (hidden from the palette).
+    vscode.commands.registerCommand("csharpSolutionExplorer.internal.perfStats", (action?: "reset") => {
+      if (action === "reset") {
+        resetPerfStats();
+      }
+      return perfSnapshot();
+    }),
+    vscode.languages.onDidChangeDiagnostics((event) => {
+      count("diagnostics: change events");
+      count("diagnostics: files changed", event.uris.length);
+    }),
     // Read-only view of the active solution for the integration tests (hidden from the palette).
     vscode.commands.registerCommand("csharpSolutionExplorer.internal.activeSolution", async () => ({
       resolution: activeSolution.current,

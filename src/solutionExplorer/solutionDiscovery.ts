@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 import { buildDiscoveryExcludeGlob } from "./discoveryExclude.js";
 import { filterGitIgnored } from "./gitIgnoreFilter.js";
+import { timedAsync } from "../shared/perfStats.js";
 
 export const DISCOVERY_EXCLUDE_SETTING = "csharpSolutionExplorer.solutionDiscovery.exclude";
 export const RESPECT_GITIGNORE_SETTING = "csharpSolutionExplorer.solutionDiscovery.respectGitIgnore";
@@ -31,10 +32,11 @@ export async function findWorkspaceFiles(globs: readonly string[]): Promise<vsco
  * Finds files matching any of `globs` inside `folder`, honouring `discoveryExclude` and, unless
  * `solutionDiscovery.respectGitIgnore` is off, leaving out what git ignores there.
  */
-export async function findFilesInFolder(
-  folder: vscode.WorkspaceFolder,
-  globs: readonly string[],
-): Promise<vscode.Uri[]> {
+export function findFilesInFolder(folder: vscode.WorkspaceFolder, globs: readonly string[]): Promise<vscode.Uri[]> {
+  return timedAsync(`Workspace search for ${globs.join(", ")}`, () => findFilesInFolderNow(folder, globs));
+}
+
+async function findFilesInFolderNow(folder: vscode.WorkspaceFolder, globs: readonly string[]): Promise<vscode.Uri[]> {
   const exclude = discoveryExclude(folder);
   const found: vscode.Uri[] = [];
   for (const glob of globs) {

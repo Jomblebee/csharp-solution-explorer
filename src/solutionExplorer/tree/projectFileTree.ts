@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { timed } from "../../shared/perfStats.js";
 import { isImplicitItemGlobEnabled, parseItemRules, resolveExcludedPaths } from "../parsers/csprojReader.js";
 import { listAllFilesRecursive, listDirectChildren, ScannedEntry } from "../diskScanner.js";
 import { toPosixRelative } from "../fsPathUtils.js";
@@ -26,7 +27,7 @@ export class ProjectFileTreeBuilder {
     const bytes = await vscode.workspace.fs.readFile(info.uri);
     const csprojText = new TextDecoder().decode(bytes);
     const rules = parseItemRules(csprojText);
-    const allFiles = listAllFilesRecursive(info.rootDir.fsPath);
+    const allFiles = timed("Solution Explorer: read a project's files (sync)", () => listAllFilesRecursive(info.rootDir.fsPath));
     const compileFiles = allFiles.filter((p) => p.toLowerCase().endsWith(".cs"));
 
     const result: ExcludedPaths = {

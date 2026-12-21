@@ -15,6 +15,7 @@ import { parseSlnxFile } from "../parsers/slnxParser.js";
 import { getRootItems } from "../tree/solutionNodes.js";
 import { ProjectTreeItem, SolutionTreeItem } from "../tree/treeItems.js";
 import { projectNodeUri, solutionFolderNodeUri, solutionNodeUri } from "../tree/treeNodeUris.js";
+import { timed } from "../../shared/perfStats.js";
 import {
   changedKeys,
   describeCount,
@@ -194,6 +195,10 @@ export class ProblemMarkerProvider implements vscode.FileDecorationProvider, vsc
   }
 
   private recount(): void {
+    timed("Solution Explorer: problem markers recount", () => this.recountNow());
+  }
+
+  private recountNow(): void {
     this.recountTimer = undefined;
     const problems: MarkerProblem[] = [];
     const ownProblemKeys = new Set<string>();

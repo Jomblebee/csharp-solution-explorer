@@ -1,6 +1,7 @@
 // The Problems panel as Visual Studio's Error List: every build the extension runs (the tree's
 // Build/Rebuild/Test, F5, test runs) replaces the build's errors and warnings shown there.
 import * as vscode from "vscode";
+import { count, timed } from "../../shared/perfStats.js";
 import { BuildDiagnostic, collectMsbuildDiagnostics } from "./msbuildDiagnostics.js";
 import { codeText, isReportedLive, ProblemKey } from "./duplicateDiagnostics.js";
 
@@ -61,6 +62,10 @@ export function initBuildProblems(context: vscode.ExtensionContext): void {
 
 /** Replaces the build problems with the ones in `output`, and returns how many there are. */
 export function reportBuildProblems(output: string): BuildProblemCounts {
+  return timed("Build: report problems", () => reportBuildProblemsNow(output));
+}
+
+function reportBuildProblemsNow(output: string): BuildProblemCounts {
   const diagnostics = collectMsbuildDiagnostics(output);
   const counts = {
     errors: diagnostics.filter((d) => d.severity === "error").length,
@@ -91,6 +96,7 @@ export function reportBuildProblems(output: string): BuildProblemCounts {
  * something changed: writing fires onDidChangeDiagnostics, which calls this again.
  */
 function publish(key: string): void {
+  count("Build: publish a file's problems");
   const entry = pendingByUri.get(key);
   if (!entry || !collection) {
     return;

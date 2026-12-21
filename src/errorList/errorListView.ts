@@ -18,6 +18,7 @@ import { watchChangedFiles } from "./changedFiles.js";
 import { CopyColumn, copyText, countEntries, defaultOrder, EntrySource, ErrorListEntry, RawProblem, toEntries } from "./errorListEntries.js";
 import { quickFix, quickFixesFor } from "./quickFix.js";
 import { RuleSeverity, setSeverity, suppress } from "./suppress.js";
+import { count, timed } from "../shared/perfStats.js";
 
 export const ERROR_LIST_VIEW_ID = "csharpSolutionExplorer.errorList";
 /** Diagnostics arrive in bursts (a build, a full-solution analysis): redraw once per burst. */
@@ -229,10 +230,15 @@ export class ErrorListView implements vscode.WebviewViewProvider, vscode.Disposa
 
   private refresh(): void {
     this.refreshTimer = undefined;
-    this.entries = toEntries(this.read(), this.projectOf).sort(defaultOrder);
-    this.byId = new Map(this.entries.map((entry) => [entry.id, entry]));
+    if (!this.view?.visible) {
+      count("Error List: refresh while not visible");
+    }
+    timed("Error List: refresh (read, build, sort entries)", () => {
+      this.entries = toEntries(this.read(), this.projectOf).sort(defaultOrder);
+      this.byId = new Map(this.entries.map((entry) => [entry.id, entry]));
+    });
     this.updateBadge();
-    this.post();
+    timed("Error List: post entries to the webview", () => this.post());
   }
 
   /** The diagnostics of the chosen source, as Visual Studio's Build + IntelliSense / Build Only / IntelliSense Only. */
