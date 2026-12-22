@@ -6,8 +6,34 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Inlay hints, on by default**, in C# and Razor: parameter names before literal arguments such as
+  `true`, `null` or `3`, and the type behind `var`. Set
+  `csharpSolutionExplorer.languageServer.inlayHints.parameterNames` and `…inlayHints.types` to `none`
+  to turn them off, or to `all` for more. Razor files showed more hints until now; they follow the
+  same settings.
+- **Format Document and format on save sort the `using` lines**, on by default. They only sort and
+  never remove a line. Set `csharpSolutionExplorer.languageServer.formatting.sortUsings` to `false`
+  to keep your order.
+- **Settings for Go to Definition into libraries** (`…languageServer.navigation.*`), and the language
+  server page says what it shows: original or decompiled code, or signatures. A library file left
+  open over a server restart no longer fills with errors.
+- **The reference count and test CodeLens can be turned off** with
+  `csharpSolutionExplorer.languageServer.codeLens.references` and `…codeLens.tests`. Changing these
+  or the inlay hint settings does not restart the language server.
+- The language server page lists what the server offers, including call and type hierarchy.
+
 ### Fixed
 
+- **A file with nested files is one unit**, such as a `.razor` with its `.razor.cs`. Rename, Delete,
+  Copy, Cut, Paste and drag and drop did nothing on it; now they take the nested files along. Delete
+  names them in its question, and a name that is taken leaves the whole group where it is. Renaming
+  renames the nested files of a `.razor` file only; other parents, such as `appsettings.json`, are
+  renamed alone.
+- **Renaming saves the usages it changes.** Renaming a component or a type left them unsaved, also in
+  files that were not open. Files with unsaved changes of your own stay unsaved, and with
+  `files.refactoring.autoSave` off nothing is saved.
 - **Debugging works again on older Linux systems** such as Debian 12, Ubuntu 22.04 and the .NET 8
   SDK container images. The bundled netcoredbg needs a newer glibc than they have, so the debug
   session ended right after it started; there the extension now downloads the previous netcoredbg

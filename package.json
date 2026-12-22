@@ -244,6 +244,61 @@
             "default": true,
             "description": "Show the language server's suggestions of severity Information (such as CA1822, member can be static, or IDE0059, unnecessary assignment) as hints: faint dots under the code instead of a squiggle, as Visual Studio shows them, and not in the Problems panel. As Microsoft's C# extension does by default. Changing it restarts the language server."
           },
+          "csharpSolutionExplorer.languageServer.inlayHints.parameterNames": {
+            "type": "string",
+            "enum": [
+              "none",
+              "literals",
+              "all"
+            ],
+            "enumDescriptions": [
+              "No parameter names.",
+              "Names for literal arguments only, such as `true`, `null`, `3` or `\"text\"` (default).",
+              "Names for all arguments. The server still leaves out names that say nothing new, such as an argument with the same name as its parameter. In Razor the server names literal arguments only."
+            ],
+            "default": "literals",
+            "markdownDescription": "Show parameter names before arguments in C# and Razor as inlay hints. `#editor.inlayHints.enabled#` `off` hides all inlay hints."
+          },
+          "csharpSolutionExplorer.languageServer.inlayHints.types": {
+            "type": "string",
+            "enum": [
+              "none",
+              "var",
+              "all"
+            ],
+            "enumDescriptions": [
+              "No types.",
+              "The type behind `var`, also in `foreach`, `out var` and deconstructions (default).",
+              "Also the types of lambda parameters, `new()` and collection expressions."
+            ],
+            "default": "var",
+            "markdownDescription": "Show inferred types in C# and Razor as inlay hints. `#editor.inlayHints.enabled#` `off` hides all inlay hints."
+          },
+          "csharpSolutionExplorer.languageServer.codeLens.references": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "Show the reference count above types and members; a click lists the references. `#editor.codeLens#` turns off all CodeLens."
+          },
+          "csharpSolutionExplorer.languageServer.codeLens.tests": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "Show **Run Test** and **Debug Test** above test methods and classes. `#editor.codeLens#` turns off all CodeLens."
+          },
+          "csharpSolutionExplorer.languageServer.navigation.decompiledSources": {
+            "type": "boolean",
+            "default": true,
+            "description": "Go to Definition into a library shows decompiled code. Off: only the signatures."
+          },
+          "csharpSolutionExplorer.languageServer.navigation.sourceLinkAndEmbeddedSources": {
+            "type": "boolean",
+            "default": true,
+            "description": "Go to Definition into a library shows its original source when the library carries it (embedded sources). The server does not download Source Link files."
+          },
+          "csharpSolutionExplorer.languageServer.formatting.sortUsings": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "Sort `using` directives when a C# file is formatted (Format Document, format on save). It only sorts: unused ones are kept, none are removed. Set to `false` to leave their order alone. Follows `dotnet_sort_system_directives_first` and `dotnet_separate_import_directive_groups` in `.editorconfig`."
+          },
           "csharpSolutionExplorer.languageServer.razor.enabled": {
             "type": "boolean",
             "default": true,

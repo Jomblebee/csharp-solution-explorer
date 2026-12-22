@@ -8,6 +8,7 @@ import { LanguageServerController } from "./languageServerController.js";
 import { showLanguageServerMenu } from "./languageServerMenu.js";
 import { LanguageServerStatusBar, LanguageServerStatusView } from "./languageServerStatusView.js";
 import { ServerStateStore } from "./serverState.js";
+import { LIVE_SETTINGS } from "./serverConfiguration.js";
 import { FORMATTER_LANGUAGES } from "./formatterContribution.js";
 import { getActiveSolution } from "../solutionExplorer/activeSolution/activeSolution.js";
 import { fallbackMessage, shouldRegisterFallbackFormatter } from "./formattingFallback.js";
@@ -25,6 +26,7 @@ export function activateLanguageServer(context: vscode.ExtensionContext): void {
   const statusView = new LanguageServerStatusView(state);
   const statusBar = new LanguageServerStatusBar(state);
 
+  let settingsNeedingRestart = restartSettings();
   let msExtPresent = Boolean(vscode.extensions.getExtension(MS_EXTENSION_ID));
 
   context.subscriptions.push(
@@ -61,9 +63,15 @@ export function activateLanguageServer(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("csharpSolutionExplorer.languageServer.clearCache", () =>
       clearCache(controller),
     ),
-    // Restart when a language-server setting changes (enable/disable, version, path, log level).
+    // Restart when a language-server setting changes (enable/disable, version, path, log level). The
+    // server reads some settings again by itself (LIVE_SETTINGS), so those need no restart.
     vscode.workspace.onDidChangeConfiguration((e) => {
-      if (e.affectsConfiguration("csharpSolutionExplorer.languageServer")) {
+      if (!e.affectsConfiguration("csharpSolutionExplorer.languageServer")) {
+        return;
+      }
+      const previous = settingsNeedingRestart;
+      settingsNeedingRestart = restartSettings();
+      if (previous !== settingsNeedingRestart) {
         void controller.restart();
       }
     }),
@@ -91,6 +99,15 @@ export function activateLanguageServer(context: vscode.ExtensionContext): void {
   registerFallbackFormatter(state, context.subscriptions);
 
   void controller.start();
+}
+
+/** The language-server settings whose change needs a restart, as one comparable string. */
+function restartSettings(): string {
+  const settings: Record<string, unknown> = { ...vscode.workspace.getConfiguration("csharpSolutionExplorer.languageServer") };
+  for (const key of LIVE_SETTINGS) {
+    delete settings[key];
+  }
+  return JSON.stringify(settings);
 }
 
 /**

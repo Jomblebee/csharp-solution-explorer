@@ -19,6 +19,89 @@ Settings live under `csharpSolutionExplorer.languageServer.*`; the [settings tab
 
 > Razor **debugging** is **not** included yet. The current Razor status (cohosting vs. highlighting only, with the reason) is shown in the **C# Language Server** view.
 
+## Inlay hints, CodeLens and hierarchies
+
+- **Inlay hints** show parameter names and inferred types inside the code. Two kinds are **on** by
+  default: names before literal arguments (`Format(upper: true)`) and the type behind `var`.
+  - `csharpSolutionExplorer.languageServer.inlayHints.parameterNames`: `none`, `literals` (default)
+    or `all`.
+  - `csharpSolutionExplorer.languageServer.inlayHints.types`: `none`, `var` (default; also
+    `foreach`, `out var` and deconstructions) or `all` (also lambda parameters, `new()` and
+    collection expressions).
+  - To turn them all off, set both to `none`, or VS Code's `editor.inlayHints.enabled` to `off`.
+
+  In Razor files the server ignores these options, so the extension drops hints itself, judged by the
+  code around each one. Two limits there: `all` still names literal arguments only, as the server
+  sends no other names, and a type shows under `var` only when `var` stands before the name on the
+  same line.
+- **CodeLens** shows the reference count above types and members (a click lists the references) and
+  **Run Test** / **Debug Test** above tests. `…codeLens.references` and `…codeLens.tests` turn them
+  off one by one, `editor.codeLens` turns off all of them.
+- **Call and type hierarchy** need no setting: **Show Call Hierarchy** and **Show Type Hierarchy** in
+  the editor's context menu.
+
+Changing an inlay hint or CodeLens setting does not restart the server.
+
+## Go to Definition into libraries
+
+**Go to Definition** (F12) on something from the .NET libraries or a NuGet package opens a
+C# file (write-protected on disk) with highlighting, hover and further F12. What it shows:
+
+- **The original source** when the library carries it in its symbols (embedded sources).
+- **Decompiled code** for NuGet packages and libraries such as `Console` and LINQ.
+- **Signatures only** for many basic .NET types, such as `string`, `List<T>`, `Math`, `File` and
+  `Uri`: those whose reference assembly only forwards to the implementation. The server does not
+  decompile these, and there is no setting that changes it.
+
+`csharpSolutionExplorer.languageServer.navigation.decompiledSources` set to `false` shows signatures
+instead of decompiled code. `…navigation.sourceLinkAndEmbeddedSources` set to `false` ignores the
+library's own sources. **Source Link** (sources downloaded from the library's repository) is not
+available: in our tests the server downloaded nothing and showed decompiled code, so the extension
+fetches no files from the internet here. The server writes these files to a `MetadataAsSource` folder
+in the system's temp directory and removes them when it stops. A tab left open over a restart keeps
+its text, without errors or warnings.
+
+## Sorting `using` lines
+
+**Format Document** and format on save also sort the `using` lines. They only sort: unused `using`
+lines are kept, none are removed. Formatting a selection or while typing leaves their order alone,
+and so does everything with `csharpSolutionExplorer.languageServer.formatting.sortUsings` set to
+`false`. `System` comes first, `global using` before the
+others and aliases last; `dotnet_sort_system_directives_first` and
+`dotnet_separate_import_directive_groups` in `.editorconfig` are respected. A comment moves with the
+line below it, a comment at the top of the file stays there, and a file whose `using` lines contain
+`#if` is left as it is.
+
+## What the server offers
+
+What the pinned server advertises when it starts (`initialize` and `client/registerCapability`; the
+Razor entries come with the latter). `test/integration/suite/serverOffer.ts` compares these names
+with `serverOffer.json`, so an update that adds or drops one fails until this table is checked.
+"Yes" without a setting means VS Code's language client handles it by itself.
+
+| Feature | Server offers | We use it | Setting, or reason why not |
+| --- | --- | --- | --- |
+| Completion, signature help, hover | C#, Razor | yes | |
+| Diagnostics | C#, Razor, XAML | yes | `diagnosticsScope`, `reportInformationAsHint`; XAML files are not sent to the server |
+| Definition, type definition, implementation, references | C#, Razor (no Razor type definition) | yes | |
+| Rename, code actions | C#, Razor | yes | |
+| Formatting: document, range, while typing | C#, Razor | yes | `editor.formatOnType`, `editor.formatOnSave` |
+| Auto insert (`///`, braces, tags) | C#, Razor | yes | |
+| Document and workspace symbols, highlights | C#, Razor | yes | |
+| Folding, selection ranges | C#, Razor | yes | |
+| Semantic highlighting | C#, Razor | yes | `editor.semanticHighlighting.enabled` |
+| Inlay hints | C#, Razor | yes | `inlayHints.parameterNames` (`literals`), `inlayHints.types` (`var`) |
+| CodeLens: reference counts, run/debug test | C#, Razor | yes | `codeLens.references`, `codeLens.tests` (on) |
+| Call hierarchy, type hierarchy | C#, Razor | yes | |
+| Source-generated documents | C# | yes | |
+| Go to Definition into libraries | C# | yes | `navigation.decompiledSources`, `navigation.sourceLinkAndEmbeddedSources` (on); no Source Link download, signatures only for forwarded .NET types |
+| Sorting `using` lines on format | C# | yes | `formatting.sortUsings` (on; only sorts, never removes) |
+| Updating usages when a `.razor` file is renamed | Razor | yes | tags, code and the nested `.razor.cs` / `.razor.css` follow; Rename in the Solution Explorer also saves them |
+| Linked editing (both tags at once) | Razor | yes | `editor.linkedEditing` (off in VS Code) |
+| Colour swatches | Razor | yes | in `style` attributes (also of components) and `<style>` blocks |
+| Declaration, document links, inline values, inline completion | no | | |
+| Options we do not set (the server's default applies): completion details, remarks in hover, where new members go, Razor formatting style | yes | no | each would be a setting of its own; add when asked for |
+
 ## Server actions
 
 The `C#` item in the status bar opens **Server Actions…**, a menu with **Start** or **Stop** (whichever

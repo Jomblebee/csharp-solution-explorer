@@ -8,12 +8,12 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 import { formatDocumentAsync, formatOnTypeAsync, formatRangeAsync } from "./formattingTestHelpers";
 import { closeAllEditorsAsync, expectText, openFileInWorkspaceAsync, portedTest, revertActiveFile } from "./integrationHelpers";
+import { waitFor } from "../harness";
 
-// Microsoft's suite sets `dotnet.formatting.organizeImportsOnFormat` per group and restarts the
-// server, and checks before each test that the server process did not change. This extension has
-// no such setting: it answers Roslyn's workspace/configuration for `dotnet_organize_imports_on_format`
-// with null, so the server keeps its default, false, which is also Microsoft's default. So the
-// "Organize imports disabled" group is ported as it is, the "enabled" group is not (see below).
+// Microsoft's suite sets `dotnet.formatting.organizeImportsOnFormat` per group, restarts the server
+// and checks before each test that the server process did not change. Here the setting is
+// `formatting.sortUsings`, which needs no restart. It is on by default, so runIntegration.ts turns it
+// off for this scenario before VS Code starts, and the "enabled" group turns it on around its tests.
 // Not ported: afterAll's testAssetWorkspace.cleanupWorkspace (git clean/checkout of the asset);
 // afterEach reverts the file.
 
@@ -96,7 +96,76 @@ portedTest(`${NAME} Document on type formatting formats the typed location`, 60_
   await expectText(vscode.window.activeTextEditor!.document, expectedText);
 });
 
-// Not ported, as they need `organizeImportsOnFormat: true`, which this extension cannot set:
-// - "Organize imports enabled > Document formatting can organize imports".
-// - "Organize imports enabled > Document range formatting does not organize imports": it checks that
-//   the enabled setting leaves range formatting alone, which says nothing while it is off.
+const ENABLED = "vscode-csharp: Formatting Tests > Organize imports enabled >";
+
+const sortUsings = (value: boolean): Thenable<void> =>
+  vscode.workspace
+    .getConfiguration("csharpSolutionExplorer.languageServer")
+    .update("formatting.sortUsings", value, vscode.ConfigurationTarget.Workspace);
+
+const enabledHooks = {
+  beforeEach: async (): Promise<void> => {
+    await hooks.beforeEach();
+    await sortUsings(true);
+    // The server reads the setting again on its own time: ask until its edits touch the `using` lines.
+    const { uri } = vscode.window.activeTextEditor!.document;
+    await waitFor("the server to sort `using` lines", 30_000, async () => {
+      const edits = await vscode.commands.executeCommand<vscode.TextEdit[] | undefined>("vscode.executeFormatDocumentProvider", uri, {
+        insertSpaces: true,
+        tabSize: 4,
+      });
+      return edits?.some((edit) => edit.range.start.line < 2);
+    });
+  },
+  afterEach: async (): Promise<void> => {
+    await sortUsings(false);
+    await hooks.afterEach();
+  },
+};
+
+portedTest(`${ENABLED} Document formatting can organize imports`, 60_000, enabledHooks, async () => {
+  await formatDocumentAsync();
+
+  const expectedText = [
+    "using System;",
+    "using Options;",
+    "namespace Formatting;",
+    "",
+    "class DocumentFormatting",
+    "{",
+    "    public int Property1",
+    "    {",
+    "        get; set;",
+    "    }",
+    "",
+    "    public void Method1()",
+    "    {",
+    '        System.Console.Write("");',
+    "    }",
+    "}",
+  ];
+  await expectText(vscode.window.activeTextEditor!.document, expectedText);
+});
+
+portedTest(`${ENABLED} Document range formatting does not organize imports`, 60_000, enabledHooks, async () => {
+  await formatRangeAsync(new vscode.Range(0, 0, 7, 0));
+
+  const expectedText = [
+    "using Options;",
+    "using System;",
+    "namespace Formatting;",
+    "",
+    "class DocumentFormatting",
+    "{",
+    "    public int Property1",
+    "    {",
+    "        get; set;",
+    "    }",
+    "",
+    "    public void Method1() {",
+    '            System.Console.Write("");',
+    "    }",
+    "}",
+  ];
+  await expectText(vscode.window.activeTextEditor!.document, expectedText);
+});
