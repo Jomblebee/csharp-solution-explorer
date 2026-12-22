@@ -322,7 +322,9 @@ export class Window {
 
   /** Where the element is now. With `arrival`, also notes whether the next such event reaches it. */
   private async locate(query: Query, arrival?: Arrival): Promise<Located | undefined> {
-    const found = `if (!e) return null; if (args[1]) arm(e, args[1]);`;
+    // Without a size it is not laid out (a row's buttons without the hover): its center would be the
+    // corner of the window.
+    const found = `if (!e || !visible(e)) return null; if (args[1]) arm(e, args[1]);`;
     if (query.script) {
       const point = await this.page.evaluate<Point | null>(
         `const e = ((args) => { ${query.script} })(args[0]); ${found} return center(e);`,
