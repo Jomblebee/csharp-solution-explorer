@@ -119,16 +119,18 @@ test("Razor: colour swatches in style attributes and style blocks", 180_000, asy
   });
 });
 
-const BADGE_USER = `<OldBadge />
-<OldBadge></OldBadge>
+const badgeUser = (badge: string): string => `<${badge} />
+<${badge}></${badge}>
 
 @code {
-    private System.Type badge = typeof(OldBadge);
+    private System.Type badge = typeof(${badge});
 }
 `;
 
 /** Creates a component with code-behind and scoped CSS and a user of it, runs `rename`, and reports the files. */
 interface BadgeOptions {
+  /** Makes the file names unique: the server may still answer from what the test before left. */
+  tag: string;
   /** A user with unsaved changes of its own, open during the rename. */
   dirtyUser?: boolean;
   /** Whether the changed files end up saved, as our Rename does, or in unsaved buffers. */
@@ -139,43 +141,45 @@ async function renameBadge(rename: (component: vscode.Uri) => Promise<void>, opt
   await chooseSolution();
   const folder = path.join(process.env.CSE_IT_WORKSPACE ?? "", COMPONENTS);
   const file = (name: string): string => path.join(folder, name);
-  const names = [".razor", ".razor.cs", ".razor.css"].flatMap((ext) => [`OldBadge${ext}`, `NewBadge${ext}`]);
-  writeFileSync(file("OldBadge.razor"), '<span class="badge">badge</span>\n');
-  writeFileSync(file("OldBadge.razor.cs"), "namespace TaskFlow.Web.Components;\n\npublic partial class OldBadge\n{\n}\n");
-  writeFileSync(file("OldBadge.razor.css"), ".badge { color: red; }\n");
+  const [before, after] = [`OldBadge${options.tag}`, `NewBadge${options.tag}`];
+  const [userFile, closedFile, dirtyFile] = ["User", "Closed", "Dirty"].map((name) => `Badge${name}${options.tag}.razor`);
+  const names = [".razor", ".razor.cs", ".razor.css"].flatMap((ext) => [before + ext, after + ext]);
+  writeFileSync(file(`${before}.razor`), '<span class="badge">badge</span>\n');
+  writeFileSync(file(`${before}.razor.cs`), `namespace TaskFlow.Web.Components;\n\npublic partial class ${before}\n{\n}\n`);
+  writeFileSync(file(`${before}.razor.css`), ".badge { color: red; }\n");
   // A user nobody opens: it must be updated too.
-  writeFileSync(file("BadgeClosed.razor"), "<OldBadge />\n");
-  writeFileSync(file("BadgeDirty.razor"), "<OldBadge />\n");
+  writeFileSync(file(closedFile), `<${before} />\n`);
+  writeFileSync(file(dirtyFile), `<${before} />\n`);
   try {
-    await withScratchFile(`${COMPONENTS}/BadgeUser.razor`, BADGE_USER, async (user) => {
-      await waitFor("<OldBadge /> to resolve to its component", 90_000, async () => {
+    await withScratchFile(`${COMPONENTS}/${userFile}`, badgeUser(before), async (user) => {
+      await waitFor(`<${before} /> to resolve to its component`, 90_000, async () => {
         const found = await vscode.commands.executeCommand<(vscode.Location | vscode.LocationLink)[]>(
           "vscode.executeDefinitionProvider",
           user.uri,
-          at(user, "OldBadge", 3),
+          at(user, before, 3),
         );
         const targets = (found ?? []).map((l) => ("targetUri" in l ? l.targetUri : l.uri).path);
-        return targets.some((target) => /OldBadge\.razor(\.cs)?$/.test(target)) ? true : undefined;
+        return targets.some((target) => target.endsWith(`/${before}.razor`) || target.endsWith(`/${before}.razor.cs`)) ? true : undefined;
       });
       let dirty: vscode.TextDocument | undefined;
       if (options.dirtyUser) {
-        dirty = await openFile(`${COMPONENTS}/BadgeDirty.razor`);
+        dirty = await openFile(`${COMPONENTS}/${dirtyFile}`);
         const edit = new vscode.WorkspaceEdit();
         edit.insert(dirty.uri, new vscode.Position(1, 0), "<p>work in progress</p>\n");
         await vscode.workspace.applyEdit(edit);
       }
-      await rename(vscode.Uri.file(file("OldBadge.razor")));
+      await rename(vscode.Uri.file(file(`${before}.razor`)));
       let state = "";
       await waitFor("the usages and nested files to be renamed", 60_000, async () => {
         const files = names.filter((name) => existsSync(file(name)));
         const codeBehind = files.find((name) => name.endsWith(".razor.cs"));
         const code = codeBehind ? (await vscode.workspace.openTextDocument(file(codeBehind))).getText() : "";
-        const closed = await vscode.workspace.openTextDocument(file("BadgeClosed.razor"));
-        state = `files: ${files.join(", ")}\nBadgeClosed.razor (unsaved: ${closed.isDirty}):\n${closed.getText()}BadgeUser.razor:\n${user.getText()}code-behind:\n${code}`;
-        return files.join() === "NewBadge.razor,NewBadge.razor.cs,NewBadge.razor.css" &&
-          !user.getText().includes("OldBadge") &&
-          closed.getText().includes("<NewBadge") &&
-          code.includes("class NewBadge")
+        const closed = await vscode.workspace.openTextDocument(file(closedFile));
+        state = `files: ${files.join(", ")}\n${closedFile} (unsaved: ${closed.isDirty}):\n${closed.getText()}${userFile}:\n${user.getText()}code-behind:\n${code}`;
+        return files.join() === `${after}.razor,${after}.razor.cs,${after}.razor.css` &&
+          !user.getText().includes(before) &&
+          closed.getText().includes(`<${after}`) &&
+          code.includes(`class ${after}`)
           ? true
           : undefined;
       }).catch((error: unknown) => assert.fail(`${String(error)}\n${state}`));
@@ -185,24 +189,24 @@ async function renameBadge(rename: (component: vscode.Uri) => Promise<void>, opt
           .map((d) => path.basename(d.fileName))
           .sort()
           .join();
-      const expected = options.saved ? (dirty ? "BadgeDirty.razor" : "") : "BadgeClosed.razor,BadgeDirty.razor,BadgeUser.razor,NewBadge.razor.cs";
+      const expected = options.saved ? (dirty ? dirtyFile : "") : [closedFile, dirtyFile, userFile, `${after}.razor.cs`].join();
       await waitFor(`only [${expected}] to be unsaved`, 30_000, () => (unsaved() === expected ? true : undefined)).catch(
         (error: unknown) => assert.fail(`${String(error)}\nUnsaved: ${unsaved()}`),
       );
       if (options.saved) {
-        assert.match(readFileSync(file("BadgeClosed.razor"), "utf8"), /<NewBadge \/>/);
-        assert.match(readFileSync(file("NewBadge.razor.cs"), "utf8"), /class NewBadge/);
+        assert.ok(readFileSync(file(closedFile), "utf8").includes(`<${after} />`));
+        assert.ok(readFileSync(file(`${after}.razor.cs`), "utf8").includes(`class ${after}`));
       }
       if (dirty) {
-        assert.match(dirty.getText(), /<NewBadge \/>\r?\n<p>work in progress/);
-        assert.equal(readFileSync(file("BadgeDirty.razor"), "utf8"), "<OldBadge />\n", "the user's unsaved file was saved");
+        assert.match(dirty.getText(), new RegExp(`<${after} />\\r?\\n<p>work in progress`));
+        assert.equal(readFileSync(file(dirtyFile), "utf8"), `<${before} />\n`, "the user's unsaved file was saved");
       }
     });
   } finally {
     // Also the files not open in an editor: left unsaved, the next test would find them changed already.
     await Promise.all(vscode.workspace.textDocuments.filter((d) => d.isDirty).map((d) => d.save()));
     await vscode.commands.executeCommand("workbench.action.closeAllEditors");
-    [...names, "BadgeClosed.razor", "BadgeDirty.razor"].forEach((name) => rmSync(file(name), { force: true }));
+    [...names, closedFile, dirtyFile].forEach((name) => rmSync(file(name), { force: true }));
   }
 }
 
@@ -211,7 +215,7 @@ test("Razor: renaming a .razor file through a WorkspaceEdit updates its usages",
     const edit = new vscode.WorkspaceEdit();
     edit.renameFile(component, component.with({ path: component.path.replace("OldBadge", "NewBadge") }));
     assert.ok(await vscode.workspace.applyEdit(edit), "the rename was not applied");
-  }, { saved: false });
+  }, { tag: "A", saved: false });
 });
 
 /** Runs our Rename on the open file, as F2 does, answering the new name. */
@@ -221,13 +225,13 @@ async function renameInTree(component: vscode.Uri): Promise<void> {
   let asked = 0;
   window.showInputBox = () => {
     asked++;
-    return Promise.resolve("NewBadge");
+    return Promise.resolve(path.basename(component.path, ".razor").replace("Old", "New"));
   };
   try {
     await vscode.commands.executeCommand("csharpSolutionExplorer.view.focus");
     await waitFor("Rename to ask for the new name", 60_000, async () => {
       await openFile(`${COMPONENTS}/Routes.razor`);
-      await openFile(`${COMPONENTS}/OldBadge.razor`);
+      await openFile(`${COMPONENTS}/${path.basename(component.path)}`);
       await sleep(1000);
       await vscode.commands.executeCommand("csharpSolutionExplorer.rename");
       return asked > 0 || !existsSync(component.fsPath) ? true : undefined;
@@ -238,14 +242,14 @@ async function renameInTree(component: vscode.Uri): Promise<void> {
 }
 
 test("Razor: the Solution Explorer's Rename renames a component with its nested files and saves the usages", 240_000, async () => {
-  await renameBadge(renameInTree, { saved: true, dirtyUser: true });
+  await renameBadge(renameInTree, { tag: "B", saved: true, dirtyUser: true });
 });
 
 test("Razor: the Solution Explorer's Rename leaves the usages unsaved with files.refactoring.autoSave off", 240_000, async () => {
   const files = vscode.workspace.getConfiguration("files");
   await files.update("refactoring.autoSave", false, vscode.ConfigurationTarget.Workspace);
   try {
-    await renameBadge(renameInTree, { saved: false });
+    await renameBadge(renameInTree, { tag: "C", saved: false });
   } finally {
     await files.update("refactoring.autoSave", undefined, vscode.ConfigurationTarget.Workspace);
   }
