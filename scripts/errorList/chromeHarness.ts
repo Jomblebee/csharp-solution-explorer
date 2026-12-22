@@ -116,7 +116,12 @@ export async function openHarness(chrome = findChrome()): Promise<HarnessBrowser
     child.kill();
     // Chrome still writes to its profile while it shuts down: wait for it before removing the profile.
     await exited;
-    rmSync(profile, { recursive: true, force: true });
+    try {
+      // Its helper processes (crash handler, GPU) can outlive it by a moment, so try a few times.
+      rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    } catch {
+      // A leftover folder in the temp directory is harmless; it must not fail the run.
+    }
   };
   try {
     const browserUrl = await new Promise<string>((resolve, reject) => {
