@@ -41,6 +41,7 @@ npm ci
 npm run check-types && npm run lint      # lint fails on any warning
 npm test                                 # unit tests (node:test), seconds
 npm run test:integration                 # real VS Code, three scenarios, ~2 min
+npm run test:ui                          # clicks through a real VS Code (test/ui/), ~2 min
 CSE_IT_SCENARIOS=several CSE_IT_GREP="formats a" npm run test:integration   # a few tests
 npm run notices:check                    # after adding or changing a runtime dependency
 ```

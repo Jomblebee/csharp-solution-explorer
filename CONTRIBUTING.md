@@ -49,7 +49,9 @@ starts a real VS Code with the extension, its own profile under `.vscode-test/` 
 `samples/TaskFlow`, and checks what otherwise needs a manual pass, from activation and the tree to
 the language server, the Test Explorer and the debugger; `test/integration/suite/` has one file per
 area. On Linux it runs on a virtual display (`xvfb-run`) when
-one is installed; `CSE_IT_SHOW=1` shows the window instead. It needs the .NET SDK. The first run
+one is installed. On macOS it stays in the background: the run uses a copy of VS Code below
+`.vscode-test/background/` that cannot take the focus and whose windows are transparent
+(`test/integration/background.ts`). `CSE_IT_SHOW=1` shows the window instead. It needs the .NET SDK. The first run
 downloads VS Code (unless `CSE_VSCODE_PATH` points to an installed one), the Roslyn server and
 netcoredbg into `.vscode-test/`; later runs reuse them. `CSE_IT_GREP=<text>` runs only the tests
 whose name contains the text, plus each scenario's setup test that waits for the language server
@@ -74,6 +76,47 @@ npm run test:integration
 `.vscode-test/`, verifies its SHA-256 and prints the executable's path. VSCodium has its own test
 profile, so the first run downloads the Roslyn server and netcoredbg once more. `CSE_VSCODE_PATH`
 wins over `CSE_VSCODE_VERSION`; unset it to go back to VS Code.
+
+### UI tests over the DevTools protocol
+
+The integration tests call the extension's API; the UI tests in `test/ui/` operate the window like a
+user instead: a real VS Code with the extension and a copy of `samples/TaskFlow`, driven over the
+Chrome DevTools Protocol.
+
+```bash
+npm run test:ui                  # smoke test and every area in test/ui/areas/
+npm run test:ui -- smoke         # only the quick check: tree, context menu, Properties, Options
+npm run test:ui -- "tree: New"   # only checks whose "area: name" contains the text; --serial: one window at a time
+npm run test:ui -- --vsix        # build the .vsix, install it into a throwaway profile, run the smoke test
+npm run ui -- start              # or try things by hand, then: click <text>, rightclick <text>,
+npm run ui -- screenshot ui.png  # hover <text>, type <text>, key <combo>, command <palette text>,
+npm run ui -- stop               # text; "start --language-server" keeps IntelliSense on
+```
+
+The areas cover actions that change files: each check clicks through the window and compares the
+whole workspace with what is expected. Areas run side by side, each in its own window; a failed
+check leaves a screenshot in `.vscode-test/ui/failures/`, and the window logs are in
+`.vscode-test/ui/logs/`. When you add one, keep in mind:
+
+- Wait for conditions, never for a fixed time.
+- A defect the test finds goes into `knownBug(description, actual, expected)`: it passes while the
+  defect is there and fails once it is fixed.
+- Checks that delete carry `skip: trashSkip`. On macOS the test copy of the editor moves deleted
+  files into the run's folder instead of your Trash.
+- NuGet checks use a package feed in the workspace and a test double for the nuget.org requests
+  (`test/ui/fakeNuget.ts`); they need no network.
+
+In CI the job "UI tests" of `integration.yml` runs them on the three systems; it is not required.
+
+Set `CSE_VSCODE_PATH` to the Electron executable to test VSCodium (on macOS
+`VSCodium.app/Contents/MacOS/VSCodium`); unset, the VS Code of the integration tests is used
+(`CSE_VSCODE_VERSION` works here too). It needs a desktop session. On macOS you do not see the
+window, as in the integration tests; look at it with `npm run ui -- screenshot`, or start with
+`CSE_IT_SHOW=1` to get a normal window.
+
+The debugging port gives any local program full control over that window. It is therefore bound to
+127.0.0.1 and only ever opened with a fresh, throwaway profile below `.vscode-test/ui/`; do not add
+it to the VS Code you work in. Run `npm run ui -- stop` when you are done.
 
 ### Screenshots
 

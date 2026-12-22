@@ -20,7 +20,8 @@
 //                     engines.vscode in package.json; the nightly run tests these two) or a
 //                     version such as "1.100.0".
 //   CSE_IT_SHOW=1     Show the VS Code window. By default it runs on a virtual display (xvfb-run)
-//                     on Linux when one is available, so nothing appears on the desktop.
+//                     on Linux when one is available, so nothing appears on the desktop, and on
+//                     macOS in the background, so it never takes the focus (see background.ts).
 //   CSE_IT_GREP       Only run the tests whose name contains this text (setup tests always run).
 //   CSE_IT_SCENARIOS  Comma-separated scenarios to run, e.g. "single"; unset runs all of them.
 //
@@ -33,9 +34,10 @@ import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
-import { runTests } from "@vscode/test-electron";
+import { downloadAndUnzipVSCode, runTests } from "@vscode/test-electron";
 import { build } from "esbuild";
 import { minimumVsCode } from "../../scripts/minimumVsCode.js";
+import { backgroundExecutable } from "./background.js";
 import { userDataDir } from "./profile.js";
 
 const root = path.resolve(__dirname, "..", "..");
@@ -191,6 +193,12 @@ async function main(): Promise<void> {
   const workspaces = prepareWorkspaces(run);
   console.log(`Workspace: ${path.dirname(path.dirname(workspaces.several))}\nLogs:      ${logsPath}`);
 
+  // Resolved here rather than by runTests, so that macOS can start the background copy.
+  const executable = backgroundExecutable(
+    process.env.CSE_VSCODE_PATH ||
+      (await downloadAndUnzipVSCode({ version: vscodeVersion(), extensionDevelopmentPath: root })),
+  );
+
   const failed: Scenario[] = [];
   for (const scenario of selectedScenarios()) {
     const workspace = workspaces[scenario];
@@ -203,8 +211,7 @@ async function main(): Promise<void> {
         restoreMsCSharpWorkspace(workspace);
       }
       exitCode = await runTests({
-        vscodeExecutablePath: process.env.CSE_VSCODE_PATH || undefined,
-        version: vscodeVersion(),
+        vscodeExecutablePath: executable,
         extensionDevelopmentPath: root,
         extensionTestsPath: path.join(outDir, "suite", "index.js"),
         extensionTestsEnv: {
@@ -223,6 +230,8 @@ async function main(): Promise<void> {
           "--disable-gpu",
           `--user-data-dir=${userDataDir}`,
           `--logsPath=${scenarioLogs}`,
+          // The background copy is signed differently, so the real keychain would ask for access.
+          ...(process.platform === "darwin" ? ["--use-mock-keychain"] : []),
           // As Microsoft's runner does: CI machines and containers have a small /dev/shm, which can
           // crash VS Code's renderer.
           ...(process.platform === "linux" ? ["--disable-dev-shm-usage"] : []),

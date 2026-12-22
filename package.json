@@ -2475,6 +2475,8 @@
     "test:coverage": "node --import tsx --test --experimental-test-coverage \"test/**/*.test.ts\"",
     "test:integration": "node --import tsx test/integration/runIntegration.ts",
     "vscodium": "node --import tsx scripts/vscodium/fetch.ts",
+    "test:ui": "node --import tsx test/ui/run.ts",
+    "ui": "node --import tsx test/ui/cli.ts",
     "screenshots": "node --import tsx scripts/screenshots/run.ts",
     "vscode:prepublish": "npm run package",
     "vsix": "node -e \"require('node:fs').mkdirSync('artifacts', { recursive: true })\" && vsce package --out artifacts/",
