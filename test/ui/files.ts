@@ -104,7 +104,15 @@ export class Workspace {
 
   /** Waits until this file differs from the snapshot, for checks that then look at it closer. */
   async changed(since: Snapshot, relative: string, timeout?: number): Promise<void> {
-    await waitFor(`${relative} to change`, async () => this.read(relative) !== since.get(relative), timeout);
+    await waitFor(
+      `${relative} to change`,
+      async () => {
+        // Empty is a file caught in the middle of being written.
+        const now = this.read(relative);
+        return now !== "" && now !== since.get(relative);
+      },
+      timeout,
+    );
   }
 
   restore(snapshot: Snapshot): void {

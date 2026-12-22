@@ -45,3 +45,12 @@ export function resolveCopyDestName(
 ): string {
   return resolveCopyNames([name], isDirectory, exists)[0];
 }
+
+/**
+ * Whether a change of this file's content can change what the Solution Explorer shows: solution and
+ * project files with their imports, restored packages and the ignore rules. Any other file shows up
+ * with its name only, so saving it needs no reload of the tree.
+ */
+export function contentShapesTree(fsPath: string): boolean {
+  return /\.(sln|slnx|slnf|\w*proj|props|targets|projitems)$|(^|[\\/])(\.gitignore|project\.assets\.json|packages\.config|info[\\/]exclude)$/i.test(fsPath);
+}

@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { contentShapesTree } from "../fsPathUtils.js";
 import { count, timedAsync } from "../../shared/perfStats.js";
 import { DependencyTreeResolver } from "./dependencyTree.js";
 import { ProjectFileTreeBuilder } from "./projectFileTree.js";
@@ -82,7 +83,8 @@ export class SolutionTreeDataProvider implements vscode.TreeDataProvider<Solutio
   constructor() {
     this.watcher = vscode.workspace.createFileSystemWatcher("**/*");
     this.watcher.onDidCreate((uri) => this.scheduleRefresh(uri));
-    this.watcher.onDidChange((uri) => this.scheduleRefresh(uri));
+    // A reload breaks menu commands that are chosen while it runs (see registerNodeCommand).
+    this.watcher.onDidChange((uri) => contentShapesTree(uri.fsPath) && this.scheduleRefresh(uri));
     this.watcher.onDidDelete((uri) => this.scheduleRefresh(uri));
 
     this.workspaceFoldersListener = vscode.workspace.onDidChangeWorkspaceFolders(() => this.refresh());

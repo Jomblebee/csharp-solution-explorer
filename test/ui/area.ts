@@ -132,6 +132,8 @@ export class Workbench {
   /** Right-clicks the node and picks the entry; with several, the earlier ones are submenus. */
   async menu(node: string[], ...entries: string[]): Promise<void> {
     const entry = (text: string): Query => ({ text, selector: ".monaco-menu .action-label", exact: true });
+    // A command chosen while the tree reloads does nothing: a check that just wrote files waits.
+    await this.settleTree();
     const row = await this.node(...node);
     // A tree that refreshes takes its menu with it, before or after it is shown. As long as the last
     // entry was not clicked, nothing has happened and it starts over.

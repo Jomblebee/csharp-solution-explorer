@@ -26,6 +26,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A menu entry chosen while the Solution Explorer was reloading could act on another node.** With
+  a folder selected, **Delete** on a file could offer to delete that folder; **Cut**, **Copy** and
+  **Paste** did nothing. Such a click now does nothing and says so, and saving a file no longer
+  reloads the tree.
+- A paste that took a while to move its files no longer empties what was cut or copied meanwhile.
 - **A file with nested files is one unit**, such as a `.razor` with its `.razor.cs`. Rename, Delete,
   Copy, Cut, Paste and drag and drop did nothing on it; now they take the nested files along. Delete
   names them in its question, and a name that is taken leaves the whole group where it is. Renaming

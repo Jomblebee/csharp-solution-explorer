@@ -77,7 +77,8 @@ export async function paste(item: SolutionExplorerTreeItem | undefined, provider
         )
       : await copyEntriesInto(entries, targetDir);
 
-  if (clipboard.mode === "cut") {
+  // Moving can take a while: what was cut or copied meanwhile stays.
+  if (clipboard.mode === "cut" && getClipboard() === clipboard) {
     clearClipboard();
   }
   if (changed) {
