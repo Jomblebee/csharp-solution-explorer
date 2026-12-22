@@ -2,7 +2,8 @@ name: Integration tests
 
 # Runs test/integration (npm run test:integration) in a real VS Code against the bundled Roslyn
 # server and netcoredbg, on Linux, Windows and macOS: every scenario (several, single, mscsharp)
-# in one job per system. The unit tests stay in ci.yml.
+# in one job per system. The nightly run also tests the latest VSCodium. The unit tests stay in
+# ci.yml.
 
 on:
   # Pull requests and main only: a push to a branch with an open pull request would otherwise
@@ -15,11 +16,13 @@ on:
   workflow_dispatch:
     inputs:
       vscode-versions:
-        description: 'VS Code versions to test, as a JSON list ("stable", "insiders", "minimum" = engines.vscode, or e.g. "1.100.0")'
+        description: 'VS Code versions to test, as a JSON list ("stable", "insiders", "minimum" = engines.vscode, "vscodium" = its latest release, or e.g. "1.100.0")'
         default: '["stable"]'
   # Every night against what ships next (insiders) and the oldest version package.json promises
   # (engines.vscode), so a VS Code change shows up before users get it and nothing uses an API the
-  # minimum version lacks. GitHub mails a failed scheduled run to whoever last changed this cron.
+  # minimum version lacks; and against the latest VSCodium, which the extension promises to run
+  # on. Pull requests run stable only, so a problem upstream never blocks one. GitHub mails a
+  # failed scheduled run to whoever last changed this cron.
   schedule:
     - cron: "17 3 * * *"
 
@@ -33,7 +36,7 @@ concurrency:
 jobs:
   integration:
     # Stable keeps the plain name: the required checks on main are "Integration (<os>)".
-    name: Integration (${{ matrix.os }}${{ matrix.vscode != 'stable' && format(', VS Code {0}', matrix.vscode) || '' }})
+    name: Integration (${{ matrix.os }}${{ matrix.vscode == 'vscodium' && ', VSCodium' || matrix.vscode != 'stable' && format(', VS Code {0}', matrix.vscode) || '' }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
@@ -42,7 +45,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
         vscode: >-
-          ${{ fromJSON(github.event_name == 'schedule' && '["insiders", "minimum"]'
+          ${{ fromJSON(github.event_name == 'schedule' && '["insiders", "minimum", "vscodium"]'
           || github.event_name == 'workflow_dispatch' && inputs.vscode-versions
           || '["stable"]') }}
     steps:
@@ -68,10 +71,19 @@ jobs:
 
       - run: npm ci
 
+      # Latest release, checksum verified; sets CSE_VSCODE_PATH for the test step and logs the
+      # version. The token only raises the API's rate limit.
+      - name: Download VSCodium
+        if: matrix.vscode == 'vscodium'
+        run: npm run vscodium
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
       - name: Run the integration tests
         run: npm run test:integration
         env:
-          CSE_VSCODE_VERSION: ${{ matrix.vscode }}
+          # Empty for VSCodium: CSE_VSCODE_PATH from the step above names the editor.
+          CSE_VSCODE_VERSION: ${{ matrix.vscode != 'vscodium' && matrix.vscode || '' }}
 
       # The log of every output channel (language server, extension host, test runs) of each
       # scenario, to see what the server said when a test failed.
