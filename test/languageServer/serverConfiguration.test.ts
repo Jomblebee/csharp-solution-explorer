@@ -42,8 +42,11 @@ test("types: none turns every type hint off, all turns every one on", () => {
   }
 });
 
-const razor = (kind: 1 | 2, code: string, values?: Record<string, unknown>) =>
-  keepRazorInlayHint(kind, code.replace("|", ""), code.indexOf("|"), settings(values));
+/** `|` in the code marks where the hint stands. */
+const razor = (kind: 1 | 2, code: string, values?: Record<string, unknown>) => {
+  const [before, after] = code.split("|");
+  return keepRazorInlayHint(kind, before + after, before.length, settings(values));
+};
 
 test("Razor: by default the type hints behind var only", () => {
   for (const code of ["var |name = x;", "foreach (var |item in list)", "int.TryParse(s, out var |n)", "var (a, |b) = pair;", "@{ var |x = 1; }"]) {
