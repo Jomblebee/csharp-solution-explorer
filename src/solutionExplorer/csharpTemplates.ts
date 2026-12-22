@@ -1,16 +1,32 @@
+import { readDeclaration } from "./parsers/csprojPropertyScanner.js";
+import { basenameWithoutExtension } from "./fsPathUtils.js";
+
+/**
+ * The project's `<RootNamespace>`, or undefined when the project file does not set one, sets it under a
+ * condition, or uses an MSBuild expression other than `$(MSBuildProjectName)`.
+ */
+export function readRootNamespace(csprojText: string, projectFile: string): string | undefined {
+  const declaration = readDeclaration(csprojText, "RootNamespace");
+  if (declaration.state !== "declared") {
+    return undefined;
+  }
+  const value = declaration.value.replace(/\$\(MSBuildProjectName\)/gi, () => basenameWithoutExtension(projectFile));
+  return value.includes("$(") ? undefined : value || undefined;
+}
+
 /**
  * Builds the namespace for a new file placed under `targetDirPath`, following the
  * project's convention of mirroring folder structure (e.g. a class in
- * `<projectRoot>/Models` of project `App` gets namespace `App.Models`).
+ * `<projectRoot>/Models` of a project with the root namespace `App` gets namespace `App.Models`).
  */
-export function buildNamespace(projectName: string, projectRootDirPath: string, targetDirPath: string): string {
+export function buildNamespace(rootNamespace: string, projectRootDirPath: string, targetDirPath: string): string {
   const rootPath = projectRootDirPath.replace(/[/\\]+$/, "");
   const targetPath = targetDirPath.replace(/[/\\]+$/, "");
 
   const relative = targetPath.startsWith(rootPath) ? targetPath.slice(rootPath.length) : "";
   const segments = relative.split(/[/\\]/).filter(Boolean);
 
-  return [projectName, ...segments].join(".");
+  return [rootNamespace, ...segments].join(".");
 }
 
 export const DEFAULT_CLASS_TEMPLATE = "namespace ${namespace};\n\npublic class ${name}\n{\n    ${cursor}\n}\n";

@@ -24,6 +24,7 @@ import { parseSlnxFile } from "../parsers/slnxParser.js";
 import { newProject as scaffoldProject } from "../dotnetCli.js";
 import { ProjectTreeItem, SolutionFolderTreeItem, SolutionTreeItem } from "../tree/treeItems.js";
 import { generateSlnGuid, toPosixRelative, validateNewName } from "../commandUtils.js";
+import { decodeUtf8KeepingBom } from "../../shared/utf8.js";
 
 async function newSolutionFolder(item: unknown, provider: SolutionTreeDataProvider): Promise<void> {
   let solutionUri: vscode.Uri | undefined;
@@ -56,7 +57,7 @@ async function newSolutionFolder(item: unknown, provider: SolutionTreeDataProvid
   }
 
   const name = folderName.trim();
-  const original = new TextDecoder().decode(await vscode.workspace.fs.readFile(solutionUri));
+  const original = decodeUtf8KeepingBom(await vscode.workspace.fs.readFile(solutionUri));
   let updated: string;
   if (solutionUri.fsPath.toLowerCase().endsWith(".slnx")) {
     // For .slnx, solution folders are identified by their path; parentFolderGuid carries the parent's.
@@ -101,7 +102,7 @@ async function addProjectToSolution(
 ): Promise<void> {
   const solutionDir = vscode.Uri.joinPath(solutionUri, "..");
   const relativePath = toPosixRelative(solutionDir.fsPath, csprojUri.fsPath);
-  const original = new TextDecoder().decode(await vscode.workspace.fs.readFile(solutionUri));
+  const original = decodeUtf8KeepingBom(await vscode.workspace.fs.readFile(solutionUri));
   const isSlnx = solutionUri.fsPath.toLowerCase().endsWith(".slnx");
 
   const existingPaths = isSlnx
@@ -226,7 +227,7 @@ async function removeProjectFromSolution(item: ProjectTreeItem, provider: Soluti
   const solutionUri = item.info.solutionUri;
   const solutionDir = vscode.Uri.joinPath(solutionUri, "..");
   const relativePath = toPosixRelative(solutionDir.fsPath, item.info.uri.fsPath);
-  const slnText = new TextDecoder("utf-8", { ignoreBOM: true }).decode(await vscode.workspace.fs.readFile(solutionUri));
+  const slnText = decodeUtf8KeepingBom(await vscode.workspace.fs.readFile(solutionUri));
 
   let newSlnText: string;
   if (solutionUri.fsPath.toLowerCase().endsWith(".slnx")) {

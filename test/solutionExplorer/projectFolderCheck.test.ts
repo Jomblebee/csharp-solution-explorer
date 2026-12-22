@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { checkProjectFolder, projectDeleteMessage } from "../../src/solutionExplorer/projectFolderCheck.js";
+import { checkFolder, checkProjectFolder, folderDeleteMessage, projectDeleteMessage } from "../../src/solutionExplorer/projectFolderCheck.js";
 
 describe("checkProjectFolder", () => {
   let root: string;
@@ -112,6 +112,48 @@ describe("checkProjectFolder", () => {
     }
     assert.deepEqual((await checkProjectFolder(path.join(root, "App", "APP.csproj"), [])).foreign, ["App.csproj"]);
   });
+});
+
+describe("checkFolder", () => {
+  it("finds every project, solution and repository, and a workspace folder", async (t) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "folder-check-"));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    for (const file of ["src/App/App.csproj", "src/.git/HEAD", "src/All.slnx", "src/notes.txt"]) {
+      fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+      fs.writeFileSync(path.join(root, file), "");
+    }
+    const folder = path.join(root, "src");
+    assert.deepEqual((await checkFolder(folder, [root])).foreign, [".git", "All.slnx", "App/App.csproj"]);
+    assert.deepEqual((await checkFolder(path.join(folder, "App"), [path.join(folder, "App")])).foreign, [
+      "workspace folder 'App'",
+      "App.csproj",
+    ]);
+  });
+});
+
+describe("folderDeleteMessage", () => {
+  const message = (foreign: string[], unreadable: string[] = []): string =>
+    folderDeleteMessage("Models", { foreign, unreadable });
+  const start = "Delete 'Models'? The folder and everything in it will be moved to the trash.";
+
+  it("is short for a plain folder", () => assert.equal(message([]), start));
+
+  it("names a solution or repository in it", () =>
+    assert.equal(message([".git", "All.sln"]), `${start} It contains: .git, All.sln.`));
+
+  it("says that solution entries stay when a project is in it", () =>
+    assert.equal(
+      message(["App/App.csproj"]),
+      `${start} It contains: App/App.csproj. Entries of deleted projects stay in the solution.`,
+    ));
+
+  it("counts the rest of a long list, and still notices its projects", () => {
+    const names = Array.from({ length: 12 }, (_, i) => `${i}.sln`);
+    assert.ok(message([...names, "z.csproj"]).includes("9.sln and 3 more. Entries of deleted projects stay"));
+  });
+
+  it("says that the folder could not be checked", () =>
+    assert.equal(message([], ["locked"]), `${start} It could not be checked completely for projects and repositories.`));
 });
 
 describe("projectDeleteMessage", () => {

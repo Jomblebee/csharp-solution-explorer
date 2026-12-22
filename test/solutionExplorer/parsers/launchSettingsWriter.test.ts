@@ -5,6 +5,7 @@ import {
   EditableProfileFields,
   LaunchSettingsEdit,
 } from "../../../src/solutionExplorer/parsers/launchSettingsWriter.js";
+import { buildDuplicateEdit, buildFieldChange } from "../../../src/solutionExplorer/launchProfiles/launchProfileEdits.js";
 import { parseLaunchSettings } from "../../../src/solutionExplorer/parsers/launchSettingsReader.js";
 
 /** A minimal, valid editable-fields object with the given overrides. */
@@ -223,5 +224,46 @@ describe("applyLaunchSettingsEdit", () => {
     assert.equal(profile.applicationUrl, "https://localhost:7000");
     assert.equal(profile.launchBrowser, true);
     assert.deepEqual(profile.environmentVariables, { ASPNETCORE_ENVIRONMENT: "Development" });
+  });
+
+  describe("with values it would write in another way", () => {
+    const quiet = {
+      commandName: "Project",
+      launchBrowser: false,
+      dotnetRunMessages: "true",
+      commandLineArgs: "",
+      environmentVariables: {},
+    };
+    const env = { commandName: "Project", environmentVariables: { PORT: 5000, NAME: "x" } };
+    const original = JSON.stringify({ profiles: { http: { commandName: "Project" }, quiet, env, bare: {} } });
+    const settings = parseLaunchSettings(original);
+    const profilesAfter = (edit: LaunchSettingsEdit) => parseOut(applyLaunchSettingsEdit(original, edit)).profiles;
+
+    it("leaves profiles alone that did not change", () => {
+      const edit = buildFieldChange(settings, "http", (f) => (f.applicationUrl = "http://localhost:1"));
+      assert.deepEqual(profilesAfter(edit), {
+        http: { commandName: "Project", applicationUrl: "http://localhost:1" },
+        quiet,
+        env,
+        bare: {},
+      });
+    });
+
+    it("changes only the edited field of a profile", () => {
+      const edit = buildFieldChange(settings, "quiet", (f) => (f.launchUrl = "swagger"));
+      assert.deepEqual(profilesAfter(edit).quiet, { ...quiet, launchUrl: "swagger" });
+    });
+
+    it("copies them into a duplicate and keeps them on a rename", () => {
+      const duplicate = buildDuplicateEdit(settings, settings.profiles[1], "copy");
+      assert.deepEqual(profilesAfter(duplicate).copy, quiet);
+      assert.deepEqual(profilesAfter(buildFieldChange(settings, "quiet", () => {}, "calm")).calm, quiet);
+    });
+
+    it("still removes launchBrowser when it is switched off", () => {
+      const on = JSON.stringify({ profiles: { a: { commandName: "Project", launchBrowser: true } } });
+      const edit = buildFieldChange(parseLaunchSettings(on), "a", (f) => (f.launchBrowser = false));
+      assert.deepEqual(JSON.parse(applyLaunchSettingsEdit(on, edit)).profiles.a, { commandName: "Project" });
+    });
   });
 });

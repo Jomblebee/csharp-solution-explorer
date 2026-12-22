@@ -4,12 +4,12 @@ import { isInsideOrEqual } from "./fsPathUtils.js";
 
 /** MSBuild project files of any kind (.csproj, .fsproj, .vcxproj, .proj, …) and solution files. */
 const PROJECT_OR_SOLUTION_FILE = /\.(\w*proj|sln|slnx|slnf)$/i;
-const MAX_NAMED = 3;
+const PROJECT_FILE = /\.\w*proj$/i;
 
 export interface ProjectFolderCheck {
-  /** What does not belong to the project: paths relative to its folder, and workspace folders. */
+  /** Projects, solutions and repositories other than the project itself (relative paths), and workspace folders. */
   foreign: string[];
-  /** Folders that could not be read, relative to the project's folder ("." for the folder itself). */
+  /** Folders that could not be read, relative to the checked folder ("." for the folder itself). */
   unreadable: string[];
 }
 
@@ -23,11 +23,19 @@ export function ownsWholeFolder(check: ProjectFolderCheck): boolean {
  * repositories, and for workspace folders. Skips nothing by name: a real project can lie below `bin` or
  * `node_modules` too. Does not follow symlinks. Never throws; see `unreadable`.
  */
-export async function checkProjectFolder(
+export function checkProjectFolder(
   projectFile: string,
   workspaceFolders: readonly string[],
 ): Promise<ProjectFolderCheck> {
-  const root = path.dirname(projectFile);
+  return checkFolder(path.dirname(projectFile), workspaceFolders, projectFile);
+}
+
+/** The same for any folder; `projectFile` in it is not reported. */
+export async function checkFolder(
+  root: string,
+  workspaceFolders: readonly string[],
+  projectFile?: string,
+): Promise<ProjectFolderCheck> {
   const check: ProjectFolderCheck = { foreign: [], unreadable: [] };
 
   const realRoot = await realPath(root);
@@ -46,7 +54,7 @@ export async function checkProjectFolder(
       return;
     }
     entries.sort((a, b) => (a.name < b.name ? -1 : 1));
-    const ownName = prefix === "" ? findOwnName(projectFile, entries) : undefined;
+    const ownName = projectFile && prefix === "" ? findOwnName(projectFile, entries) : undefined;
     for (const entry of entries) {
       const isGit = entry.name.toLowerCase() === ".git";
       if (isGit || (!entry.isDirectory() && entry.name !== ownName && PROJECT_OR_SOLUTION_FILE.test(entry.name))) {
@@ -79,13 +87,33 @@ export function projectDeleteMessage(name: string, projectFile: string, check: P
     const folder = path.basename(path.dirname(projectFile));
     return `Delete '${name}'? The project's folder '${folder}' and everything in it will be moved to the trash.`;
   }
-  const more = check.foreign.length - MAX_NAMED;
-  const reason =
-    check.foreign.length > 0
-      ? `also contains: ${check.foreign.slice(0, MAX_NAMED).join(", ")}${more > 0 ? ` and ${more} more` : ""}`
-      : "could not be checked completely";
   return (
     `Delete '${name}'? Only '${path.basename(projectFile)}' will be moved to the trash. ` +
-    `All other files stay, because the project's folder ${reason}.`
+    `All other files stay, because the project's folder ${sharedFolderReason(check)}.`
   );
+}
+
+/** Why the project's folder is left alone; continues "the project's folder …". */
+export function sharedFolderReason(check: ProjectFolderCheck): string {
+  return check.foreign.length > 0 ? `also contains: ${nameFirst(check.foreign, 3)}` : "could not be checked completely";
+}
+
+/** The question asked before a plain folder is deleted. */
+export function folderDeleteMessage(name: string, check: ProjectFolderCheck): string {
+  let message = `Delete '${name}'? The folder and everything in it will be moved to the trash.`;
+  if (check.foreign.length > 0) {
+    message += ` It contains: ${nameFirst(check.foreign, 10)}.`;
+  }
+  if (check.foreign.some((entry) => PROJECT_FILE.test(entry))) {
+    message += " Entries of deleted projects stay in the solution.";
+  }
+  if (check.unreadable.length > 0) {
+    message += " It could not be checked completely for projects and repositories.";
+  }
+  return message;
+}
+
+function nameFirst(names: string[], max: number): string {
+  const more = names.length - max;
+  return `${names.slice(0, max).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
 }

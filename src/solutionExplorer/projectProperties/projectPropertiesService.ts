@@ -11,6 +11,7 @@
 
 import * as vscode from "vscode";
 import * as path from "node:path";
+import { decodeUtf8KeepingBom } from "../../shared/utf8.js";
 import { errorText } from "../../shared/errorText.js";
 import { ancestorDirectories } from "../../nuget/centralPackageManagement.js";
 import { isWebSdk, parseSdkAttribute, parseTargetFrameworks } from "../parsers/csprojReader.js";
@@ -73,7 +74,7 @@ export interface WriteReport {
 export class ProjectPropertiesService {
   /** Keyed by `${framework}|${configuration}`; dropped whenever the project file changes. */
   private readonly evaluationCache = new Map<string, Record<string, string>>();
-  /** The text this service last wrote, so its own watcher event is not mistaken for an outside edit. */
+  /** The text this service last wrote, without a byte order mark (an open document has none), so its own watcher event is not mistaken for an outside edit. */
   private lastWrittenText: string | undefined;
   /** The framework the panel is showing — the one every evaluation and cache lookup uses. */
   private framework: string | undefined;
@@ -157,7 +158,7 @@ export class ProjectPropertiesService {
     return this.write(tag, (text) => removeProperty(text, tag), "set");
   }
 
-  /** Called by the panel's watcher: true when the change on disk is not the one we just made. */
+  /** Called by the panel's watcher with the text without a byte order mark: true when the change on disk is not the one we just made. */
   isForeignChange(text: string): boolean {
     return text !== this.lastWrittenText;
   }
@@ -295,11 +296,11 @@ export class ProjectPropertiesService {
       return open.getText();
     }
     const bytes = await vscode.workspace.fs.readFile(this.projectUri);
-    return new TextDecoder().decode(bytes);
+    return decodeUtf8KeepingBom(bytes);
   }
 
   private async writeProjectText(before: string, after: string): Promise<void> {
-    this.lastWrittenText = after;
+    this.lastWrittenText = after.replace(/^\uFEFF/, "");
     const document = this.openDocument();
     if (!document) {
       await vscode.workspace.fs.writeFile(this.projectUri, new TextEncoder().encode(after));

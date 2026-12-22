@@ -165,68 +165,81 @@ async function openLaunchSettingsFile(project: TargetProject): Promise<void> {
 }
 
 /**
- * The live profile picker. A `createQuickPick` (not `showQuickPick`) so real profiles can carry
- * per-item buttons; picking a profile pins it, the buttons run the editor flows, and the picker is
- * reloaded and re-shown afterwards so its state stays current.
+ * Shows the profile picker, and again after each profile was added, edited, duplicated or deleted from
+ * it, so its state stays current.
  */
 async function showProfilePicker(project: TargetProject): Promise<void> {
-  const { webSdk, tfm } = await readProjectFacts(project.uri);
+  const facts = await readProjectFacts(project.uri);
+  let action = await pickProfile(project, facts);
+  while (action && (await action())) {
+    action = await pickProfile(project, facts);
+  }
+}
+
+/** What to do after the picker closed. Resolves to whether the picker should come back. */
+type PickerAction = () => Promise<boolean>;
+
+/**
+ * One showing of the picker. A `createQuickPick` (not `showQuickPick`) so real profiles can carry
+ * per-item buttons. Picking a profile pins it; everything else is returned as an action, to run once
+ * the picker is closed.
+ */
+async function pickProfile(
+  project: TargetProject,
+  { webSdk, tfm }: { webSdk: boolean; tfm: string },
+): Promise<PickerAction | undefined> {
+  const settings = await readLaunchSettings(project.rootDir);
+  const runnable = settings.profiles.filter(isRunnableProfile);
+  const unsupported = settings.profiles.filter((p) => !isRunnableProfile(p));
+  const active = getActiveProfileName(project.uri.fsPath);
+
   const qp = vscode.window.createQuickPick<ProfileQuickPickItem>();
   qp.title = `Launch profile — ${project.name}${tfm ? ` (${tfm})` : ""}`;
   qp.placeholder = "Select a profile to run, or use the buttons to edit / add profiles";
+  qp.items = buildProfileItems(runnable, unsupported, active, webSdk);
+  const preselect = pickActiveItem([...qp.items], active);
+  if (preselect) {
+    qp.activeItems = [preselect];
+  }
 
-  const reload = async (): Promise<void> => {
-    const settings = await readLaunchSettings(project.rootDir);
-    const runnable = settings.profiles.filter(isRunnableProfile);
-    const unsupported = settings.profiles.filter((p) => !isRunnableProfile(p));
-    const active = getActiveProfileName(project.uri.fsPath);
-    const items = buildProfileItems(runnable, unsupported, active, webSdk);
-    qp.items = items;
-    const preselect = pickActiveItem(items, active);
-    if (preselect) {
-      qp.activeItems = [preselect];
-    }
-  };
-
-  return new Promise<void>((resolve) => {
-    const done = (): void => {
-      qp.dispose();
-      resolve();
+  return new Promise((resolve) => {
+    let action: PickerAction | undefined;
+    const closeAndRun = (next: PickerAction): void => {
+      action = next;
+      qp.hide();
     };
 
-    qp.onDidTriggerItemButton(async (event) => {
+    qp.onDidTriggerItemButton((event) => {
       if (event.button === OPEN_FILE_BUTTON) {
-        qp.hide();
-        await openLaunchSettingsFile(project);
-        done();
+        closeAndRun(async () => {
+          await openLaunchSettingsFile(project);
+          return false;
+        });
         return;
       }
       const name = event.item.profileName;
       if (!name || name === NO_PROFILE) {
         return; // synthetic items have no editable profile
       }
-      qp.hide();
       if (event.button === EDIT_BUTTON) {
-        await editProfile(project, name);
+        closeAndRun(() => editProfile(project, name));
       } else if (event.button === DUPLICATE_BUTTON) {
-        await duplicateProfile(project, name);
+        closeAndRun(() => duplicateProfile(project, name));
       } else if (event.button === DELETE_BUTTON) {
-        await deleteProfile(project, name);
+        closeAndRun(async () => {
+          await deleteProfile(project, name);
+          return true;
+        });
       }
-      await reload();
-      qp.show();
     });
 
-    qp.onDidAccept(async () => {
+    qp.onDidAccept(() => {
       const [picked] = qp.selectedItems;
       if (!picked) {
         return;
       }
       if (picked.newProfile) {
-        qp.hide();
-        await addProfile(project);
-        await reload();
-        qp.show();
+        closeAndRun(() => addProfile(project));
         return;
       }
       if (picked.unsupported) {
@@ -236,11 +249,14 @@ async function showProfilePicker(project: TargetProject): Promise<void> {
         return;
       }
       setActiveProfileName(project.uri.fsPath, picked.profileName);
-      done();
+      qp.hide();
     });
 
-    qp.onDidHide(done);
-    void reload().then(() => qp.show());
+    qp.onDidHide(() => {
+      qp.dispose();
+      resolve(action);
+    });
+    qp.show();
   });
 }
 

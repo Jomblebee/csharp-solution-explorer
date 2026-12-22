@@ -1,5 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import * as path from "node:path";
 import {
   applyTemplate,
   applyCursorTemplate,
@@ -14,6 +15,7 @@ import {
   generateRazor,
   generateRecord,
   generateStruct,
+  readRootNamespace,
 } from "../../src/solutionExplorer/csharpTemplates.js";
 
 describe("buildNamespace", () => {
@@ -251,5 +253,36 @@ describe("applyCursorTemplate", () => {
 
     assert.equal(content, "App.Models.Order()");
     assert.equal(cursorOffset, "App.Models.Order(".length);
+  });
+});
+
+describe("readRootNamespace", () => {
+  const read = (properties: string): string | undefined =>
+    readRootNamespace(`\uFEFF<Project Sdk="Microsoft.NET.Sdk">\n${properties}\n</Project>`, path.join("src", "My.App.csproj"));
+  const group = (value: string): string => `<PropertyGroup><RootNamespace>${value}</RootNamespace></PropertyGroup>`;
+
+  it("reads the project's value", () => assert.equal(read(group(" Acme.Core ")), "Acme.Core"));
+
+  it("resolves $(MSBuildProjectName) in any case", () => {
+    assert.equal(read(group("$(MSBuildProjectName)")), "My.App");
+    assert.equal(read(group("Acme.$(msbuildprojectname).Core")), "Acme.My.App.Core");
+  });
+
+  it("gives nothing when the value is missing, empty, conditional, commented out or cannot be resolved", () => {
+    for (const properties of [
+      "",
+      group(""),
+      group("$(Company).App"),
+      group('$(MSBuildProjectName.Replace(" ", "_"))'),
+      group("Acme").replace("<PropertyGroup>", `<PropertyGroup Condition="'$(A)' == 'b'">`),
+      `<!-- ${group("Acme")} -->`,
+    ]) {
+      assert.equal(read(properties), undefined, properties);
+    }
+  });
+
+  it("is the start of the namespace, followed by the folders", () => {
+    const root = path.join("repo", "App");
+    assert.equal(buildNamespace(read(group("Acme.Core"))!, root, path.join(root, "Models", "Dto")), "Acme.Core.Models.Dto");
   });
 });

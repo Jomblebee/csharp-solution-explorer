@@ -10,6 +10,7 @@ import {
 import { ProjectReferenceTreeItem } from "../tree/treeItems.js";
 import { resolveOwningProjectUri, toPosixRelative } from "../commandUtils.js";
 import { findWorkspaceProjects } from "../workspaceProjects.js";
+import { decodeUtf8KeepingBom } from "../../shared/utf8.js";
 
 export async function addProjectReference(item: unknown, provider: SolutionTreeDataProvider): Promise<void> {
   const ownerUri = resolveOwningProjectUri(item);
@@ -17,7 +18,7 @@ export async function addProjectReference(item: unknown, provider: SolutionTreeD
     return;
   }
   const ownerDir = path.dirname(ownerUri.fsPath);
-  const ownerText = new TextDecoder().decode(await vscode.workspace.fs.readFile(ownerUri));
+  const ownerText = decodeUtf8KeepingBom(await vscode.workspace.fs.readFile(ownerUri));
   const alreadyReferenced = new Set(
     parseProjectReferences(ownerText).map((ref) => path.resolve(ownerDir, ref.relativePath).toLowerCase()),
   );
@@ -71,7 +72,7 @@ export async function removeProjectReference(
   }
 
   const ownerUri = item.info.ownerUri;
-  const text = new TextDecoder().decode(await vscode.workspace.fs.readFile(ownerUri));
+  const text = decodeUtf8KeepingBom(await vscode.workspace.fs.readFile(ownerUri));
   const updated = removeProjectReferenceFromCsproj(text, item.info.includePath);
 
   await vscode.workspace.fs.writeFile(ownerUri, new TextEncoder().encode(updated));

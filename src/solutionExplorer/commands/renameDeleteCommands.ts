@@ -8,12 +8,21 @@ import {
   removeSlnxFolderEntry,
   removeSlnxProjectEntry,
   renameSlnxFolderEntry,
-  renameSlnxProjectEntry,
 } from "../parsers/slnxWriter.js";
-import { FileTreeItem, ProjectTreeItem, SolutionFolderTreeItem } from "../tree/treeItems.js";
+import { FileTreeItem, FolderTreeItem, ProjectTreeItem, SolutionFolderTreeItem } from "../tree/treeItems.js";
 import { ProjectInfo, SolutionFolderInfo } from "../types.js";
 import { errorMessage, ExistingItemTarget, isExistingItemTarget, toPosixRelative } from "../commandUtils.js";
-import { checkProjectFolder, ownsWholeFolder, projectDeleteMessage } from "../projectFolderCheck.js";
+import {
+  checkFolder,
+  checkProjectFolder,
+  folderDeleteMessage,
+  ownsWholeFolder,
+  projectDeleteMessage,
+  sharedFolderReason,
+} from "../projectFolderCheck.js";
+import { applyProjectRename, planProjectRename } from "../projectRename.js";
+import { findWorkspaceProjects } from "../workspaceProjects.js";
+import { decodeUtf8KeepingBom } from "../../shared/utf8.js";
 import { findTypeDeclaration, isCsharpTypeName } from "./typeDeclaration.js";
 
 function getEntryUri(item: ExistingItemTarget): vscode.Uri {
@@ -154,7 +163,7 @@ async function renameSolutionFolder(info: SolutionFolderInfo, newName: string): 
     throw new Error("Solution folder GUID is missing");
   }
 
-  const slnText = new TextDecoder().decode(await vscode.workspace.fs.readFile(info.solutionUri));
+  const slnText = decodeUtf8KeepingBom(await vscode.workspace.fs.readFile(info.solutionUri));
   const isSlnx = info.solutionUri.fsPath.toLowerCase().endsWith(".slnx");
   const newSlnText = isSlnx
     ? renameSlnxFolderEntry(slnText, info.guid, newName)
@@ -167,7 +176,7 @@ async function deleteSolutionFolder(info: SolutionFolderInfo): Promise<void> {
     throw new Error("Solution folder GUID is missing");
   }
 
-  let slnText = new TextDecoder().decode(await vscode.workspace.fs.readFile(info.solutionUri));
+  let slnText = decodeUtf8KeepingBom(await vscode.workspace.fs.readFile(info.solutionUri));
 
   if (info.solutionUri.fsPath.toLowerCase().endsWith(".slnx")) {
     const newSlnText = removeSlnxFolderEntry(slnText, info.guid);
@@ -200,74 +209,27 @@ async function deleteSolutionFolder(info: SolutionFolderInfo): Promise<void> {
 }
 
 async function renameProject(info: ProjectInfo, newName: string): Promise<void> {
-  let solutionGuid: string | undefined;
-  let originalRelativePath: string | undefined;
-  let solutionDir: vscode.Uri | undefined;
-  let slnText: string | undefined;
-  const isSlnx = info.solutionUri?.fsPath.toLowerCase().endsWith(".slnx") ?? false;
-
-  if (info.solutionUri) {
-    solutionDir = vscode.Uri.joinPath(info.solutionUri, "..");
-    originalRelativePath = toPosixRelative(solutionDir.fsPath, info.uri.fsPath);
-    slnText = new TextDecoder().decode(await vscode.workspace.fs.readFile(info.solutionUri));
-    if (!isSlnx) {
-      solutionGuid = parseSolutionFile(slnText).find(
-        (ref) => ref.relativePath.toLowerCase() === originalRelativePath!.toLowerCase(),
-      )?.projectGuid;
-    }
-  }
-
-  const oldCsprojUri = info.uri;
-  let csprojUri = vscode.Uri.joinPath(info.uri, "..", `${newName}.csproj`);
-  const renameRootDir = path.basename(info.rootDir.fsPath) === info.name;
-  const oldRootDir = info.rootDir;
-  let newRootDir: vscode.Uri | undefined;
-
-  await vscode.workspace.fs.rename(oldCsprojUri, csprojUri);
-
-  try {
-    if (renameRootDir) {
-      newRootDir = vscode.Uri.joinPath(info.rootDir, "..", newName);
-      await vscode.workspace.fs.rename(oldRootDir, newRootDir);
-      csprojUri = vscode.Uri.joinPath(newRootDir, `${newName}.csproj`);
-    }
-
-    if (info.solutionUri && solutionDir && slnText && originalRelativePath) {
-      const newRelativePath = toPosixRelative(solutionDir.fsPath, csprojUri.fsPath);
-      const newSlnText = isSlnx
-        ? renameSlnxProjectEntry(slnText, originalRelativePath, newRelativePath)
-        : solutionGuid
-          ? renameProjectEntry(slnText, solutionGuid, newName, newRelativePath)
-          : slnText;
-      await vscode.workspace.fs.writeFile(info.solutionUri, new TextEncoder().encode(newSlnText));
-    }
-  } catch (err) {
-    await rollbackRenameProject(newRootDir, oldRootDir, csprojUri, oldCsprojUri, errorMessage(err));
-    throw err;
+  const plan = await planProjectRename({
+    projectFile: info.uri.fsPath,
+    displayName: info.name,
+    newName,
+    solution: info.solutionUri && info.guid ? { file: info.solutionUri.fsPath, entry: info.guid } : undefined,
+    projects: (await findWorkspaceProjects()).map((project) => project.uri.fsPath),
+    workspaceFolders: workspaceFolderPaths(),
+  });
+  await applyProjectRename(plan, {
+    rename: async (from, to) => vscode.workspace.fs.rename(vscode.Uri.file(from), vscode.Uri.file(to)),
+    write: async (file, bytes) => vscode.workspace.fs.writeFile(vscode.Uri.file(file), bytes),
+  });
+  if (plan.sharedFolder) {
+    void vscode.window.showInformationMessage(
+      `Only the project file was renamed, because the project's folder ${sharedFolderReason(plan.sharedFolder)}.`,
+    );
   }
 }
 
-async function rollbackRenameProject(
-  newRootDir: vscode.Uri | undefined,
-  oldRootDir: vscode.Uri,
-  csprojUri: vscode.Uri,
-  oldCsprojUri: vscode.Uri,
-  originalErrorMessage: string,
-): Promise<void> {
-  try {
-    if (newRootDir) {
-      await vscode.workspace.fs.rename(newRootDir, oldRootDir);
-      const csprojUnderOldRoot = vscode.Uri.joinPath(oldRootDir, path.basename(csprojUri.fsPath));
-      await vscode.workspace.fs.rename(csprojUnderOldRoot, oldCsprojUri);
-    } else {
-      await vscode.workspace.fs.rename(csprojUri, oldCsprojUri);
-    }
-  } catch (rollbackErr) {
-    throw new Error(
-      `Rename failed (${originalErrorMessage}) and automatic rollback also failed ` +
-        `(${errorMessage(rollbackErr)}) — the project is left in an inconsistent state and must be fixed manually.`,
-    );
-  }
+function workspaceFolderPaths(): string[] {
+  return (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
 }
 
 export async function deleteItem(item: unknown, provider: SolutionTreeDataProvider): Promise<void> {
@@ -283,10 +245,14 @@ export async function deleteItem(item: unknown, provider: SolutionTreeDataProvid
   }
 
   const itemName = getDisplayName(item);
-  const message =
-    item instanceof SolutionFolderTreeItem
-      ? `Delete '${itemName}'? Projects it contains will also be removed from the solution. This action cannot be undone.`
-      : `Delete '${itemName}'? This action cannot be undone.`;
+  let message: string;
+  if (item instanceof SolutionFolderTreeItem) {
+    message = `Delete '${itemName}'? Projects it contains will also be removed from the solution. This action cannot be undone.`;
+  } else if (item instanceof FolderTreeItem) {
+    message = folderDeleteMessage(itemName, await checkFolder(item.entry.uri.fsPath, workspaceFolderPaths()));
+  } else {
+    message = `Delete '${itemName}'? The file will be moved to the trash.`;
+  }
 
   const confirmation = await vscode.window.showWarningMessage(message, { modal: true }, "Delete");
   if (confirmation !== "Delete") {
@@ -304,8 +270,7 @@ export async function deleteItem(item: unknown, provider: SolutionTreeDataProvid
 
 /** Deletes the project's folder, or only the project file when the folder is shared. False when cancelled. */
 async function deleteProject(info: ProjectInfo): Promise<boolean> {
-  const workspaceFolders = (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
-  const check = await checkProjectFolder(info.uri.fsPath, workspaceFolders);
+  const check = await checkProjectFolder(info.uri.fsPath, workspaceFolderPaths());
   const message = projectDeleteMessage(info.name, info.uri.fsPath, check);
   if ((await vscode.window.showWarningMessage(message, { modal: true }, "Delete")) !== "Delete") {
     return false;
@@ -320,7 +285,7 @@ async function deleteProject(info: ProjectInfo): Promise<boolean> {
   if (info.solutionUri) {
     const solutionDir = vscode.Uri.joinPath(info.solutionUri, "..");
     const relativePath = toPosixRelative(solutionDir.fsPath, info.uri.fsPath);
-    const slnText = new TextDecoder("utf-8", { ignoreBOM: true }).decode(await vscode.workspace.fs.readFile(info.solutionUri));
+    const slnText = decodeUtf8KeepingBom(await vscode.workspace.fs.readFile(info.solutionUri));
 
     try {
       let newSlnText: string;
