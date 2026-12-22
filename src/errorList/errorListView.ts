@@ -15,9 +15,10 @@ import * as vscode from "vscode";
 import { buildPanelHtml } from "../shared/webviewHtml.js";
 import { isBuildDiagnostic, lastBuildProblems } from "../solutionExplorer/buildProblems/buildProblems.js";
 import { watchChangedFiles } from "./changedFiles.js";
-import { CopyColumn, copyText, countEntries, defaultOrder, EntrySource, ErrorListEntry, RawProblem, toEntries } from "./errorListEntries.js";
+import { CopyColumn, copyText, countEntries, EntrySource, ErrorListEntry, inDefaultOrder, packEntries, RawProblem, toEntries } from "./errorListEntries.js";
 import { quickFix, quickFixesFor } from "./quickFix.js";
 import { RuleSeverity, setSeverity, suppress } from "./suppress.js";
+import { count, timed } from "../shared/perfStats.js";
 
 export const ERROR_LIST_VIEW_ID = "csharpSolutionExplorer.errorList";
 /** Diagnostics arrive in bursts (a build, a full-solution analysis): redraw once per burst. */
@@ -42,6 +43,12 @@ export class ErrorListView implements vscode.WebviewViewProvider, vscode.Disposa
   private view: vscode.WebviewView | undefined;
   private entries: ErrorListEntry[] = [];
   private byId = new Map<string, ErrorListEntry>();
+  /** The entries per file (its URI text), so a change rebuilds only the files it names. */
+  private byFile = new Map<string, ErrorListEntry[]>();
+  /** Files whose diagnostics changed since the last rebuild; "all" reads every file anew. */
+  private pending: Map<string, vscode.Uri> | "all" = "all";
+  /** Whether `entries` lag behind the diagnostics: they changed while the list was hidden. */
+  private stale = true;
   private selection: string[] = [];
   /** The columns the table shows, in order: what Copy copies, as in Visual Studio. */
   private columns: CopyColumn[] = ["severity", "code", "description", "project", "file", "line"];
@@ -57,8 +64,15 @@ export class ErrorListView implements vscode.WebviewViewProvider, vscode.Disposa
   ) {
     this.source = context.workspaceState.get<EntrySource>(SOURCE_STATE_KEY, "all");
     this.subscriptions.push(
-      vscode.languages.onDidChangeDiagnostics(() => this.scheduleRefresh()),
-      onDidChangeProjects(() => this.scheduleRefresh()),
+      vscode.languages.onDidChangeDiagnostics((event) => {
+        this.changed(event.uris);
+        this.scheduleRefresh();
+      }),
+      onDidChangeProjects(() => {
+        // Every entry's Project column may change.
+        this.pending = "all";
+        this.scheduleRefresh();
+      }),
       vscode.window.onDidChangeActiveTextEditor(() => this.postScope()),
       vscode.window.tabGroups.onDidChangeTabs(() => this.postScope()),
       watchChangedFiles((uris) => {
@@ -80,10 +94,12 @@ export class ErrorListView implements vscode.WebviewViewProvider, vscode.Disposa
       extensionUri: this.context.extensionUri,
       title: "Error List",
       styles: ["errorList/main.css"],
-      scripts: ["shared/dom.js", "errorList/main.js"],
+      scripts: ["shared/dom.js", "errorList/packedEntries.js", "errorList/main.js"],
     });
     view.webview.onDidReceiveMessage((message: Incoming) => this.handle(message), null, this.subscriptions);
     view.onDidDispose(() => (this.view = undefined), null, this.subscriptions);
+    // Hidden, the list only keeps its badge; shown again, it catches up.
+    view.onDidChangeVisibility(() => view.visible && this.stale && this.refresh(), null, this.subscriptions);
     this.updateBadge();
   }
 
@@ -94,6 +110,7 @@ export class ErrorListView implements vscode.WebviewViewProvider, vscode.Disposa
 
   /** The rows of the current source, for the integration tests. */
   snapshot(): ErrorListEntry[] {
+    this.catchUp();
     return this.entries;
   }
 
@@ -172,6 +189,7 @@ export class ErrorListView implements vscode.WebviewViewProvider, vscode.Disposa
 
   /** The right-clicked row and, when it is part of the selection, the rest of the selection too. */
   private targets(row?: RowContext): ErrorListEntry[] {
+    this.catchUp();
     const ids = row?.entryId && !this.selection.includes(row.entryId) ? [row.entryId] : this.selection;
     return ids.map((id) => this.byId.get(id)).filter((entry): entry is ErrorListEntry => entry !== undefined);
   }
@@ -179,12 +197,14 @@ export class ErrorListView implements vscode.WebviewViewProvider, vscode.Disposa
   private handle(message: Incoming): void {
     switch (message.type) {
       case "ready":
+        this.catchUp();
         this.post();
         this.postScope();
         break;
       case "source":
         this.source = message.source;
         void this.context.workspaceState.update(SOURCE_STATE_KEY, message.source);
+        this.pending = "all";
         this.refresh();
         break;
       case "open": {
@@ -227,70 +247,164 @@ export class ErrorListView implements vscode.WebviewViewProvider, vscode.Disposa
     this.refreshTimer = setTimeout(() => this.refresh(), REFRESH_DELAY_MS);
   }
 
+  /** Notes the files whose diagnostics changed, for the next rebuild. */
+  private changed(uris: readonly vscode.Uri[]): void {
+    if (this.pending === "all") {
+      return;
+    }
+    for (const uri of uris) {
+      if (uri.scheme === "file") {
+        this.pending.set(uri.toString(), uri);
+      }
+    }
+  }
+
   private refresh(): void {
     this.refreshTimer = undefined;
-    this.entries = toEntries(this.read(), this.projectOf).sort(defaultOrder);
-    this.byId = new Map(this.entries.map((entry) => [entry.id, entry]));
+    if (!this.view?.visible) {
+      // Nobody sees the rows: only the badge is kept up to date, the rows are built when the list
+      // is shown. A large repository changes its diagnostics often (every keystroke, every build).
+      count("Error List: refresh while not visible");
+      this.stale = true;
+      this.updateBadge();
+      return;
+    }
+    if (!this.stale && this.pending !== "all" && this.pending.size === 0) {
+      // Only files outside the list changed (an untitled editor, a git diff).
+      return;
+    }
+    this.rebuild();
     this.updateBadge();
-    this.post();
+    timed("Error List: post entries to the webview", () => this.post());
+  }
+
+  /** Builds the rows now if they changed while the list was hidden. */
+  private catchUp(): void {
+    if (this.stale) {
+      this.rebuild();
+    }
+  }
+
+  /** Builds the rows of the files that changed, or of all files, and puts them in order. */
+  private rebuild(): void {
+    timed("Error List: refresh (read, build, sort entries)", () => {
+      const pending = this.pending;
+      this.pending = new Map();
+      this.stale = false;
+      if (pending === "all" || this.source === "build") {
+        this.rebuildAll();
+        return;
+      }
+      for (const [key, uri] of pending) {
+        const problems: RawProblem[] = [];
+        this.readFile(uri, vscode.languages.getDiagnostics(uri), problems);
+        if (problems.length > 0) {
+          this.byFile.set(key, toEntries(problems, this.projectOf));
+        } else {
+          this.byFile.delete(key);
+        }
+      }
+      this.entries = inDefaultOrder(this.byFile.values());
+      this.byId = new Map(this.entries.map((entry) => [entry.id, entry]));
+      if (this.byId.size !== this.entries.length) {
+        // Two files' entries share an id (a hash collision, very rare): building all entries at
+        // once gives them different ids.
+        this.rebuildAll();
+      }
+    });
+  }
+
+  private rebuildAll(): void {
+    this.byFile = new Map();
+    for (const entry of toEntries(this.read(), this.projectOf)) {
+      const group = this.byFile.get(entry.uri);
+      if (group) {
+        group.push(entry);
+      } else {
+        this.byFile.set(entry.uri, [entry]);
+      }
+    }
+    this.entries = inDefaultOrder(this.byFile.values());
+    this.byId = new Map(this.entries.map((entry) => [entry.id, entry]));
   }
 
   /** The diagnostics of the chosen source, as Visual Studio's Build + IntelliSense / Build Only / IntelliSense Only. */
   private read(): RawProblem[] {
     const problems: RawProblem[] = [];
-    // A file's URI text and folder once per file, not per diagnostic: a file can have hundreds.
-    const files = new Map<vscode.Uri, { uri: string; fsPath: string; folder: string }>();
-    const add = (uri: vscode.Uri, diagnostic: vscode.Diagnostic, fromBuild: boolean): void => {
-      const code = diagnostic.code;
-      let file = files.get(uri);
-      if (!file) {
-        file = { uri: uri.toString(), fsPath: uri.fsPath, folder: folderOf(uri) };
-        files.set(uri, file);
-      }
-      problems.push({
-        uri: file.uri,
-        fsPath: file.fsPath,
-        severity: diagnostic.severity,
-        code: typeof code === "object" ? String(code.value) : code === undefined ? undefined : String(code),
-        codeHref: typeof code === "object" ? code.target.toString() : undefined,
-        message: diagnostic.message,
-        line: diagnostic.range.start.line,
-        character: diagnostic.range.start.character,
-        fromBuild,
-        tool: diagnostic.source,
-        folder: file.folder,
-      });
-    };
     if (this.source === "build") {
+      const folders = new Map<vscode.Uri, string>();
       for (const { uri, diagnostic } of lastBuildProblems()) {
-        add(uri, diagnostic, true);
+        let folder = folders.get(uri);
+        if (folder === undefined) {
+          folder = folderOf(uri);
+          folders.set(uri, folder);
+        }
+        problems.push(toRaw(uri.toString(), uri.fsPath, folder, diagnostic, true));
       }
       return problems;
+    }
+    for (const [uri, diagnostics] of vscode.languages.getDiagnostics()) {
+      this.readFile(uri, diagnostics, problems);
+    }
+    return problems;
+  }
+
+  /** One file's diagnostics of the chosen source (Build + IntelliSense or IntelliSense Only). */
+  private readFile(uri: vscode.Uri, diagnostics: readonly vscode.Diagnostic[], problems: RawProblem[]): void {
+    if (uri.scheme !== "file" || diagnostics.length === 0) {
+      return;
+    }
+    // A file's URI text and folder once per file, not per diagnostic: a file can have hundreds.
+    const text = uri.toString();
+    const folder = folderOf(uri);
+    for (const diagnostic of diagnostics) {
+      const fromBuild = isBuildDiagnostic(diagnostic);
+      if (this.source === "all" || !fromBuild) {
+        problems.push(toRaw(text, uri.fsPath, folder, diagnostic, fromBuild));
+      }
+    }
+  }
+
+  /** The errors the badge counts; read from the diagnostics while the rows lag behind. */
+  private errorCount(): number {
+    if (!this.stale) {
+      return countEntries(this.entries).errors;
+    }
+    let errors = 0;
+    if (this.source === "build") {
+      for (const { diagnostic } of lastBuildProblems()) {
+        errors += diagnostic.severity === vscode.DiagnosticSeverity.Error ? 1 : 0;
+      }
+      return errors;
     }
     for (const [uri, diagnostics] of vscode.languages.getDiagnostics()) {
       if (uri.scheme !== "file") {
         continue;
       }
       for (const diagnostic of diagnostics) {
-        const fromBuild = isBuildDiagnostic(diagnostic);
-        if (this.source === "all" || !fromBuild) {
-          add(uri, diagnostic, fromBuild);
+        if (diagnostic.severity === vscode.DiagnosticSeverity.Error && (this.source === "all" || !isBuildDiagnostic(diagnostic))) {
+          errors++;
         }
       }
     }
-    return problems;
+    return errors;
   }
 
   private updateBadge(): void {
     if (!this.view) {
       return;
     }
-    const { errors } = countEntries(this.entries);
+    const errors = this.errorCount();
     this.view.badge = errors > 0 ? { value: errors, tooltip: `${errors} ${errors === 1 ? "error" : "errors"}` } : undefined;
   }
 
   private post(): void {
-    void this.view?.webview.postMessage({ type: "entries", entries: this.entries, source: this.source });
+    if (!this.view) {
+      return;
+    }
+    // Packed: the same paths and help pages tens of thousands of times would take VS Code a tenth
+    // of a second to serialize on every change.
+    void this.view.webview.postMessage({ type: "entries", packed: packEntries(this.entries), source: this.source });
   }
 
   /** What the scopes Open Documents, Current Project and Current Document need to know. */
@@ -323,6 +437,23 @@ export class ErrorListView implements vscode.WebviewViewProvider, vscode.Disposa
       subscription.dispose();
     }
   }
+}
+
+function toRaw(uri: string, fsPath: string, folder: string, diagnostic: vscode.Diagnostic, fromBuild: boolean): RawProblem {
+  const code = diagnostic.code;
+  return {
+    uri,
+    fsPath,
+    severity: diagnostic.severity,
+    code: typeof code === "object" ? String(code.value) : code === undefined ? undefined : String(code),
+    codeHref: typeof code === "object" ? code.target.toString() : undefined,
+    message: diagnostic.message,
+    line: diagnostic.range.start.line,
+    character: diagnostic.range.start.character,
+    fromBuild,
+    tool: diagnostic.source,
+    folder,
+  };
 }
 
 /** The file's folder relative to the workspace, empty for a file at its root. */

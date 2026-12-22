@@ -1059,7 +1059,7 @@
   window.addEventListener("message", (event) => {
     const message = event.data;
     if (message.type === "entries") {
-      entries = message.entries;
+      entries = /** @type {any} */ (globalThis).CseErrorListPacked.unpackEntries(message.packed);
       // Ranks, search texts and the order belong to the old entries.
       derived = newDerived();
       source = message.source;

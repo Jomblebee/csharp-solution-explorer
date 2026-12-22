@@ -20,6 +20,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   started, Solution Explorer and Roadmap pages, and a command and settings reference checked against
   the extension. Screenshots are made by `npm run screenshots`.
 
+- **Quicker in large repositories.** With tens of thousands of errors and warnings, typing no longer
+  stalls IntelliSense for a few tenths of a second per keystroke: the Solution Explorer's problem
+  markers are counted per file, and the Error List rebuilds only the files that changed and does
+  nothing while it is hidden. The search for solution files runs once instead of on every refresh
+  of the tree, for example the many during a build.
+
 ### Added
 
 - **A walkthrough to get started.** VS Code's Welcome page now has **Get started with C# Solution

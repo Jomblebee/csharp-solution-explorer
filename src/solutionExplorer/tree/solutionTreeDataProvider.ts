@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { count, timedAsync } from "../../shared/perfStats.js";
 import { DependencyTreeResolver } from "./dependencyTree.js";
 import { ProjectFileTreeBuilder } from "./projectFileTree.js";
 import { getProjectItems, getRootItems, nodesToTreeItems } from "./solutionNodes.js";
@@ -94,6 +95,9 @@ export class SolutionTreeDataProvider implements vscode.TreeDataProvider<Solutio
   private scheduleRefresh(uri: vscode.Uri): void {
     if (!isUnderExcludedDir(uri.fsPath)) {
       this.sourceChanged = true;
+      count("Solution Explorer: file events (source)");
+    } else {
+      count("Solution Explorer: file events (bin, obj, .git, .vs)");
     }
     if (this.refreshTimeout) {
       clearTimeout(this.refreshTimeout);
@@ -113,6 +117,7 @@ export class SolutionTreeDataProvider implements vscode.TreeDataProvider<Solutio
   }
 
   refresh(): void {
+    count("Solution Explorer: whole tree refreshed");
     if (this.searchQuery) {
       // The tree shows a filtered snapshot: re-walk against fresh data instead of firing an
       // unfiltered update.
@@ -244,7 +249,8 @@ export class SolutionTreeDataProvider implements vscode.TreeDataProvider<Solutio
       }
       return this.searchResult?.childrenOf.get(element) ?? [];
     }
-    const children = await this.computeChildren(element);
+    const kind = element ? element.constructor.name.replace(/TreeItem$/, "") : "root";
+    const children = await timedAsync(`Solution Explorer: children of ${kind}`, () => this.computeChildren(element));
     if (element) {
       for (const child of children) {
         this.parentMap.set(child, element);

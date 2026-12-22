@@ -236,6 +236,100 @@ export function defaultOrder(a: ErrorListEntry, b: ErrorListEntry): number {
   );
 }
 
+/**
+ * The entries of many files in `defaultOrder`, without sorting them all: the files are sorted by
+ * project, name and path, each file's entries by line and column (in place), and the severities
+ * laid out one after the other. Each group must hold the entries of one file; the list keeps them
+ * per file so that a change to one file rebuilds only that file's group.
+ */
+export function inDefaultOrder(files: Iterable<ErrorListEntry[]>): ErrorListEntry[] {
+  const groups: ErrorListEntry[][] = [];
+  let total = 0;
+  for (const group of files) {
+    if (group.length > 0) {
+      group.sort((a, b) => a.line - b.line || a.column - b.column);
+      groups.push(group);
+      total += group.length;
+    }
+  }
+  groups.sort(
+    ([a], [b]) => a.project.localeCompare(b.project) || a.file.localeCompare(b.file) || a.fsPath.localeCompare(b.fsPath),
+  );
+  const ordered: ErrorListEntry[] = new Array<ErrorListEntry>(total);
+  let next = 0;
+  for (const severity of ["error", "warning", "message"] as const) {
+    for (const group of groups) {
+      for (const entry of group) {
+        if (entry.severity === severity) {
+          ordered[next++] = entry;
+        }
+      }
+    }
+  }
+  return ordered;
+}
+
+/**
+ * Entries as the list sends them to its webview, unpacked there by media/errorList/packedEntries.js.
+ * A file's paths and project, a rule's help page and category and a tool's name are sent once and
+ * named by their index; `rows` holds `PACKED_STRIDE` values per entry: id, file, rule, tool,
+ * severity (0 error, 1 warning, 2 message), line, column, description, flags (1 from the build,
+ * 2 can be suppressed).
+ */
+export interface PackedEntries {
+  /** uri, fsPath, file, project, path */
+  files: string[][];
+  /** code, helpUrl (null without one), category */
+  rules: (string | null)[][];
+  tools: string[];
+  rows: (string | number)[];
+}
+
+export const PACKED_STRIDE = 9;
+
+export function packEntries(entries: readonly ErrorListEntry[]): PackedEntries {
+  const files: string[][] = [];
+  const rules: (string | null)[][] = [];
+  const tools: string[] = [];
+  const fileIndex = new Map<string, number>();
+  const ruleIndex = new Map<string, number>();
+  const toolIndex = new Map<string, number>();
+  const rows: (string | number)[] = new Array<string | number>(entries.length * PACKED_STRIDE);
+  const severity = { error: 0, warning: 1, message: 2 } as const;
+  let r = 0;
+  for (const entry of entries) {
+    // The file's project is part of its key: the same file never has two, but a packed file must
+    // give back exactly what the entry held.
+    const fileKey = `${entry.uri}\u0000${entry.project}\u0000${entry.path}`;
+    let file = fileIndex.get(fileKey);
+    if (file === undefined) {
+      file = files.push([entry.uri, entry.fsPath, entry.file, entry.project, entry.path]) - 1;
+      fileIndex.set(fileKey, file);
+    }
+    const ruleKey = `${entry.code}\u0000${entry.helpUrl ?? ""}\u0000${entry.category}`;
+    let rule = ruleIndex.get(ruleKey);
+    if (rule === undefined) {
+      rule = rules.push([entry.code, entry.helpUrl ?? null, entry.category]) - 1;
+      ruleIndex.set(ruleKey, rule);
+    }
+    let tool = toolIndex.get(entry.tool);
+    if (tool === undefined) {
+      tool = tools.push(entry.tool) - 1;
+      toolIndex.set(entry.tool, tool);
+    }
+    rows[r++] = entry.id;
+    rows[r++] = file;
+    rows[r++] = rule;
+    rows[r++] = tool;
+    rows[r++] = severity[entry.severity];
+    rows[r++] = entry.line;
+    rows[r++] = entry.column;
+    rows[r++] = entry.description;
+    rows[r++] = (entry.fromBuild ? 1 : 0) | (entry.canSuppress ? 2 : 0);
+  }
+  return { files, rules, tools, rows };
+}
+
 export interface EntryCounts {
   errors: number;
   warnings: number;

@@ -179,6 +179,30 @@ npm run sample:error-list-stress -- --projects 80 --files 100 --errors 20
   file. Open it with the launch configuration **Run Extension (Error List stress solution)**, then
   build it or let the language server analyse it.
 
+### How long the extension takes in a large repository
+
+`bench:extension` measures the extension itself, not just the Error List, in a real VS Code:
+
+```bash
+npm run bench:extension                            # 20 projects × 50 files (about 47,000 diagnostics)
+npm run bench:extension -- --projects 40 --files 50
+npm run bench:extension -- --save before           # keep the result (.bench/, git-ignored) …
+npm run bench:extension -- --compare before        # … and compare a later run with it
+```
+
+It writes the stress solution to `.vscode-test/perf-workspace`, opens it in the VS Code the
+integration tests download (same profile, so the language server is downloaded once) and plays
+five phases: open and let the language server analyse everything, show the Error List and expand
+ten projects, build the solution, ten edits in a file one second apart, and twenty idle seconds.
+For each phase it prints how often each instrumented spot ran, how long it took in all and at
+most, and how long the extension host was blocked (event-loop delay, p99 and max).
+
+The spots are counted by `src/shared/perfStats.ts` (`timed`, `timedAsync`, `count`): two clock
+reads per call, no logging. The run reads them with the internal command
+`csharpSolutionExplorer.internal.perfStats`. Wrap a new hot path in `timed` to see it in the
+report. The numbers depend on the machine and on the language server: compare runs on the same
+machine.
+
 ## Commits and pull requests
 
 [Conventional Commits](https://www.conventionalcommits.org/), with the feature area as the scope:

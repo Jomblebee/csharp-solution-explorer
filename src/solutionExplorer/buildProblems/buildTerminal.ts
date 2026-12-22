@@ -8,6 +8,7 @@ import { msbuildEnv } from "../../shared/msbuild.js";
 import { detachedSpawnOptions, killTree } from "../../shared/killProcess.js";
 import { buildProblemsEnabled, describeCounts, reportBuildProblems } from "./buildProblems.js";
 import { showErrorListOrProblems } from "../../errorList/errorListView.js";
+import { count } from "../../shared/perfStats.js";
 
 const RESET = "\x1b[0m";
 const BOLD = "\x1b[1m";
@@ -148,6 +149,7 @@ class BuildTerminal implements vscode.Pseudoterminal {
   }
 
   private finish(code: number | null, output: string, reportProblems: boolean): void {
+    count("Build: finished");
     const ok = code === 0;
     const status = ok ? `${GREEN}Succeeded${RESET}` : `${RED}Failed (exit code ${code ?? "?"})${RESET}`;
     if (!reportProblems) {

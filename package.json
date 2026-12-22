@@ -2483,7 +2483,8 @@
     "deps:check": "node --import tsx scripts/deps/update.ts check",
     "deps:apply": "node --import tsx scripts/deps/update.ts apply",
     "bench:error-list": "node --import tsx scripts/errorList/benchmark.ts",
-    "sample:error-list-stress": "node --import tsx scripts/errorList/generateStressSolution.ts"
+    "sample:error-list-stress": "node --import tsx scripts/errorList/generateStressSolution.ts",
+    "bench:extension": "node --import tsx test/perf/runPerf.ts"
   },
   "dependencies": {
     "minimatch": "^11.0.19",

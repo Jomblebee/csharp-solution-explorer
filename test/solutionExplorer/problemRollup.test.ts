@@ -1,7 +1,16 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import * as path from "node:path";
-import { changedKeys, describeCount, MarkerProject, nestedProblems, rollUpProblems } from "../../src/solutionExplorer/problemMarkers/problemRollup.js";
+import {
+  changedKeys,
+  describeCount,
+  MarkerProject,
+  nestedFileProblems,
+  nestedProblems,
+  problemsPerFile,
+  rollUpFileProblems,
+  rollUpProblems,
+} from "../../src/solutionExplorer/problemMarkers/problemRollup.js";
 
 const root = path.resolve("/repo");
 const at = (...parts: string[]): string => path.join(root, ...parts);
@@ -50,6 +59,49 @@ describe("rollUpProblems", () => {
     const counts = rollUpProblems(projects, [{ fsPath: at("SRC", "domain", "A.cs"), severity: "error" }], true);
     assert.deepEqual(counts.get("domain"), { errors: 1, warnings: 0 });
     assert.equal(rollUpProblems(projects, [{ fsPath: at("SRC", "domain", "A.cs"), severity: "error" }], false).size, 0);
+  });
+
+  it("counts a solution folder listed twice above a project once", () => {
+    const twice: MarkerProject[] = [{ key: "p", name: "p", rootDir: at("p"), containers: ["folder", "folder", "solution"] }];
+    const counts = rollUpProblems(twice, [{ fsPath: at("p", "A.cs"), severity: "error" }]);
+    assert.deepEqual(counts.get("folder"), { errors: 1, warnings: 0 });
+  });
+});
+
+describe("problems counted per file", () => {
+  it("adds up each file's errors and warnings, one entry per file", () => {
+    const files = problemsPerFile([
+      { fsPath: "/a", severity: "error" },
+      { fsPath: "/b", severity: "warning" },
+      { fsPath: "/a", severity: "warning" },
+      { fsPath: "/a", severity: "error" },
+    ]);
+    assert.deepEqual(files, [
+      { fsPath: "/a", errors: 2, warnings: 1 },
+      { fsPath: "/b", errors: 0, warnings: 1 },
+    ]);
+  });
+
+  it("rolls up a file's whole count onto its project, folders and solution", () => {
+    const counts = rollUpFileProblems(projects, [
+      { fsPath: at("src", "App", "Program.cs"), errors: 3, warnings: 40 },
+      { fsPath: at("src", "Domain", "Tag.cs"), errors: 0, warnings: 2 },
+    ]);
+    assert.deepEqual(counts.get("app"), { errors: 3, warnings: 40 });
+    assert.deepEqual(counts.get("solution"), { errors: 3, warnings: 42 });
+  });
+
+  it("asks for a nested file's parent once per file, however many problems it has", () => {
+    let asked = 0;
+    const files = problemsPerFile(
+      Array.from({ length: 1000 }, (_, i) => ({ fsPath: "/p/Index.razor.cs", severity: i % 2 ? "error" : "warning" }) as const),
+    );
+    const counts = nestedFileProblems(files, (fsPath) => {
+      asked++;
+      return fsPath === "/p/Index.razor.cs" ? "/p/Index.razor" : undefined;
+    });
+    assert.deepEqual(counts.get("/p/Index.razor"), { errors: 500, warnings: 500 });
+    assert.equal(asked, 2);
   });
 });
 

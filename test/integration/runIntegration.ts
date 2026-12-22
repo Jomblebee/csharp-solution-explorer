@@ -35,6 +35,7 @@ import * as path from "node:path";
 import { runTests } from "@vscode/test-electron";
 import { build } from "esbuild";
 import { minimumVsCode } from "../../scripts/minimumVsCode.js";
+import { userDataDir } from "./profile.js";
 
 const root = path.resolve(__dirname, "..", "..");
 const testRoot = path.join(root, ".vscode-test");
@@ -89,21 +90,6 @@ const msCSharpWorkspaceRoot = /[#;]/.test(testRoot)
   ? path.join(tmpdir(), `cse-it-workspace-${createHash("sha256").update(root).digest("hex").slice(0, 8)}`)
   : path.join(testRoot, "workspace");
 
-/**
- * VS Code's profile. It stays between runs, so the downloaded Roslyn server and debugger stay
- * cached. VS Code opens a Unix socket in it (`1.15-main.sock`), and a socket path longer than
- * about 103 bytes fails with `listen EINVAL` on macOS; in a deep checkout such as a CI runner's
- * the profile then goes to a per-checkout folder in the temp directory, as Microsoft's runner
- * shortens its path for the same reason.
- */
-const SOCKET_PATH_LIMIT = 103;
-const userDataDir = (() => {
-  const inCheckout = path.join(testRoot, "user-data");
-  if (Buffer.byteLength(path.join(inCheckout, "1.15-main.sock")) <= SOCKET_PATH_LIMIT - 4) {
-    return inCheckout;
-  }
-  return path.join(tmpdir(), `cse-it-${createHash("sha256").update(root).digest("hex").slice(0, 8)}`);
-})();
 
 /**
  * A fresh copy of Microsoft's test assets under `<msCSharpWorkspaceRoot>/<run>/<name>/vscode-csharp`;

@@ -19,26 +19,29 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
 
 const root = path.resolve(__dirname, "..", "..");
-const outDir = path.join(root, "samples", "ErrorListStress");
 
 const WORDS = ["Order", "Customer", "Invoice", "Payment", "Shipment", "Catalog", "Account", "Report", "Session", "Inventory", "Pricing", "Audit"];
 const LAYERS = ["Api", "Core", "Domain", "Infrastructure", "Worker"];
 
-interface Options {
+export interface StressOptions {
   projects: number;
   files: number;
   errors: number;
 }
 
-function parseOptions(args: string[]): Options {
-  const options: Options = { projects: 40, files: 50, errors: 10 };
+function parseOptions(args: string[]): StressOptions & { out: string } {
+  const options = { projects: 40, files: 50, errors: 10, out: path.join(root, "samples", "ErrorListStress") };
   for (let i = 0; i < args.length; i++) {
-    const key = args[i].replace(/^--/, "") as keyof Options;
-    const value = Number(args[i + 1]);
-    if (!(key in options) || !Number.isInteger(value) || value < 0) {
-      throw new Error(`Unknown option or value: ${args[i]} ${args[i + 1] ?? ""}\nOptions: --projects N --files N --errors N`);
+    const key = args[i].replace(/^--/, "");
+    if (key === "out" && args[i + 1]) {
+      options.out = path.resolve(args[++i]);
+      continue;
     }
-    options[key] = value;
+    const value = Number(args[i + 1]);
+    if (!["projects", "files", "errors"].includes(key) || !Number.isInteger(value) || value < 0) {
+      throw new Error(`Unknown option or value: ${args[i]} ${args[i + 1] ?? ""}\nOptions: --projects N --files N --errors N --out DIR`);
+    }
+    options[key as keyof StressOptions] = value;
     i++;
   }
   return options;
@@ -142,8 +145,11 @@ ${error}}
 `;
 }
 
-function main(): void {
-  const options = parseOptions(process.argv.slice(2));
+/**
+ * Writes the solution into `outDir` (emptied first) and returns its solution file. The performance
+ * run (test/perf/) uses this too.
+ */
+export function writeStressSolution(outDir: string, options: StressOptions): string {
   const framework = targetFramework();
   rmSync(outDir, { recursive: true, force: true });
   mkdirSync(outDir, { recursive: true });
@@ -167,14 +173,24 @@ function main(): void {
       writeFileSync(path.join(dir, folder, `${className}.cs`), classFile(`${name}.${folder}`, className, withError));
     }
   }
+  const solution = path.join(outDir, "ErrorListStress.slnx");
   writeFileSync(
-    path.join(outDir, "ErrorListStress.slnx"),
+    solution,
     `<Solution>\n  <Folder Name="/src/">\n${projectPaths.map((project) => `    <Project Path="${project}" />`).join("\n")}\n  </Folder>\n</Solution>\n`,
   );
+  return solution;
+}
+
+function main(): void {
+  const options = parseOptions(process.argv.slice(2));
+  writeStressSolution(options.out, options);
+  const total = options.projects * options.files;
   console.log(
-    `Wrote ${path.relative(root, outDir)}: ${options.projects} projects, ${total} files, ${Math.min(options.errors, total)} with an error (${framework}).`,
+    `Wrote ${path.relative(root, options.out)}: ${options.projects} projects, ${total} files, ${Math.min(options.errors, total)} with an error (${targetFramework()}).`,
   );
   console.log('Open it with the launch configuration "Run Extension (Error List stress solution)".');
 }
 
-main();
+if (require.main === module) {
+  main();
+}

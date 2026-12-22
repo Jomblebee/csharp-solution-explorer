@@ -5,7 +5,7 @@
 import { existsSync } from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
-import { affectsDiscovery, findWorkspaceFiles } from "../solutionDiscovery.js";
+import { affectsDiscovery, findWorkspaceSolutions, watchSolutionDiscovery } from "../solutionDiscovery.js";
 import { ActiveSolutionState } from "./activeSolutionState.js";
 import type { FolderRef } from "./activeSolutionRules.js";
 
@@ -34,6 +34,8 @@ export function getActiveSolution(): ActiveSolutionState {
 export function initActiveSolution(context: vscode.ExtensionContext): ActiveSolutionState {
   state = createState(context.workspaceState);
   const active = state;
+  // Before the watcher below: a solution appearing must be searched anew when the refresh asks.
+  context.subscriptions.push(watchSolutionDiscovery());
 
   let timer: NodeJS.Timeout | undefined;
   const scheduleRefresh = (): void => {
@@ -125,7 +127,7 @@ function workspaceFolders(): FolderRef[] {
 
 /** Every solution discovery finds, shallowest first, then by path (as the language server always did). */
 async function discoverSolutions(): Promise<string[]> {
-  const uris = await findWorkspaceFiles(["**/*.sln", "**/*.slnx"]);
+  const uris = await findWorkspaceSolutions();
   const depth = (p: string): number => p.split(/[\\/]/).length;
   return uris.map((uri) => uri.fsPath).sort((a, b) => depth(a) - depth(b) || a.localeCompare(b));
 }
