@@ -56,8 +56,18 @@ interface RawProfile {
 
 const EMPTY: ParsedLaunchSettings = { profiles: [] };
 
-function stripBom(text: string): string {
-  return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+/**
+ * Removes a byte order mark and comments. `JSON.parse` accepts neither, `dotnet run` accepts both; a
+ * trailing comma is an error for `dotnet run` too.
+ */
+function toStrictJson(text: string): string {
+  return text
+    .replace(/^\uFEFF/, "")
+    // An unclosed string or comment is matched up to the end and kept, so that no position is scanned twice.
+    .replace(
+      /("(?:[^"\\]|\\[\s\S]?)*"?)|\/\/.*|\/\*[\s\S]*?(\*\/|$)/g,
+      (match, quoted: string | undefined, end: string | undefined) => quoted ?? (end === "" ? match : " "),
+    );
 }
 
 function asString(value: unknown): string | undefined {
@@ -89,9 +99,7 @@ function parseEnvironmentVariables(value: unknown): Record<string, string> {
 export function parseLaunchSettings(jsonText: string): ParsedLaunchSettings {
   let data: { profiles?: unknown };
   try {
-    // `dotnet new` writes this file with a UTF-8 BOM, which `JSON.parse` rejects. Callers decoding
-    // bytes get it stripped for free, but a plain string read does not — so strip it here too.
-    data = JSON.parse(stripBom(jsonText)) as { profiles?: unknown };
+    data = JSON.parse(toStrictJson(jsonText)) as { profiles?: unknown };
   } catch {
     return EMPTY;
   }
@@ -106,24 +114,28 @@ export function parseLaunchSettings(jsonText: string): ParsedLaunchSettings {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
       continue;
     }
-    const profile = raw as RawProfile;
-    profiles.push({
-      name,
-      commandName: asString(profile.commandName) ?? "",
-      executablePath: asString(profile.executablePath),
-      commandLineArgs: asString(profile.commandLineArgs),
-      workingDirectory: asString(profile.workingDirectory),
-      applicationUrl: asString(profile.applicationUrl),
-      launchUrl: asString(profile.launchUrl),
-      // `dotnet run` prints its "Building..." messages unless a profile opts out, and only opens a
-      // browser when a profile opts in — so the two defaults differ.
-      launchBrowser: asBoolean(profile.launchBrowser, false),
-      dotnetRunMessages: asBoolean(profile.dotnetRunMessages, true),
-      environmentVariables: parseEnvironmentVariables(profile.environmentVariables),
-    });
+    profiles.push(parseProfile(name, raw));
   }
 
   return { profiles };
+}
+
+/** One profile from its raw JSON object. */
+export function parseProfile(name: string, profile: RawProfile): LaunchProfile {
+  return {
+    name,
+    commandName: asString(profile.commandName) ?? "",
+    executablePath: asString(profile.executablePath),
+    commandLineArgs: asString(profile.commandLineArgs),
+    workingDirectory: asString(profile.workingDirectory),
+    applicationUrl: asString(profile.applicationUrl),
+    launchUrl: asString(profile.launchUrl),
+    // `dotnet run` prints its "Building..." messages unless a profile opts out, and only opens a
+    // browser when a profile opts in — so the two defaults differ.
+    launchBrowser: asBoolean(profile.launchBrowser, false),
+    dotnetRunMessages: asBoolean(profile.dotnetRunMessages, true),
+    environmentVariables: parseEnvironmentVariables(profile.environmentVariables),
+  };
 }
 
 /**

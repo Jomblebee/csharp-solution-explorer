@@ -75,7 +75,7 @@ export function addProjectEntry(
   projectGuid: string,
 ): string {
   const newline = slnText.includes("\r\n") ? "\r\n" : "\n";
-  const globalIndex = slnText.search(/^\s*Global\s*$/m);
+  const globalIndex = slnText.search(/^[ \t]*Global[ \t]*$/m);
 
   const projectBlock = `Project("${typeGuid}") = "${name}", "${relativePath}", "${projectGuid}"${newline}EndProject`;
 
@@ -87,34 +87,49 @@ export function addProjectEntry(
 }
 
 /**
+ * Where the line that ends the global section starts, with its indentation. Two searches one after the
+ * other, so that a section that is never closed does not make them backtrack.
+ */
+function globalSectionEnd(slnText: string, name: string, when: string): number | undefined {
+  const header = new RegExp(`GlobalSection\\(${name}\\)\\s*=\\s*${when}`, "i").exec(slnText);
+  if (!header) {
+    return undefined;
+  }
+  const end = /EndGlobalSection/gi;
+  end.lastIndex = header.index + header[0].length;
+  let at = end.exec(slnText)?.index;
+  while (at !== undefined && (slnText[at - 1] === " " || slnText[at - 1] === "\t")) {
+    at--;
+  }
+  return at;
+}
+
+/**
+ * Adds lines at the end of the given global section, or creates the section at the end of `Global`.
+ * Leaves the rest of the file, its indentation included, untouched.
+ */
+function addToGlobalSection(slnText: string, name: string, when: string, lines: string[]): string {
+  const newline = slnText.includes("\r\n") ? "\r\n" : "\n";
+  const added = lines.map((line) => `\t\t${line}${newline}`).join("");
+  const at = globalSectionEnd(slnText, name, when);
+  if (at !== undefined) {
+    return slnText.slice(0, at) + added + slnText.slice(at);
+  }
+
+  const endGlobal = /^[ \t]*EndGlobal\s*$/m.exec(slnText);
+  if (!endGlobal) {
+    throw new Error("Could not find EndGlobal in solution file");
+  }
+  const created = `\tGlobalSection(${name}) = ${when}${newline}${added}\tEndGlobalSection${newline}`;
+  return slnText.slice(0, endGlobal.index) + created + slnText.slice(endGlobal.index);
+}
+
+/**
  * Adds a nesting relation `{childGuid} = {parentGuid}` to the `GlobalSection(NestedProjects)` block.
  * Creates the section if it doesn't exist.
  */
 export function addNestedProjectRelation(slnText: string, childGuid: string, parentGuid: string): string {
-  const newline = slnText.includes("\r\n") ? "\r\n" : "\n";
-  const nestedProjectsPattern = /GlobalSection\(NestedProjects\)\s*=\s*preSolution([\s\S]*?)EndGlobalSection/i;
-  const match = nestedProjectsPattern.exec(slnText);
-
-  if (match) {
-    const endGlobalSectionLine = slnText.indexOf("EndGlobalSection", match.index);
-
-    const newRelation = `${newline}\t${childGuid} = ${parentGuid}`;
-    return slnText.slice(0, endGlobalSectionLine) + newRelation + newline + slnText.slice(endGlobalSectionLine);
-  }
-
-  const globalPattern = /^Global\s*$/m;
-  const globalMatch = globalPattern.exec(slnText);
-  if (globalMatch) {
-    const globalIndex = globalMatch.index;
-    const nestedProjectsSection =
-      `GlobalSection(NestedProjects) = preSolution${newline}` +
-      `\t${childGuid} = ${parentGuid}${newline}` +
-      `EndGlobalSection`;
-
-    return slnText.slice(0, globalIndex) + nestedProjectsSection + newline + newline + slnText.slice(globalIndex);
-  }
-
-  throw new Error("Could not find Global section in solution file");
+  return addToGlobalSection(slnText, "NestedProjects", "preSolution", [`${childGuid} = ${parentGuid}`]);
 }
 
 /**
@@ -131,33 +146,11 @@ export function addProjectConfigurationPlatforms(
     return slnText;
   }
 
-  const newline = slnText.includes("\r\n") ? "\r\n" : "\n";
-  const entryLines = configs.flatMap((cfg) => [
-    `\t\t${projectGuid}.${cfg}.ActiveCfg = ${cfg}`,
-    `\t\t${projectGuid}.${cfg}.Build.0 = ${cfg}`,
+  const lines = configs.flatMap((cfg) => [
+    `${projectGuid}.${cfg}.ActiveCfg = ${cfg}`,
+    `${projectGuid}.${cfg}.Build.0 = ${cfg}`,
   ]);
-
-  const sectionPattern =
-    /GlobalSection\(ProjectConfigurationPlatforms\)\s*=\s*postSolution([\s\S]*?)EndGlobalSection/i;
-  const match = sectionPattern.exec(slnText);
-
-  if (match) {
-    const endGlobalSectionLine = slnText.indexOf("EndGlobalSection", match.index);
-    const insertion = entryLines.join(newline) + newline;
-    return slnText.slice(0, endGlobalSectionLine) + insertion + slnText.slice(endGlobalSectionLine);
-  }
-
-  const endGlobalPattern = /^\s*EndGlobal\s*$/m;
-  const endGlobalMatch = endGlobalPattern.exec(slnText);
-  if (!endGlobalMatch) {
-    throw new Error("Could not find EndGlobal section in solution file");
-  }
-
-  const section =
-    `\tGlobalSection(ProjectConfigurationPlatforms) = postSolution${newline}` +
-    entryLines.join(newline) +
-    `${newline}\tEndGlobalSection${newline}`;
-  return slnText.slice(0, endGlobalMatch.index) + section + slnText.slice(endGlobalMatch.index);
+  return addToGlobalSection(slnText, "ProjectConfigurationPlatforms", "postSolution", lines);
 }
 
 /**
@@ -166,10 +159,7 @@ export function addProjectConfigurationPlatforms(
  */
 export function removeNestedProjectRelation(slnText: string, childGuid: string): string {
   const newline = slnText.includes("\r\n") ? "\r\n" : "\n";
-  const nestedProjectsPattern = /GlobalSection\(NestedProjects\)\s*=\s*preSolution([\s\S]*?)EndGlobalSection/i;
-  const match = nestedProjectsPattern.exec(slnText);
-
-  if (!match) {
+  if (globalSectionEnd(slnText, "NestedProjects", "preSolution") === undefined) {
     return slnText;
   }
 

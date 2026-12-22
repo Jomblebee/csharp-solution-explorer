@@ -3,7 +3,7 @@
 // returns — the menu that decides *which* of them runs lives in `launchProfileEditor.ts`.
 
 import * as vscode from "vscode";
-import { LaunchProfile, ParsedLaunchSettings } from "../parsers/launchSettingsReader.js";
+import { LaunchProfile } from "../parsers/launchSettingsReader.js";
 import { writeFieldChange } from "./launchSettingsIo.js";
 import { TargetProject } from "../workspaceProjects.js";
 import {
@@ -24,20 +24,18 @@ export function schemeLabel(scheme: UrlScheme): string {
 
 export async function editCommand(
   project: TargetProject,
-  settings: ParsedLaunchSettings,
   profile: LaunchProfile,
 ): Promise<void> {
   const commandName = await vscode.window.showQuickPick(COMMAND_NAMES, { title: `Command for "${profile.name}"` });
   if (!commandName) {
     return;
   }
-  await writeFieldChange(project, settings, profile.name, (f) => (f.commandName = commandName));
+  await writeFieldChange(project, profile.name, (f) => (f.commandName = commandName));
 }
 
 /** Guided address picker: choose a scheme, then the port(s), rather than hand-typing applicationUrl. */
 export async function editAddress(
   project: TargetProject,
-  settings: ParsedLaunchSettings,
   profile: LaunchProfile,
 ): Promise<void> {
   const current = parseApplicationUrl(profile.applicationUrl);
@@ -55,7 +53,7 @@ export async function editAddress(
   }
 
   if (choice.scheme === undefined) {
-    await editStringField(project, settings, profile, "applicationUrl", "Application URL");
+    await editStringField(project, profile, "applicationUrl", "Application URL");
     return;
   }
 
@@ -76,7 +74,7 @@ export async function editAddress(
   }
 
   const applicationUrl = buildApplicationUrl(choice.scheme, ports);
-  await writeFieldChange(project, settings, profile.name, (f) => (f.applicationUrl = applicationUrl));
+  await writeFieldChange(project, profile.name, (f) => (f.applicationUrl = applicationUrl));
 }
 
 async function askPort(title: string, value: number): Promise<number | undefined> {
@@ -91,7 +89,6 @@ async function askPort(title: string, value: number): Promise<number | undefined
 /** Optional-string field editor shared by the guided and advanced flows; empty clears the key. */
 export async function editStringField(
   project: TargetProject,
-  settings: ParsedLaunchSettings,
   profile: LaunchProfile,
   field: "commandLineArgs" | "workingDirectory" | "launchUrl" | "executablePath" | "applicationUrl",
   label: string,
@@ -105,7 +102,7 @@ export async function editStringField(
     return;
   }
   const value = input.trim().length > 0 ? input : undefined;
-  await writeFieldChange(project, settings, profile.name, (f) => {
+  await writeFieldChange(project, profile.name, (f) => {
     (f as unknown as Record<string, string | undefined>)[field] = value;
   });
 }

@@ -15,7 +15,7 @@ export function moveProjectToFolder(slnText: string, projectGuid: string, target
 }
 
 /** Adds the GUID of a solution folder node and all of its descendant solution folders to `guids`. */
-export function collectDescendantFolderGuids(node: SolutionTreeNode, guids: Set<string>): void {
+function collectDescendantFolderGuids(node: SolutionTreeNode, guids: Set<string>): void {
   if (node.kind === "solutionFolder") {
     guids.add(node.guid);
     for (const child of node.children) {

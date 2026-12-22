@@ -13,8 +13,11 @@ import {
   applyLaunchSettingsEdit,
   EditableProfileFields,
   LaunchSettingsEdit,
+  LaunchSettingsError,
 } from "../parsers/launchSettingsWriter.js";
 import { buildFieldChange } from "./launchProfileEdits.js";
+import { errorText } from "../../shared/errorText.js";
+import { decodeUtf8KeepingBom } from "../../shared/utf8.js";
 import { TargetProject } from "../workspaceProjects.js";
 
 /**
@@ -32,38 +35,58 @@ export async function readLaunchSettings(projectRootDir: vscode.Uri): Promise<Pa
 }
 
 /**
- * The raw text of a project's launchSettings.json, needed by the editor so its writes round-trip
- * against the exact on-disk content (preserving keys we do not model). A missing file returns "",
- * which the writer scaffolds into a fresh file.
+ * The raw text of a project's launchSettings.json, for a write that must preserve everything in it.
+ * Only a missing file counts as empty.
  */
-export async function readLaunchSettingsRaw(projectRootDir: vscode.Uri): Promise<string> {
-  const uri = vscode.Uri.file(getLaunchSettingsPath(projectRootDir.fsPath));
+async function readLaunchSettingsRaw(uri: vscode.Uri): Promise<string> {
   try {
-    return new TextDecoder().decode(await vscode.workspace.fs.readFile(uri));
-  } catch {
-    return "";
+    return decodeUtf8KeepingBom(await vscode.workspace.fs.readFile(uri));
+  } catch (err) {
+    if (err instanceof vscode.FileSystemError && err.code === "FileNotFound") {
+      return "";
+    }
+    throw new LaunchSettingsError(`launchSettings.json was not changed, because it cannot be read: ${errorText(err)}`);
   }
 }
 
-/** Persists new launchSettings.json text. `writeFile` creates the `Properties/` directory as needed. */
-export async function writeLaunchSettings(projectRootDir: vscode.Uri, text: string): Promise<void> {
-  const uri = vscode.Uri.file(getLaunchSettingsPath(projectRootDir.fsPath));
-  await vscode.workspace.fs.writeFile(uri, new TextEncoder().encode(text));
-}
-
-/** Applies an edit against the file's current raw text, so unknown keys survive the write. */
-export async function persist(project: TargetProject, edit: LaunchSettingsEdit): Promise<void> {
-  const raw = await readLaunchSettingsRaw(project.rootDir);
-  await writeLaunchSettings(project.rootDir, applyLaunchSettingsEdit(raw, edit));
-}
-
-/** Mutates one profile's fields (optionally renaming it) and writes the file. */
-export async function writeFieldChange(
+/**
+ * Applies an edit, built from the file's current profiles, and writes the file. Returns false when the
+ * file cannot be changed without a loss; the user is told so and can open it.
+ */
+export async function persist(
   project: TargetProject,
-  settings: ParsedLaunchSettings,
+  buildEdit: (settings: ParsedLaunchSettings) => LaunchSettingsEdit,
+): Promise<boolean> {
+  const uri = vscode.Uri.file(getLaunchSettingsPath(project.rootDir.fsPath));
+  let text: string;
+  try {
+    const raw = await readLaunchSettingsRaw(uri);
+    text = applyLaunchSettingsEdit(raw, buildEdit(parseLaunchSettings(raw)));
+  } catch (err) {
+    if (!(err instanceof LaunchSettingsError)) {
+      throw err;
+    }
+    void offerToOpen(uri, err.message);
+    return false;
+  }
+  // `writeFile` creates the `Properties/` directory as needed.
+  await vscode.workspace.fs.writeFile(uri, new TextEncoder().encode(text));
+  return true;
+}
+
+async function offerToOpen(uri: vscode.Uri, message: string): Promise<void> {
+  const OPEN = "Open File";
+  if ((await vscode.window.showErrorMessage(`C# Solution Explorer: ${message}`, OPEN)) === OPEN) {
+    await vscode.commands.executeCommand("vscode.open", uri);
+  }
+}
+
+/** Mutates one profile's fields (optionally renaming it) and writes the file; returns as `persist`. */
+export function writeFieldChange(
+  project: TargetProject,
   targetName: string,
   mutate: (fields: EditableProfileFields) => void,
   renameTo?: string,
-): Promise<void> {
-  await persist(project, buildFieldChange(settings, targetName, mutate, renameTo));
+): Promise<boolean> {
+  return persist(project, (settings) => buildFieldChange(settings, targetName, mutate, renameTo));
 }

@@ -209,6 +209,37 @@ describe("addNestedProjectRelation", () => {
   });
 });
 
+describe("sections keep the indentation of the .sln", () => {
+  const LIBRARY = "{22222222-2222-2222-2222-222222222222}";
+  const FOLDER = "{33333333-3333-3333-3333-333333333333}";
+  const APP_NESTING = `\t\t{11111111-1111-1111-1111-111111111111} = ${FOLDER}`;
+
+  for (const newline of ["\n", "\r\n"]) {
+    const text = sampleSolution().replaceAll("\n", newline);
+
+    it(`when a nesting is added (${JSON.stringify(newline)})`, () => {
+      assert.equal(
+        addNestedProjectRelation(text, LIBRARY, FOLDER),
+        text.replace(APP_NESTING, `${APP_NESTING}${newline}\t\t${LIBRARY} = ${FOLDER}`),
+      );
+    });
+
+    it(`when configurations are added (${JSON.stringify(newline)})`, () => {
+      const last = `\t\t${LIBRARY}.Debug|Any CPU.ActiveCfg = Debug|Any CPU`;
+      const added = `\t\t${FOLDER}.Release|x64.ActiveCfg = Release|x64${newline}\t\t${FOLDER}.Release|x64.Build.0 = Release|x64`;
+
+      assert.equal(addProjectConfigurationPlatforms(text, FOLDER, ["Release|x64"]), text.replace(last, `${last}${newline}${added}`));
+    });
+  }
+
+  it("when the NestedProjects section is created, inside Global", () => {
+    assert.equal(
+      addNestedProjectRelation("Global\r\nEndGlobal\r\n", LIBRARY, FOLDER),
+      `Global\r\n\tGlobalSection(NestedProjects) = preSolution\r\n\t\t${LIBRARY} = ${FOLDER}\r\n\tEndGlobalSection\r\nEndGlobal\r\n`,
+    );
+  });
+});
+
 describe("addProjectConfigurationPlatforms", () => {
   const NEW_GUID = "{44444444-4444-4444-4444-444444444444}";
 

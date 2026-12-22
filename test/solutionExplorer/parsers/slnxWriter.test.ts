@@ -63,6 +63,104 @@ describe("removeSlnxProjectEntry", () => {
   });
 });
 
+describe("removeSlnxProjectEntry removes the complete element and nothing else", () => {
+  const other = '  <Project Path="Other/Other.csproj" />\n';
+  /** Removes App from a solution where `element` is followed by another project. */
+  const remove = (element: string): string =>
+    removeSlnxProjectEntry(`<Solution>\n${element}${other}</Solution>\n`, "App/App.csproj");
+  const expected = `<Solution>\n${other}</Solution>\n`;
+
+  const elements: Record<string, string> = {
+    "child elements":
+      '  <Project Path="App/App.csproj" Type="C#">\n    <Platform Project="x64" />\n    <Build Solution="Debug|*" Project="false" />\n' +
+      '    <BuildDependency Project="Other/Other.csproj" />\n  </Project>\n',
+    "open and close tag on one line": '  <Project Path="App/App.csproj"></Project>\n',
+    "children on one line": '  <Project Path="App/App.csproj"><Build Project="false" /></Project>\n',
+    "attributes over several lines": '  <Project\n    Path="App/App.csproj"\n    Type="C#"\n  />\n',
+    "Path after another attribute": '  <Project Id="1" Path="App/App.csproj" />\n',
+    "single quotes": "  <Project Path='App/App.csproj' />\n",
+    "backslashes in the path": '  <Project Path="App\\App.csproj" />\n',
+    "a > in an attribute value": '  <Project DisplayName="a > b" Path="App/App.csproj">\n    <Build Project="false" />\n  </Project>\n',
+    "a commented-out closing tag inside":
+      '  <Project Path="App/App.csproj">\n    <!-- </Project> -->\n    <Build Project="false" />\n  </Project>\n',
+  };
+  for (const [name, element] of Object.entries(elements)) {
+    it(name, () => assert.equal(remove(element), expected));
+  }
+
+  it("keeps other elements and comments on the same line", () => {
+    const text = '<Solution><Project Path="A.csproj" /><Project Path="B.csproj"><Build /></Project><!-- b --><Project Path="C.csproj" /></Solution>';
+
+    assert.equal(
+      removeSlnxProjectEntry(text, "B.csproj"),
+      '<Solution><Project Path="A.csproj" /><!-- b --><Project Path="C.csproj" /></Solution>',
+    );
+  });
+
+  it("leaves entries inside comments alone", () => {
+    const comment = '  <!-- <Project Path="App/App.csproj" /> -->\n  <!--\n  <Project Path="App/App.csproj">\n  </Project>\n  -->\n';
+
+    assert.equal(remove(`${comment}  <Project Path="App/App.csproj" />\n`), `<Solution>\n${comment}${other}</Solution>\n`);
+  });
+
+  it("does not take a build dependency or another attribute for the project", () => {
+    const text =
+      '<Solution>\n  <Project Path="B/B.csproj" OldPath="App/App.csproj">\n    <BuildDependency Project="App/App.csproj" />\n  </Project>\n</Solution>\n';
+
+    assert.equal(removeSlnxProjectEntry(text, "App/App.csproj"), text);
+  });
+
+  it("changes nothing when the element is never closed", () => {
+    const text = '<Solution>\n  <Project Path="App/App.csproj">\n</Solution>\n';
+
+    assert.equal(removeSlnxProjectEntry(text, "App/App.csproj"), text);
+  });
+
+  it("preserves the BOM, mixed line endings and tabs", () => {
+    const text =
+      '\uFEFF<Solution>\r\n\t<Project Path="A.csproj" />\n\t<Project Path="B.csproj">\r\n\t\t<Build />\n\t</Project>\r\n\n\t<Project Path="C.csproj" />\r\n</Solution>';
+
+    assert.equal(
+      removeSlnxProjectEntry(text, "B.csproj"),
+      '\uFEFF<Solution>\r\n\t<Project Path="A.csproj" />\n\n\t<Project Path="C.csproj" />\r\n</Solution>',
+    );
+  });
+});
+
+describe("removeSlnxProjectEntry and build dependencies on the removed project", () => {
+  const app = '  <Project Path="App/App.csproj" />\n';
+  const web = (dependencies: string): string => `  <Project Path="Web/Web.csproj">\n${dependencies}  </Project>\n`;
+  const solution = (projects: string): string => `<Solution>\n${projects}</Solution>\n`;
+  const lib = '    <BuildDependency Project="Lib/Lib.csproj" />\n';
+
+  it("removes them from every other project, however they are written", () => {
+    const dependencies =
+      '    <BuildDependency Project="App/App.csproj" />\n' +
+      "    <BuildDependency Project='app\\App.csproj'></BuildDependency>\n";
+    const api = (inner: string): string => `  <Project Path="Api/Api.csproj">${inner}<Build /></Project>\n`;
+
+    assert.equal(
+      removeSlnxProjectEntry(
+        solution(web(dependencies + lib) + app + api('<BuildDependency Project="App/App.csproj"/>')),
+        "App/App.csproj",
+      ),
+      solution(web(lib) + api("")),
+    );
+  });
+
+  it("leaves those inside comments alone", () => {
+    const comment = '    <!-- <BuildDependency Project="App/App.csproj" /> -->\n';
+
+    assert.equal(removeSlnxProjectEntry(solution(app + web(comment + lib)), "App/App.csproj"), solution(web(comment + lib)));
+  });
+
+  it("changes nothing when the project itself is not found", () => {
+    const text = solution(web('    <BuildDependency Project="App/App.csproj" />\n'));
+
+    assert.equal(removeSlnxProjectEntry(text, "App/App.csproj"), text);
+  });
+});
+
 describe("renameSlnxProjectEntry", () => {
   it("updates the Path attribute of the matching project", () => {
     const result = renameSlnxProjectEntry(fixture(), "App/App.csproj", "RenamedApp/RenamedApp.csproj");
@@ -146,7 +244,7 @@ describe("removeSlnxFolderEntry", () => {
       '  <Project Path="Root/Root.csproj" />',
       "</Solution>",
     ].join("\n");
-    const result = removeSlnxFolderEntry(nested, "Inner");
+    const result = removeSlnxFolderEntry(nested, "Outer/Inner");
 
     assert.ok(!result.includes("/Inner/"));
     assert.ok(!result.includes("Deep/Deep.csproj"));

@@ -89,14 +89,15 @@ export interface ProjectInfo {
 export interface SolutionFolderInfo {
   kind: "solutionFolder";
   name: string;
+  /** The GUID in a .sln, the folder's full path ("src/core") in a .slnx. */
   guid: string;
   children: SolutionTreeNode[];
   solutionDir: vscode.Uri;
   solutionUri: vscode.Uri;
   /** True for synthetic path-segment nodes — no corresponding XML element, no context-menu actions. */
   isVirtual?: boolean;
-  /** Structural path key (parent chain + guid), unique within the solution — used as the tree item id
-   * so `reveal` can address nested folders (`.slnx` folder guids equal their names and would collide). */
+  /** Structural path key (parent chain + guid), unique within the solution, used as the tree item id
+   * so `reveal` can address nested folders. */
   stableId: string;
 }
 

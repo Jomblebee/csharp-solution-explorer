@@ -51,43 +51,42 @@ async function promptProfileName(
   return name?.trim() || undefined;
 }
 
-/** Creates a new profile (asking name + commandName) and opens it for editing. Returns its name. */
-export async function addProfile(project: TargetProject): Promise<string | undefined> {
+/** Creates a new profile (asking name + commandName) and opens it for editing; returns as `editProfile`. */
+export async function addProfile(project: TargetProject): Promise<boolean> {
   const settings = await readLaunchSettings(project.rootDir);
   const name = await promptProfileName(settings, { title: "New launch profile — name" });
   if (!name) {
-    return undefined;
+    return true;
   }
   const commandName = await vscode.window.showQuickPick(COMMAND_NAMES, {
     title: `New launch profile "${name}" — command`,
     placeHolder: "How should this profile launch?",
   });
   if (!commandName) {
-    return undefined;
+    return true;
   }
 
-  await persist(project, buildAddEdit(settings, name, commandName));
-  await editProfile(project, name);
-  return name;
+  await persist(project, (settings) => buildAddEdit(settings, name, commandName));
+  return editProfile(project, name);
 }
 
-/** Duplicates a profile (unknown keys and all) under a new name, then opens the copy for editing. */
-export async function duplicateProfile(project: TargetProject, sourceName: string): Promise<void> {
+/** Duplicates a profile (unknown keys and all) under a new name, then opens the copy for editing; returns as `editProfile`. */
+export async function duplicateProfile(project: TargetProject, sourceName: string): Promise<boolean> {
   const settings = await readLaunchSettings(project.rootDir);
   const source = findProfile(settings, sourceName);
   if (!source) {
-    return;
+    return true;
   }
   const newName = await promptProfileName(settings, {
     title: `Duplicate "${source.name}" — new name`,
     value: `${source.name} - Copy`,
   });
   if (!newName) {
-    return;
+    return true;
   }
 
-  await persist(project, buildDuplicateEdit(settings, source, newName));
-  await editProfile(project, newName);
+  await persist(project, (settings) => buildDuplicateEdit(settings, source, newName));
+  return editProfile(project, newName);
 }
 
 /** Deletes a profile after confirmation, clearing the pin if it was pointing at that profile. */
@@ -106,9 +105,9 @@ export async function deleteProfile(project: TargetProject, name: string): Promi
     return;
   }
 
-  await persist(project, buildDeleteEdit(settings, profile.name));
+  const deleted = await persist(project, (settings) => buildDeleteEdit(settings, profile.name));
 
-  if (getActiveProfileName(project.uri.fsPath) === profile.name) {
+  if (deleted && getActiveProfileName(project.uri.fsPath) === profile.name) {
     setActiveProfileName(project.uri.fsPath, undefined);
   }
 }
@@ -175,15 +174,18 @@ function fieldItems(profile: LaunchProfile, isWeb: boolean): FieldItem[] {
   return items;
 }
 
-/** Guided editor for one profile: pick a field, change it, write immediately, stay open. */
-export async function editProfile(project: TargetProject, initialName: string): Promise<void> {
+/**
+ * Guided editor for one profile: pick a field, change it, write immediately, stay open. Returns false
+ * when the user went on to the Project Properties, true when the profile picker should come back.
+ */
+export async function editProfile(project: TargetProject, initialName: string): Promise<boolean> {
   let name = initialName;
 
   while (true) {
     const settings = await readLaunchSettings(project.rootDir);
     const profile = findProfile(settings, name);
     if (!profile) {
-      return; // deleted or renamed out from under us
+      return true; // deleted or renamed out from under us
     }
     name = profile.name;
     const isWeb = await isWebProfile(project, profile);
@@ -193,12 +195,12 @@ export async function editProfile(project: TargetProject, initialName: string): 
       placeHolder: "Pick something to change (Esc when done)",
     });
     if (!pick?.action) {
-      return;
+      return true;
     }
 
     if (pick.action === "properties") {
       await vscode.commands.executeCommand(OPEN_PROJECT_PROPERTIES_COMMAND_ID, project.uri);
-      return;
+      return false;
     }
 
     const next = await applyFieldEdit(project, settings, profile, pick.action);
@@ -216,19 +218,19 @@ async function applyFieldEdit(
 ): Promise<string | undefined> {
   switch (action) {
     case "address":
-      await editAddress(project, settings, profile);
+      await editAddress(project, profile);
       return undefined;
     case "openBrowser":
-      await writeFieldChange(project, settings, profile.name, (f) => (f.launchBrowser = !f.launchBrowser));
+      await writeFieldChange(project, profile.name, (f) => (f.launchBrowser = !f.launchBrowser));
       return undefined;
     case "environment":
       await editEnvironment(project, profile.name);
       return undefined;
     case "arguments":
-      await editStringField(project, settings, profile, "commandLineArgs", "Arguments");
+      await editStringField(project, profile, "commandLineArgs", "Arguments");
       return undefined;
     case "command":
-      await editCommand(project, settings, profile);
+      await editCommand(project, profile);
       return undefined;
     case "advanced":
       await editAdvanced(project, profile.name);
@@ -251,7 +253,9 @@ async function editRename(
   if (!newName || newName === profile.name) {
     return undefined;
   }
-  await writeFieldChange(project, settings, profile.name, () => {}, newName);
+  if (!(await writeFieldChange(project, profile.name, () => {}, newName))) {
+    return undefined;
+  }
   if (getActiveProfileName(project.uri.fsPath) === profile.name) {
     setActiveProfileName(project.uri.fsPath, newName);
   }
@@ -300,10 +304,10 @@ async function editAdvanced(project: TargetProject, profileName: string): Promis
     if (pick.env) {
       await editEnvironmentVariables(project, profileName);
     } else if (pick.toggle) {
-      await writeFieldChange(project, settings, profileName, (f) => (f.dotnetRunMessages = !f.dotnetRunMessages));
+      await writeFieldChange(project, profileName, (f) => (f.dotnetRunMessages = !f.dotnetRunMessages));
     } else if (pick.field) {
       const label = pick.label.replace(" (raw)", "");
-      await editStringField(project, settings, profile, pick.field, label);
+      await editStringField(project, profile, pick.field, label);
     }
   }
 }

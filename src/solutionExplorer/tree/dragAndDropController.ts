@@ -1,7 +1,7 @@
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { moveEntriesInto } from "../fsOps.js";
-import { collectDescendantFolderGuids, moveProjectToFolder, moveSolutionFolderInto } from "../moveOps.js";
+import { moveProjectToFolder, moveSolutionFolderInto } from "../moveOps.js";
 import { moveSlnxFolder, moveSlnxProject } from "../parsers/slnxWriter.js";
 import { SolutionTreeDataProvider } from "./solutionTreeDataProvider.js";
 import {
@@ -12,6 +12,7 @@ import {
   SolutionFolderTreeItem,
   SolutionTreeItem,
 } from "./treeItems.js";
+import { decodeUtf8KeepingBom } from "../../shared/utf8.js";
 
 /** Internal MIME type for drags originating from this view (lowercased tree view id). */
 const MIME_TYPE = "application/vnd.code.tree.csharpsolutionexplorer.view";
@@ -117,7 +118,7 @@ export class SolutionTreeDragAndDropController
       return;
     }
 
-    let slnText = new TextDecoder().decode(await vscode.workspace.fs.readFile(solutionUri));
+    let slnText = decodeUtf8KeepingBom(await vscode.workspace.fs.readFile(solutionUri));
     let changed = false;
 
     for (const item of movable) {
@@ -126,11 +127,7 @@ export class SolutionTreeDragAndDropController
           ? moveSlnxProject(slnText, item.info.guid!, targetFolderGuid)
           : moveProjectToFolder(slnText, item.info.guid!, targetFolderGuid);
       } else if (isSlnx) {
-        const descendants = new Set<string>();
-        for (const child of item.info.children) {
-          collectDescendantFolderGuids(child, descendants);
-        }
-        slnText = moveSlnxFolder(slnText, item.info.guid, descendants, targetFolderGuid);
+        slnText = moveSlnxFolder(slnText, item.info.guid, targetFolderGuid);
       } else {
         slnText = moveSolutionFolderInto(slnText, item.info.guid, item.info.children, targetFolderGuid);
       }

@@ -139,8 +139,7 @@ async function setEnvVar(
   key: string,
   value: string | undefined,
 ): Promise<void> {
-  const settings = await readLaunchSettings(project.rootDir);
-  await writeFieldChange(project, settings, profileName, (fields) => {
+  await writeFieldChange(project, profileName, (fields) => {
     if (value === undefined) {
       delete fields.environmentVariables[key];
     } else {
