@@ -5,8 +5,12 @@ import {
   assetName,
   binaryRelPath,
   buildAdapterExecutable,
+  debuggerVersionFor,
+  glibcFromReport,
+  NETCOREDBG_OLDER_GLIBC_VERSION,
   NETCOREDBG_VERSION,
   releaseAssetUrl,
+  startFailureMessage,
   toDebugRid,
 } from "../../src/debug/netcoredbgPackage.js";
 
@@ -88,5 +92,63 @@ describe("buildAdapterExecutable", () => {
 
   it("adds the trace log only when logging is on", () => {
     assert.deepEqual(buildAdapterExecutable("/opt/netcoredbg", true).args, ["--interpreter=vscode", "--log=file"]);
+  });
+});
+
+describe("debuggerVersionFor", () => {
+  it("takes the older release where glibc is too old for the pinned one", () => {
+    // Ubuntu 22.04, Debian 12, and the oldest the older release starts with.
+    for (const glibc of ["2.35", "2.36", "2.34", "2.37"]) {
+      assert.equal(debuggerVersionFor("linux-x64", glibc), NETCOREDBG_OLDER_GLIBC_VERSION, glibc);
+      assert.equal(debuggerVersionFor("linux-arm64", glibc), NETCOREDBG_OLDER_GLIBC_VERSION, glibc);
+    }
+  });
+
+  it("takes the pinned release on a new enough glibc", () => {
+    for (const glibc of ["2.38", "2.39", "2.40", "3.0"]) {
+      assert.equal(debuggerVersionFor("linux-x64", glibc), NETCOREDBG_VERSION, glibc);
+    }
+  });
+
+  it("takes the pinned release when glibc is unknown or the system is not Linux", () => {
+    assert.equal(debuggerVersionFor("linux-x64", undefined), NETCOREDBG_VERSION);
+    assert.equal(debuggerVersionFor("osx-arm64", "2.36"), NETCOREDBG_VERSION);
+    assert.equal(debuggerVersionFor("win-x64", undefined), NETCOREDBG_VERSION);
+  });
+
+  it("says so where neither release can start, comparing numbers rather than text", () => {
+    for (const glibc of ["2.33", "2.4", "2.28"]) {
+      assert.throws(() => debuggerVersionFor("linux-x64", glibc), /needs glibc .* this system has .*debuggerPath/, glibc);
+    }
+  });
+});
+
+describe("glibcFromReport", () => {
+  it("reads the runtime version from Node's diagnostic report", () => {
+    assert.equal(glibcFromReport({ header: { glibcVersionRuntime: "2.36" } }), "2.36");
+  });
+
+  it("is undefined without one, as on musl or macOS", () => {
+    assert.equal(glibcFromReport({ header: {} }), undefined);
+    assert.equal(glibcFromReport(undefined), undefined);
+    assert.equal(glibcFromReport({ header: { glibcVersionRuntime: "" } }), undefined);
+  });
+});
+
+describe("startFailureMessage", () => {
+  const stderr =
+    "/x/netcoredbg: /lib/libstdc++.so.6: version `GLIBCXX_3.4.30' not found (required by /x/netcoredbg)\nmore\n";
+
+  it("quotes the first line of the reason and names the way out", () => {
+    const message = startFailureMessage(stderr, "linux");
+    assert.match(message, /could not start: .*GLIBCXX_3\.4\.30' not found/);
+    assert.doesNotMatch(message, /more/);
+    assert.match(message, /Alpine.*debuggerPath/);
+  });
+
+  it("works without a reason, and names Linux only on Linux", () => {
+    const message = startFailureMessage("", "win32");
+    assert.match(message, /^The \.NET debugger could not start\. You can/);
+    assert.doesNotMatch(message, /glibc/);
   });
 });

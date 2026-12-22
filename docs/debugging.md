@@ -87,6 +87,18 @@ A git branch switch rewrites the timestamps of every file it touches, so it buil
 **C# Debugger** output channel says on every start whether the build ran and why. To always build,
 turn off `csharpSolutionExplorer.debug.skipBuildWhenUpToDate`.
 
+## Linux requirements
+
+The netcoredbg release this extension pins needs a recent glibc. On a Linux system with an older
+one, such as Debian 12 or Ubuntu 22.04 (also the base of some .NET SDK container images), the
+extension downloads an older netcoredbg release instead and says so in the **C# Debugger** output.
+It reads the glibc version of the machine it runs on, which in a remote window or dev container is
+the remote one. A release you name in `csharpSolutionExplorer.debug.version` is used as is.
+
+Systems with an older glibc or libstdc++ than the older release needs, and musl-based ones such as
+Alpine, have no working published build: build netcoredbg there and set
+`csharpSolutionExplorer.debug.debuggerPath`.
+
 ## Known limits of netcoredbg
 
 netcoredbg is not on par with the proprietary `vsdbg`: expression

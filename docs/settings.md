@@ -19,7 +19,7 @@
 | `csharpSolutionExplorer.debug.buildBeforeLaunch`   | `true`        | Build the project before starting a debug session, so breakpoints match the running code.          |
 | `csharpSolutionExplorer.debug.skipBuildWhenUpToDate` | `true`      | Skip that build when nothing in the startup project or its references changed since the last successful build in this window; builds as usual whenever the check cannot be sure — see [Debugging](debugging.md#skipping-the-build-when-nothing-changed). |
 | `csharpSolutionExplorer.debug.externalTerminalAttachDelayMs` | `0` | Delay before attaching in the external-terminal flow, biasing (not guaranteeing) catching breakpoints hit very early in `Main()`. |
-| `csharpSolutionExplorer.debug.version`             | *(pinned)*    | Pin a specific netcoredbg release tag instead of the one this extension pins.                       |
+| `csharpSolutionExplorer.debug.version`             | *(pinned)*    | Pin a specific netcoredbg release tag instead of the one the extension picks for the system.        |
 | `csharpSolutionExplorer.debug.debuggerPath`        | *(empty)*     | Path to a locally built netcoredbg executable — required on platforms with no published build (Intel macOS, Windows on ARM, musl-based Linux). |
 | `csharpSolutionExplorer.debug.logging`             | `false`       | Write a netcoredbg trace log next to the debug adapter, for diagnosing debugger problems.           |
 | `csharpSolutionExplorer.testExplorer.enabled`      | `true`        | Show C# test projects in the native Test Explorer, run and debug individual tests, and collect coverage. Changes need a window reload. |

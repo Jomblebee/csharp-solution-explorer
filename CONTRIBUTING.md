@@ -100,6 +100,11 @@ appears where it would go stale:
 | Roslyn language server | `ROSLYN_LS_VERSION` | the nightly dependency updates |
 | netcoredbg | `NETCOREDBG_VERSION` | the nightly dependency updates |
 
+netcoredbg has a second, fixed version for Linux systems with an older glibc,
+`NETCOREDBG_OLDER_GLIBC_VERSION` in `src/debug/netcoredbgPackage.ts`. CI runs on a new system and
+does not notice when a netcoredbg update needs a newer glibc: check `NETCOREDBG_MIN_GLIBC` there
+(`objdump -T netcoredbg` of the Linux asset) before merging one.
+
 npm packages and GitHub Actions are kept in step by Dependabot; the .NET SDK for the tests is named
 once, in `integration.yml`.
 

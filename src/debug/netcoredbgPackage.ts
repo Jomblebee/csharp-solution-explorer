@@ -14,6 +14,69 @@ import { Rid } from "../languageServer/rid.js";
 export const NETCOREDBG_VERSION = "3.2.0-1092";
 
 /**
+ * Used instead of `NETCOREDBG_VERSION` on Linux systems too old to start it, such as Debian 12 and
+ * Ubuntu 22.04 (https://github.com/Samsung/netcoredbg/issues/263). Deliberately not a pin the
+ * nightly workflow updates.
+ */
+export const NETCOREDBG_OLDER_GLIBC_VERSION = "3.1.3-1062";
+
+// The oldest glibc each of the two starts with: the highest `GLIBC_x.y` in `objdump -T netcoredbg`
+// of the Linux assets, the same on x64 and arm64. Check the first again when the pin changes.
+export const NETCOREDBG_MIN_GLIBC = "2.38";
+export const NETCOREDBG_OLDER_MIN_GLIBC = "2.34";
+
+/** Whether glibc version `a` is older than `b`; they are pairs of numbers, so 2.4 is older than 2.34. */
+function isOlderGlibc(a: string, b: string): boolean {
+  const [aMajor, aMinor = 0] = a.split(".").map(Number);
+  const [bMajor, bMinor = 0] = b.split(".").map(Number);
+  return aMajor < bMajor || (aMajor === bMajor && aMinor < bMinor);
+}
+
+/**
+ * The glibc version from Node's diagnostic report (`process.report.getReport()`), or `undefined`
+ * where it names none: not Linux, a musl-based Linux, or no usable report.
+ */
+export function glibcFromReport(report: unknown): string | undefined {
+  const version = (report as { header?: { glibcVersionRuntime?: unknown } } | undefined)?.header?.glibcVersionRuntime;
+  return typeof version === "string" && /^\d+\.\d+/.test(version) ? version : undefined;
+}
+
+/**
+ * The release to download for `rid` on a system with this glibc. An unknown glibc gets the pinned
+ * one: if that cannot start, `startFailureMessage` says so. Throws where neither release can.
+ */
+export function debuggerVersionFor(rid: DebugRid, glibc: string | undefined): string {
+  if (!rid.startsWith("linux-") || glibc === undefined || !isOlderGlibc(glibc, NETCOREDBG_MIN_GLIBC)) {
+    return NETCOREDBG_VERSION;
+  }
+  if (isOlderGlibc(glibc, NETCOREDBG_OLDER_MIN_GLIBC)) {
+    throw new Error(
+      `The .NET debugger needs glibc ${NETCOREDBG_OLDER_MIN_GLIBC} or newer, and this system has ${glibc}. ` +
+        "Build netcoredbg on this system (github.com/Samsung/netcoredbg) and set " +
+        "'csharpSolutionExplorer.debug.debuggerPath'.",
+    );
+  }
+  return NETCOREDBG_OLDER_GLIBC_VERSION;
+}
+
+/**
+ * What to tell the user when the adapter ended before it answered anything. `reason` is its stderr
+ * or the spawn error.
+ */
+export function startFailureMessage(reason: string, platform: NodeJS.Platform): string {
+  const line = reason.split("\n").find((l) => l.trim() !== "")?.trim();
+  const linux =
+    platform === "linux"
+      ? " Its published builds need a recent glibc and libstdc++; musl-based distributions such as Alpine are not supported."
+      : "";
+  return (
+    `The .NET debugger could not start${line ? `: ${line.replace(/\.$/, "")}` : ""}.${linux} ` +
+    "You can build netcoredbg on this system and set 'csharpSolutionExplorer.debug.debuggerPath'. " +
+    "See the 'C# Debugger' output for details."
+  );
+}
+
+/**
  * The platforms Samsung publishes a build for. Deliberately narrower than the language server's
  * `Rid`: there is no `osx-x64` (Intel Mac), no `win-arm64` and no musl build, so encoding the gap
  * in the type makes the compiler catch a missing case instead of producing a 404 at runtime.

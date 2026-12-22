@@ -7,7 +7,15 @@ import { exists } from "../shared/httpDownload.js";
 import { detectRid } from "../languageServer/rid.js";
 import { DebuggerStateStore } from "./debugState.js";
 import { ensureDebuggerDownloaded, pruneDebuggerCache } from "./netcoredbgDownloader.js";
-import { binaryRelPath, buildAdapterExecutable, DebugRid, NETCOREDBG_VERSION, toDebugRid } from "./netcoredbgPackage.js";
+import {
+  binaryRelPath,
+  buildAdapterExecutable,
+  debuggerVersionFor,
+  DebugRid,
+  glibcFromReport,
+  NETCOREDBG_VERSION,
+  toDebugRid,
+} from "./netcoredbgPackage.js";
 import { ExternalAttach, NetcoredbgProxyAdapter } from "./netcoredbgProxy.js";
 
 const CONFIG_SECTION = "csharpSolutionExplorer.debug";
@@ -50,7 +58,7 @@ export class NetcoredbgDescriptorFactory implements vscode.DebugAdapterDescripto
     }
 
     const rid = requireDebugRid();
-    const version = config.get<string>("version")?.trim() || NETCOREDBG_VERSION;
+    const version = config.get<string>("version")?.trim() || this.versionForSystem(rid);
     this.state.set({ phase: "downloading", rid, version, activity: "Downloading debugger…" });
     const resolved = await ensureDebuggerDownloaded(this.context.globalStorageUri, rid, version);
     this.state.set({ phase: "ready", rid, version });
@@ -60,6 +68,32 @@ export class NetcoredbgDescriptorFactory implements vscode.DebugAdapterDescripto
       }
     });
     return resolved.binaryPath;
+  }
+
+  /** The release this system can run; says so in the output when it is not the pinned one. */
+  private versionForSystem(rid: DebugRid): string {
+    const glibc = rid.startsWith("linux-") ? systemGlibc() : undefined;
+    const version = debuggerVersionFor(rid, glibc);
+    if (version !== NETCOREDBG_VERSION) {
+      this.output.appendLine(`glibc ${glibc} is too old for netcoredbg ${NETCOREDBG_VERSION}; using ${version}.`);
+    }
+    return version;
+  }
+}
+
+/** The glibc version this process runs on, read in-process from Node's diagnostic report. */
+function systemGlibc(): string | undefined {
+  // Without `excludeNetwork` the report resolves the names of open sockets, which can take seconds.
+  const report = process.report as (NodeJS.ProcessReport & { excludeNetwork?: boolean }) | undefined;
+  if (!report) {
+    return undefined;
+  }
+  const excludeNetwork = report.excludeNetwork;
+  report.excludeNetwork = true;
+  try {
+    return glibcFromReport(report.getReport());
+  } finally {
+    report.excludeNetwork = excludeNetwork;
   }
 }
 
