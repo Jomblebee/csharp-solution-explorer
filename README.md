@@ -9,6 +9,7 @@ with no Microsoft-only extension required.
 [![Open VSX](https://img.shields.io/open-vsx/v/jomblebee/jomblebee-csharp-solution-explorer?label=Open%20VSX&color=a60ee5)](https://open-vsx.org/extension/jomblebee/jomblebee-csharp-solution-explorer)
 [![Open VSX downloads](https://img.shields.io/open-vsx/dt/jomblebee/jomblebee-csharp-solution-explorer?label=downloads&color=a60ee5)](https://open-vsx.org/extension/jomblebee/jomblebee-csharp-solution-explorer)
 [![CI](https://img.shields.io/github/actions/workflow/status/Jomblebee/csharp-solution-explorer/ci.yml?branch=main&label=CI)](https://github.com/Jomblebee/csharp-solution-explorer/actions/workflows/ci.yml)
+[![VS Code ≥ 1.98](https://img.shields.io/badge/VS%20Code-%E2%89%A51.98-007ACC)](https://code.visualstudio.com/)
 [![Works in VSCodium](https://img.shields.io/badge/works%20in-VSCodium-2f80ed)](https://vscodium.com/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
