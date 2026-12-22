@@ -12,6 +12,7 @@ import {
   SolutionFolderTreeItem,
   SolutionTreeItem,
 } from "./treeItems.js";
+import { decodeUtf8KeepingBom } from "../../shared/utf8.js";
 
 /** Internal MIME type for drags originating from this view (lowercased tree view id). */
 const MIME_TYPE = "application/vnd.code.tree.csharpsolutionexplorer.view";
@@ -117,7 +118,7 @@ export class SolutionTreeDragAndDropController
       return;
     }
 
-    let slnText = new TextDecoder("utf-8", { ignoreBOM: true }).decode(await vscode.workspace.fs.readFile(solutionUri));
+    let slnText = decodeUtf8KeepingBom(await vscode.workspace.fs.readFile(solutionUri));
     let changed = false;
 
     for (const item of movable) {

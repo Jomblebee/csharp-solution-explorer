@@ -15,6 +15,7 @@ import {
   LaunchSettingsEdit,
 } from "../parsers/launchSettingsWriter.js";
 import { buildFieldChange } from "./launchProfileEdits.js";
+import { decodeUtf8KeepingBom } from "../../shared/utf8.js";
 import { TargetProject } from "../workspaceProjects.js";
 
 /**
@@ -39,7 +40,7 @@ export async function readLaunchSettings(projectRootDir: vscode.Uri): Promise<Pa
 export async function readLaunchSettingsRaw(projectRootDir: vscode.Uri): Promise<string> {
   const uri = vscode.Uri.file(getLaunchSettingsPath(projectRootDir.fsPath));
   try {
-    return new TextDecoder().decode(await vscode.workspace.fs.readFile(uri));
+    return decodeUtf8KeepingBom(await vscode.workspace.fs.readFile(uri));
   } catch {
     return "";
   }

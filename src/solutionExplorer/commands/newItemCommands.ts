@@ -1,7 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
-import { applyCursorTemplate, buildNamespace } from "../csharpTemplates.js";
+import { applyCursorTemplate, buildNamespace, readRootNamespace } from "../csharpTemplates.js";
 import { basenameWithoutExtension } from "../fsPathUtils.js";
 import { SolutionTreeDataProvider } from "../tree/solutionTreeDataProvider.js";
 import { FileTreeItem, FolderTreeItem, NestedFileTreeItem, ProjectTreeItem, SolutionFolderTreeItem } from "../tree/treeItems.js";
@@ -102,18 +102,18 @@ async function writeCsharpFileFromTemplate(
   provider: SolutionTreeDataProvider,
   item?: NewItemTarget,
 ): Promise<vscode.Uri> {
-  let projectName: string;
+  let rootNamespace: string;
   let projectRootDirPath: string;
   if (item instanceof ProjectTreeItem) {
-    projectName = item.info.name;
+    rootNamespace = (await tryReadRootNamespace(item.info.uri.fsPath)) ?? item.info.name;
     projectRootDirPath = item.info.rootDir.fsPath;
   } else {
     const csprojPath = findContainingCsprojPath(targetDirUri.fsPath);
-    projectName = csprojPath ? basenameWithoutExtension(csprojPath) : name;
+    rootNamespace = csprojPath ? ((await tryReadRootNamespace(csprojPath)) ?? basenameWithoutExtension(csprojPath)) : name;
     projectRootDirPath = csprojPath ? path.dirname(csprojPath) : targetDirUri.fsPath;
   }
 
-  const namespace = buildNamespace(projectName, projectRootDirPath, targetDirUri.fsPath);
+  const namespace = buildNamespace(rootNamespace, projectRootDirPath, targetDirUri.fsPath);
   const date = new Date().toISOString().slice(0, 10);
   const { content, cursorOffset } = applyCursorTemplate(template, namespace, name, `${name}${extension}`, date);
   const fileUri = vscode.Uri.joinPath(targetDirUri, `${name}${extension}`);
@@ -127,6 +127,14 @@ async function writeCsharpFileFromTemplate(
     editor.revealRange(new vscode.Range(pos, pos));
   }
   return fileUri;
+}
+
+async function tryReadRootNamespace(projectFile: string): Promise<string | undefined> {
+  try {
+    return readRootNamespace(await fs.promises.readFile(projectFile, "utf8"), projectFile);
+  } catch {
+    return undefined;
+  }
 }
 
 /** Walks up from `startDirPath` to find the nearest containing .csproj file. */

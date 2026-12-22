@@ -106,24 +106,28 @@ export function parseLaunchSettings(jsonText: string): ParsedLaunchSettings {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
       continue;
     }
-    const profile = raw as RawProfile;
-    profiles.push({
-      name,
-      commandName: asString(profile.commandName) ?? "",
-      executablePath: asString(profile.executablePath),
-      commandLineArgs: asString(profile.commandLineArgs),
-      workingDirectory: asString(profile.workingDirectory),
-      applicationUrl: asString(profile.applicationUrl),
-      launchUrl: asString(profile.launchUrl),
-      // `dotnet run` prints its "Building..." messages unless a profile opts out, and only opens a
-      // browser when a profile opts in — so the two defaults differ.
-      launchBrowser: asBoolean(profile.launchBrowser, false),
-      dotnetRunMessages: asBoolean(profile.dotnetRunMessages, true),
-      environmentVariables: parseEnvironmentVariables(profile.environmentVariables),
-    });
+    profiles.push(parseProfile(name, raw));
   }
 
   return { profiles };
+}
+
+/** One profile from its raw JSON object. */
+export function parseProfile(name: string, profile: RawProfile): LaunchProfile {
+  return {
+    name,
+    commandName: asString(profile.commandName) ?? "",
+    executablePath: asString(profile.executablePath),
+    commandLineArgs: asString(profile.commandLineArgs),
+    workingDirectory: asString(profile.workingDirectory),
+    applicationUrl: asString(profile.applicationUrl),
+    launchUrl: asString(profile.launchUrl),
+    // `dotnet run` prints its "Building..." messages unless a profile opts out, and only opens a
+    // browser when a profile opts in — so the two defaults differ.
+    launchBrowser: asBoolean(profile.launchBrowser, false),
+    dotnetRunMessages: asBoolean(profile.dotnetRunMessages, true),
+    environmentVariables: parseEnvironmentVariables(profile.environmentVariables),
+  };
 }
 
 /**

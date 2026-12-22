@@ -50,7 +50,7 @@ All template settings support the following variables:
 
 | Variable       | Replaced with                                       |
 | -------------- | --------------------------------------------------- |
-| `${namespace}` | Namespace derived from project name and folder path |
+| `${namespace}` | The project's `<RootNamespace>` (or the project name) and the folder path |
 | `${name}`      | Type or component name entered by the user          |
 | `${filename}`  | Full filename including extension                   |
 | `${date}`      | Today's date in `YYYY-MM-DD` format                 |
