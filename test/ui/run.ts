@@ -9,7 +9,7 @@
 //                                       npm run vsix builds it)
 
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
 import { knownBugsSeen, Workbench, type Area } from "./area.js";
 import { Window } from "./cdp.js";
@@ -64,6 +64,7 @@ async function runArea(area: Area, filters: string[], result: Result): Promise<v
       const started = Date.now();
       try {
         await ui.settleTree();
+        await window.startTrace();
         const context = { window, session, files, before: files.snapshot(), ui };
         await knownBugsSeen.run(seen, () => check.run(context));
         result.passed++;
@@ -74,7 +75,10 @@ async function runArea(area: Area, filters: string[], result: Result): Promise<v
         result.failed.push(title);
         const file = path.join(failures, `${area.name}-${index + 1}.png`);
         await window.screenshot(file);
+        const trace = await window.trace();
+        writeFileSync(file.replace(/png$/, "trace.txt"), trace.join("\n"));
         lines.push(`FAIL ${title}\n     ${error instanceof Error ? error.message : String(error)}\n     Screenshot: ${path.relative(root, file)}`);
+        lines.push(...trace.slice(-60).map((line) => `     | ${line}`));
       }
       // The next check starts from the same files and an empty editor area, whatever this one left.
       try {

@@ -84,6 +84,49 @@ const PAGE_HELPERS = `
     .map((e) => e.innerText || "").filter(Boolean).join("\\n");
 `;
 
+// What happens in the window, for the report of a failed check: input, focus, and menus, quick inputs
+// and dialogs as they appear and go.
+const TRACE = `
+  if (globalThis.__trace) { globalThis.__trace.length = 0; return 1; }
+  const log = (globalThis.__trace = []);
+  const add = (text) => { log.push(new Date().toISOString().slice(11, 23) + " " + text); if (log.length > 600) log.shift(); };
+  const name = (e) => {
+    while (e?.shadowRoot?.activeElement) e = e.shadowRoot.activeElement;
+    if (!e?.tagName) return "window";
+    const label = (e.getAttribute("aria-label") || e.textContent || "").replace(/\\s+/g, " ").trim().slice(0, 50);
+    return e.tagName.toLowerCase() + "." + String(e.className).split(" ").slice(0, 2).join(".") + (label ? ' "' + label + '"' : "");
+  };
+  for (const type of ["mousedown", "mouseup", "contextmenu", "keydown", "focusin", "focusout", "focus", "blur"]) {
+    addEventListener(type, (event) => add(type + " " + (event.key ? event.key + " " : "") + name(event.composedPath()[0])), true);
+  }
+  const focus = HTMLElement.prototype.focus;
+  HTMLElement.prototype.focus = function (...options) {
+    add("focus() " + name(this) + " from " + new Error().stack.split("\\n").slice(2, 7).map((l) => l.trim().replace(/\\(?[^ ]*\\//, "(")).join(" < "));
+    return focus.apply(this, options);
+  };
+  const shown = (e) => e.getBoundingClientRect().width > 0 && getComputedStyle(e).visibility !== "hidden";
+  let before = "";
+  setInterval(() => {
+    const roots = [document, ...[...document.querySelectorAll(".shadow-root-host")].map((h) => h.shadowRoot).filter(Boolean)];
+    const find = (selector) => roots.flatMap((r) => [...r.querySelectorAll(selector)]).filter(shown);
+    const quick = find(".quick-input-widget")[0];
+    const state = [
+      "menus=" + find(".monaco-menu").length,
+      "quickinput=" + (quick ? JSON.stringify((quick.querySelector(".quick-input-title")?.textContent ?? "") + "|" + (quick.querySelector("input")?.placeholder ?? "")) : "no"),
+      "dialog=" + find(".monaco-dialog-box").length,
+      "focus=" + name(document.activeElement) + (document.hasFocus() ? "" : " (window unfocused)"),
+    ].join(" ");
+    if (state !== before) add("STATE " + (before = state));
+  }, 20);
+  let tree;
+  const observer = new MutationObserver((changes) => add("tree changed (" + changes.length + ")"));
+  setInterval(() => {
+    const list = document.querySelector('.monaco-list[aria-label="Solution Explorer"] .monaco-list-rows');
+    if (list && list !== tree) observer.observe((tree = list), { childList: true, subtree: true, characterData: true });
+  }, 200);
+  return 1;
+`;
+
 const SPECIAL_KEYS: Record<string, number> = {
   Enter: 13, Escape: 27, Tab: 9, Backspace: 8, Delete: 46, Space: 32, Home: 36, End: 35, PageUp: 33, PageDown: 34,
   ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40,
@@ -204,7 +247,22 @@ export class Window {
     const target = await waitFor("the workbench window", async () =>
       (await Window.targets(port)).find((t) => t.type === "page" && t.url.includes("workbench")),
     );
-    return new Window(port, await (await Connection.open(target.webSocketDebuggerUrl)).slowDown());
+    const page = await (await Connection.open(target.webSocketDebuggerUrl)).slowDown();
+    // The windows of a run share the screen, and one that starts or is clicked takes the focus from the
+    // others. VS Code then closes their quick inputs and menus. Each page is told it keeps the focus;
+    // focus that moves within a window still does what it does for a user.
+    await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+    return new Window(port, page);
+  }
+
+  /** Forgets the events so far; from now on they are noted (see TRACE). */
+  async startTrace(): Promise<void> {
+    await this.page.evaluate(TRACE);
+  }
+
+  /** The events since startTrace(), oldest first. */
+  trace(): Promise<string[]> {
+    return this.page.evaluate<string[]>("return globalThis.__trace ?? [];");
   }
 
   private static async targets(port: number): Promise<Target[]> {
@@ -389,7 +447,7 @@ export class Window {
         return;
       }
       // Without the focus the key went elsewhere.
-      await this.page.evaluate(`const e = ((args) => { ${query.script ?? "return find(document, args[0]);"} })(args[1]); e?.focus(); return 1;`, [query, query.args ?? []]);
+      await this.page.evaluate(`const e = ((args) => { ${query.script ?? "return find(document, args[0]);"} })(args); e?.focus(); return 1;`, query.script ? (query.args ?? []) : [query]);
     }
     throw new Error(`${combo} never arrived at ${describe(query)}`);
   }
@@ -456,8 +514,6 @@ export class Window {
     const modifiers = parts.reduce((sum, part) => sum | bits[part], 0);
     const code = name.length > 1 ? name : /\d/.test(name) ? `Digit${name}` : `Key${name.toUpperCase()}`;
     const windowsVirtualKeyCode = SPECIAL_KEYS[name] ?? name.toUpperCase().charCodeAt(0);
-    // A window in the background can end up with no focused element at all; keys would get lost.
-    await this.page.evaluate("if (!document.hasFocus() && document.activeElement === document.body) window.focus(); return 1;");
     const event = { key: name === "Space" ? " " : name, code, modifiers, windowsVirtualKeyCode };
     await this.page.send("Input.dispatchKeyEvent", { type: name === "Enter" && !text ? "rawKeyDown" : "keyDown", ...event, ...(name === "Enter" && text ? { text: "\r" } : {}) });
     await this.page.send("Input.dispatchKeyEvent", { type: "keyUp", ...event });
