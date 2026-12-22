@@ -20,6 +20,7 @@
  *  - `dotnetRunMessages` is preserved with its value when the original profile had the key, and
  *    otherwise omitted — never injected, so rewriting an untouched profile does not add keys (its
  *    default is `true` anyway);
+ *  - a file that would lose something, such as its comments, is refused (`LaunchSettingsError`);
  *  - output is two-space indented with a trailing newline, and carries a UTF-8 BOM when the original
  *    did (or when scaffolding a new file — `dotnet new` writes one).
  */
@@ -51,6 +52,9 @@ export interface LaunchSettingsEdit {
   renames?: Record<string, string>;
 }
 
+/** The file cannot be read or changed. The message is shown to the user. */
+export class LaunchSettingsError extends Error {}
+
 function stripBom(text: string): { text: string; hadBom: boolean } {
   return text.charCodeAt(0) === 0xfeff ? { text: text.slice(1), hadBom: true } : { text, hadBom: false };
 }
@@ -65,22 +69,14 @@ export function emptyLaunchSettings(): Record<string, unknown> {
 }
 
 /**
- * Applies `edit` to the raw JSON of `originalText` (which may be empty or malformed — then a fresh
- * scaffold is used) and returns the serialized, VS-compatible file text.
+ * Applies `edit` to the raw JSON of `originalText` and returns the serialized, VS-compatible file text.
+ * An empty text gives a new file. Throws a `LaunchSettingsError` when the text is not JSON or would lose
+ * something.
  */
 export function applyLaunchSettingsEdit(originalText: string, edit: LaunchSettingsEdit): string {
   const { text, hadBom } = stripBom(originalText);
-  const trimmed = text.trim();
-
-  let data: Record<string, unknown>;
-  let parsed: unknown;
-  try {
-    parsed = trimmed.length > 0 ? JSON.parse(trimmed) : undefined;
-  } catch {
-    parsed = undefined;
-  }
-  const isNewFile = !isPlainObject(parsed);
-  data = isNewFile ? emptyLaunchSettings() : { ...(parsed as Record<string, unknown>) };
+  const isNewFile = text.trim() === "";
+  const data = isNewFile ? emptyLaunchSettings() : parseWithoutLoss(text);
 
   const oldProfiles = isPlainObject(data.profiles) ? data.profiles : {};
   const renames = edit.renames ?? {};
@@ -100,6 +96,31 @@ export function applyLaunchSettingsEdit(originalText: string, edit: LaunchSettin
 
   const json = JSON.stringify(data, null, 2) + "\n";
   return hadBom || isNewFile ? BOM + json : json;
+}
+
+/** Parses the JSON of a file that is written again from the result, so the result must hold all of it. */
+function parseWithoutLoss(text: string): Record<string, unknown> {
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new LaunchSettingsError(
+      "launchSettings.json was not changed, because it has comments or is not valid JSON. Edit the file directly.",
+    );
+  }
+  // The same without layout and with strings escaped alike. Differs for a key that is there twice or a
+  // number that JavaScript rounds.
+  const compact = text.replace(/("(?:[^"\\]|\\.)*")|\s+/g, (_, quoted: string | undefined) =>
+    quoted ? JSON.stringify(JSON.parse(quoted)) : "",
+  );
+  const profiles = isPlainObject(data) ? (data.profiles ?? {}) : undefined;
+  const isKnownShape = isPlainObject(profiles) && Object.values(profiles).every(isPlainObject);
+  if (!isKnownShape || compact !== JSON.stringify(data)) {
+    throw new LaunchSettingsError(
+      "launchSettings.json was not changed, because a part of it would be lost. Edit the file directly.",
+    );
+  }
+  return data as Record<string, unknown>;
 }
 
 const STRING_FIELDS = [

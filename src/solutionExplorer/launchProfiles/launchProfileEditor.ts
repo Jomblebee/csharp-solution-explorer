@@ -66,7 +66,7 @@ export async function addProfile(project: TargetProject): Promise<boolean> {
     return true;
   }
 
-  await persist(project, buildAddEdit(settings, name, commandName));
+  await persist(project, (settings) => buildAddEdit(settings, name, commandName));
   return editProfile(project, name);
 }
 
@@ -85,7 +85,7 @@ export async function duplicateProfile(project: TargetProject, sourceName: strin
     return true;
   }
 
-  await persist(project, buildDuplicateEdit(settings, source, newName));
+  await persist(project, (settings) => buildDuplicateEdit(settings, source, newName));
   return editProfile(project, newName);
 }
 
@@ -105,9 +105,9 @@ export async function deleteProfile(project: TargetProject, name: string): Promi
     return;
   }
 
-  await persist(project, buildDeleteEdit(settings, profile.name));
+  const deleted = await persist(project, (settings) => buildDeleteEdit(settings, profile.name));
 
-  if (getActiveProfileName(project.uri.fsPath) === profile.name) {
+  if (deleted && getActiveProfileName(project.uri.fsPath) === profile.name) {
     setActiveProfileName(project.uri.fsPath, undefined);
   }
 }
@@ -218,19 +218,19 @@ async function applyFieldEdit(
 ): Promise<string | undefined> {
   switch (action) {
     case "address":
-      await editAddress(project, settings, profile);
+      await editAddress(project, profile);
       return undefined;
     case "openBrowser":
-      await writeFieldChange(project, settings, profile.name, (f) => (f.launchBrowser = !f.launchBrowser));
+      await writeFieldChange(project, profile.name, (f) => (f.launchBrowser = !f.launchBrowser));
       return undefined;
     case "environment":
       await editEnvironment(project, profile.name);
       return undefined;
     case "arguments":
-      await editStringField(project, settings, profile, "commandLineArgs", "Arguments");
+      await editStringField(project, profile, "commandLineArgs", "Arguments");
       return undefined;
     case "command":
-      await editCommand(project, settings, profile);
+      await editCommand(project, profile);
       return undefined;
     case "advanced":
       await editAdvanced(project, profile.name);
@@ -253,7 +253,9 @@ async function editRename(
   if (!newName || newName === profile.name) {
     return undefined;
   }
-  await writeFieldChange(project, settings, profile.name, () => {}, newName);
+  if (!(await writeFieldChange(project, profile.name, () => {}, newName))) {
+    return undefined;
+  }
   if (getActiveProfileName(project.uri.fsPath) === profile.name) {
     setActiveProfileName(project.uri.fsPath, newName);
   }
@@ -302,10 +304,10 @@ async function editAdvanced(project: TargetProject, profileName: string): Promis
     if (pick.env) {
       await editEnvironmentVariables(project, profileName);
     } else if (pick.toggle) {
-      await writeFieldChange(project, settings, profileName, (f) => (f.dotnetRunMessages = !f.dotnetRunMessages));
+      await writeFieldChange(project, profileName, (f) => (f.dotnetRunMessages = !f.dotnetRunMessages));
     } else if (pick.field) {
       const label = pick.label.replace(" (raw)", "");
-      await editStringField(project, settings, profile, pick.field, label);
+      await editStringField(project, profile, pick.field, label);
     }
   }
 }

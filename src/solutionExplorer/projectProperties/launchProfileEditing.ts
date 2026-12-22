@@ -57,7 +57,7 @@ export class LaunchProfileEditor {
     if (nameExists(settings, trimmed)) {
       throw new Error(`A profile named "${trimmed}" already exists.`);
     }
-    await persist(this.project, buildAddEdit(settings, trimmed, commandName || "Project"));
+    await persist(this.project, (settings) => buildAddEdit(settings, trimmed, commandName || "Project"));
   }
 
   async duplicate(sourceName: string, newName: string): Promise<void> {
@@ -67,13 +67,13 @@ export class LaunchProfileEditor {
     if (nameExists(settings, trimmed)) {
       throw new Error(`A profile named "${trimmed}" already exists.`);
     }
-    await persist(this.project, buildDuplicateEdit(settings, source, trimmed));
+    await persist(this.project, (settings) => buildDuplicateEdit(settings, source, trimmed));
   }
 
   async delete(name: string): Promise<void> {
     const settings = await this.settings();
     findProfile(settings, name);
-    await persist(this.project, buildDeleteEdit(settings, name));
+    await persist(this.project, (settings) => buildDeleteEdit(settings, name));
   }
 
   async rename(name: string, newName: string): Promise<void> {
@@ -86,14 +86,14 @@ export class LaunchProfileEditor {
     if (nameExists(settings, trimmed, name)) {
       throw new Error(`A profile named "${trimmed}" already exists.`);
     }
-    await writeFieldChange(this.project, settings, name, () => undefined, trimmed);
+    await writeFieldChange(this.project, name, () => undefined, trimmed);
   }
 
   /** Writes one text field. An empty value clears the key, matching the QuickPick editor. */
   async setTextField(name: string, field: ProfileTextField, value: string): Promise<void> {
     const settings = await this.settings();
     findProfile(settings, name);
-    await writeFieldChange(this.project, settings, name, (fields) => {
+    await writeFieldChange(this.project, name, (fields) => {
       assignText(fields, field, value);
     });
   }
@@ -101,7 +101,7 @@ export class LaunchProfileEditor {
   async setFlag(name: string, field: ProfileFlagField, value: boolean): Promise<void> {
     const settings = await this.settings();
     findProfile(settings, name);
-    await writeFieldChange(this.project, settings, name, (fields) => {
+    await writeFieldChange(this.project, name, (fields) => {
       fields[field] = value;
     });
   }
@@ -113,7 +113,7 @@ export class LaunchProfileEditor {
   async setEnvironment(name: string, environment: Record<string, string>): Promise<void> {
     const settings = await this.settings();
     findProfile(settings, name);
-    await writeFieldChange(this.project, settings, name, (fields) => {
+    await writeFieldChange(this.project, name, (fields) => {
       fields.environmentVariables = { ...environment };
     });
   }

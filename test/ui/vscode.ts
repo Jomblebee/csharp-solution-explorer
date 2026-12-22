@@ -120,6 +120,14 @@ export async function stop(profile: string): Promise<void> {
   }
 }
 
+/** Keeps the logs of a window that has ended in .vscode-test/ui/logs/<name>/. */
+export function saveLogs(profile: string, name: string): void {
+  const source = path.join(profile, "logs");
+  if (existsSync(source)) {
+    cpSync(source, path.join(uiRoot, "logs", name), { recursive: true });
+  }
+}
+
 /** CSE_VSCODE_PATH, else the download of @vscode/test-electron (see runIntegration.ts). */
 async function executable(): Promise<string> {
   if (process.env.CSE_VSCODE_PATH) {
@@ -291,6 +299,7 @@ export async function start(languageServerOrOptions: boolean | StartOptions = fa
     return { pid: main.pid, port, profile, run, workspace, trash };
   } catch (error) {
     await stop(profile);
+    saveLogs(profile, `not-started-${path.basename(run)}`);
     throw error;
   } finally {
     process.removeListener("SIGINT", abort);

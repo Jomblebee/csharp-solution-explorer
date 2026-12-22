@@ -1,20 +1,13 @@
 // Startup project and launch profiles: choosing them changes no file; editing them in the profile
 // picker or in Project Properties changes exactly that in launchSettings.json.
 
-import assert from "node:assert";
-import { knownBug, type Area, type TestContext } from "../area.js";
+import { type Area, type TestContext } from "../area.js";
 import { waitFor } from "../cdp.js";
 import { replaced } from "../files.js";
 import { Webview } from "../webview.js";
 import { openPanel } from "./properties.js";
 
 const SETTINGS = "src/TaskFlow.Web/Properties/launchSettings.json";
-
-/**
- * Every write normalizes all profiles: an explicit "launchBrowser": false (the default) is left out,
- * also in the profiles that were not edited.
- */
-const normalized = (content: string): string => replaced(content, `      "launchBrowser": false,\n`, "");
 
 const json = (profile: object): string => JSON.stringify(profile, null, 2).replaceAll("\n", "\n    ");
 
@@ -90,7 +83,7 @@ export const launch: Area = {
         await view.fill("arguments", field("http", "Arguments"), "--seed", open);
         const environment = `        "ASPNETCORE_ENVIRONMENT": "Development"\n      }`;
         const first = content.indexOf(environment) + environment.length;
-        const withArguments = normalized(`${content.slice(0, first)},\n      "commandLineArgs": "--seed"${content.slice(first)}`);
+        const withArguments = `${content.slice(0, first)},\n      "commandLineArgs": "--seed"${content.slice(first)}`;
         await t.files.expectChanges(t.before, { [SETTINGS]: withArguments });
         await view.fill("environment", field("http", "Environment variables"), "ASPNETCORE_ENVIRONMENT=Staging\nSEED=1", open);
         const at = withArguments.indexOf(`"Development"`);
@@ -111,15 +104,15 @@ export const launch: Area = {
         await view.button("Add profile");
         await t.ui.pick("Project");
         await t.ui.input("New launch profile", "local");
-        await t.files.expectChanges(t.before, { [SETTINGS]: normalized(added(content, "local", { commandName: "Project" })) });
+        await t.files.expectChanges(t.before, { [SETTINGS]: added(content, "local", { commandName: "Project" }) });
         await expand(view, "local");
         await view.button("Rename", `[...doc.querySelectorAll("details.profile")].find((d) => d.open)`);
         await t.ui.input("Rename launch profile", "nearby");
-        await t.files.expectChanges(t.before, { [SETTINGS]: normalized(added(content, "nearby", { commandName: "Project" })) });
+        await t.files.expectChanges(t.before, { [SETTINGS]: added(content, "nearby", { commandName: "Project" }) });
         await expand(view, "nearby");
         await view.button("Delete", `[...doc.querySelectorAll("details.profile")].find((d) => d.open)`);
         await t.ui.dialog(`Delete the launch profile "nearby"?`, "Delete");
-        await t.files.expectChanges(t.before, { [SETTINGS]: normalized(content) });
+        await t.files.expectChanges(t.before, {});
       },
     },
     {
@@ -137,31 +130,41 @@ export const launch: Area = {
         await open();
         await rowButton(t, "http", "Duplicate profile");
         await t.ui.input("new name", "http - Copy");
-        await t.files.expectChanges(t.before, { [SETTINGS]: normalized(copy) });
+        await t.files.expectChanges(t.before, { [SETTINGS]: copy });
         // The copy's editor opens; leaving it should return to the picker.
         await t.window.see({ text: "Pick something to change", selector: ".quick-input-widget" });
         await t.window.key("Escape");
-        const back = await t.window.see({ text: "http - Copy", selector: ".quick-input-list .monaco-list-row" }, 3000).then(
-          () => true,
-          () => false,
-        );
-        await knownBug(
-          "The launch profile picker does not come back after editing, duplicating or deleting from it: qp.hide() disposes it (launchProfiles/launchProfileCommands.ts, onDidHide(done))",
-          () => assert.strictEqual(back, false),
-          () => assert.strictEqual(back, true),
-        );
-        if (!back) {
-          await open();
-        }
+        const picker = () => t.window.see({ text: "https-no-browser", selector: ".quick-input-list .monaco-list-row" });
+        await picker();
         await rowButton(t, "http - Copy", "Delete profile");
         await t.ui.dialog(`Delete launch profile "http - Copy"?`, "Escape");
-        await t.files.expectChanges(t.before, { [SETTINGS]: normalized(copy) });
-        if (!back) {
-          await open();
-        }
+        await t.files.expectChanges(t.before, { [SETTINGS]: copy });
+        await picker();
         await rowButton(t, "http - Copy", "Delete profile");
         await t.ui.dialog(`Delete launch profile "http - Copy"?`, "Delete");
-        await t.files.expectChanges(t.before, { [SETTINGS]: normalized(content) });
+        await t.files.expectChanges(t.before, {});
+        await picker();
+        await t.ui.closeQuickInput();
+      },
+    },
+    {
+      name: "A file with comments is read but not changed, in the picker and in the panel",
+      run: async (t) => {
+        t.files.write(SETTINGS, `// keep me\n${t.files.read(SETTINGS)}`);
+        const before = t.files.snapshot();
+        await t.ui.menu(["src", "TaskFlow.Web"], "Select Launch Profile...");
+        await rowButton(t, "http", "Duplicate profile");
+        await t.ui.input("new name", "http - Copy");
+        await t.ui.notification("launchSettings.json was not changed");
+        await t.window.see({ text: "https-no-browser", selector: ".quick-input-list .monaco-list-row" });
+        await t.ui.closeQuickInput();
+        await t.ui.command("Notifications: Clear All Notifications");
+        const view = await openPanel(t, "TaskFlow.Web");
+        await view.fill("arguments", field("http", "Arguments"), "--seed", () => expand(view, "http"));
+        await t.ui.notification("launchSettings.json was not changed");
+        await t.files.expectChanges(before, {});
+        await t.window.click({ text: "Open File", selector: ".notifications-toasts .monaco-button, .notifications-center .monaco-button" });
+        await t.window.see({ text: "launchSettings.json", selector: ".tabs-container .tab.active" });
       },
     },
   ],

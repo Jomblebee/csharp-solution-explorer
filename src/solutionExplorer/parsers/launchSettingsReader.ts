@@ -56,8 +56,14 @@ interface RawProfile {
 
 const EMPTY: ParsedLaunchSettings = { profiles: [] };
 
-function stripBom(text: string): string {
-  return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+/**
+ * Removes a byte order mark and comments. `JSON.parse` accepts neither, `dotnet run` accepts both; a
+ * trailing comma is an error for `dotnet run` too.
+ */
+function toStrictJson(text: string): string {
+  return text
+    .replace(/^\uFEFF/, "")
+    .replace(/("(?:[^"\\]|\\.)*")|\/\/.*|\/\*[\s\S]*?\*\//g, (_, quoted: string | undefined) => quoted ?? " ");
 }
 
 function asString(value: unknown): string | undefined {
@@ -89,9 +95,7 @@ function parseEnvironmentVariables(value: unknown): Record<string, string> {
 export function parseLaunchSettings(jsonText: string): ParsedLaunchSettings {
   let data: { profiles?: unknown };
   try {
-    // `dotnet new` writes this file with a UTF-8 BOM, which `JSON.parse` rejects. Callers decoding
-    // bytes get it stripped for free, but a plain string read does not — so strip it here too.
-    data = JSON.parse(stripBom(jsonText)) as { profiles?: unknown };
+    data = JSON.parse(toStrictJson(jsonText)) as { profiles?: unknown };
   } catch {
     return EMPTY;
   }

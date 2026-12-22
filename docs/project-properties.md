@@ -57,7 +57,7 @@ The panel refuses rather than guesses. If a property is under a condition, spans
 
 The card lists every profile in `Properties/launchSettings.json` with its command, arguments, working directory, URLs, browser and `dotnet run` message flags, and environment variables (as `KEY=value` lines).
 
-Adding, renaming, duplicating and deleting go through VS Code's own input box and confirmation dialog, and through the same edit layer as the **Select Launch Profile…** quick pick — which keeps its own guided menu and now offers **Open Project Properties…** as well. Writes round-trip the file: a BOM, the `$schema` key, and any keys the editor does not model (`iisSettings`, `nativeDebugging`, `hotReloadEnabled`, …) all survive unchanged.
+Adding, renaming, duplicating and deleting go through VS Code's own input box and confirmation dialog, and through the same edit layer as the **Select Launch Profile…** quick pick — which keeps its own guided menu and now offers **Open Project Properties…** as well. Writes round-trip the file: a BOM, the `$schema` key, and any keys the editor does not model (`iisSettings`, `nativeDebugging`, `hotReloadEnabled`, …) all survive unchanged. A file that would lose something, such as its comments, is not changed; a message offers to open it instead.
 
 If the file changes outside the panel, the panel reloads it.
 

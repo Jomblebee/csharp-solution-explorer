@@ -15,15 +15,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **A debugger that cannot start says why.** An error message shows the reason, instead of the
   session ending silently.
 - **Deleting a project no longer deletes other projects with it.** Delete moved the project's whole
-  folder to the trash, even when it also held other projects, the solution or the Git repository,
-  for example with a `.csproj` next to the solution. In such a folder only the project file is now
-  moved to the trash, and the dialog names what else is there.
-- **Removing or moving a project keeps a `.slnx` valid.** Removing or deleting a project whose entry
-  has child elements, such as `<Build />` or `<Platform />`, left its closing tag behind, and `dotnet`
-  could no longer load the solution. Build dependencies of other projects on the removed project are
-  now removed too. Dragging a project to another solution folder keeps its child elements and
-  attributes. If the target folder is not found in the file, the project stays where it is instead of
-  disappearing from the solution.
+  folder to the trash, even when it also held other projects, the solution or the Git repository. In
+  such a folder only the project file is now moved to the trash, and the dialog names what else is
+  there. The dialog for a plain folder names the projects, solutions and repositories in it too, and no
+  longer claims that the deletion cannot be undone.
+- **Projects no longer disappear from a `.slnx`.**
+  - Dragging a solution folder into another one hid its projects from `dotnet`. Files written that way
+    are still read, and corrected on the next solution folder change.
+  - Moving a project into a nested solution folder works, and so does renaming or deleting such a
+    folder. Subfolders follow, and folders with the same name in different places are not mixed up.
+  - Folders written on one line keep their content when they change.
+- **A `.slnx` stays valid.** Removing, deleting or moving a project keeps or removes its settings, such
+  as `<Build />`, completely. Build dependencies of other projects follow when a project is renamed and
+  go when it is removed. A solution folder name that is already taken shows an error. Names with `&`
+  work, and projects in XML comments are no longer shown.
+- **Renaming a project keeps the references to it.** The `<ProjectReference>` paths in the solution's
+  other projects are updated; before, they no longer built. A name that is already taken is refused
+  before anything changes, and a rename that fails is undone completely. If the project's folder also
+  holds something else, such as another project, only the project file is renamed.
+- **Changing a launch profile changes nothing else.** A `launchSettings.json` with comments was
+  replaced by a new file with only the new profile. Its profiles are now read, and a file that cannot
+  be changed without losing something stays as it is, with a message that opens it. Values such as
+  `"launchBrowser": false` in other profiles are kept.
+- **New items use the project's `<RootNamespace>`**, followed by the folder names, also with Quick Add.
+- **Solution, project and launch settings files keep their byte order mark**, and a `.sln` its
+  indentation.
+- **The launch profile picker comes back** after a profile was added, edited, duplicated or deleted.
 
 ## [0.19.0] - 2026-12-22
 

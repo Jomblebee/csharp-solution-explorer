@@ -4,7 +4,7 @@
 import assert from "node:assert";
 import { writeFileSync } from "node:fs";
 import * as path from "node:path";
-import { knownBug, type Area, type TestContext } from "../area.js";
+import { type Area, type TestContext } from "../area.js";
 import { waitFor } from "../cdp.js";
 import { replaced } from "../files.js";
 import { Webview } from "../webview.js";
@@ -28,9 +28,6 @@ const CONTENT = `${BOM}<Project Sdk="Microsoft.NET.Sdk">
 </Project>
 `.replaceAll("\n", "\r\n");
 
-/** Compares without the byte order mark, which has its own check. */
-const noBom = (_name: string, content: string): string => content.replace(/^\uFEFF/, "");
-
 const control = (tag: string): string =>
   `const row = [...doc.querySelectorAll(".field")].find((f) => f.querySelector(".field-key")?.textContent === "${tag}");
    return row?.querySelector("input[type=text], select, label.switch");`;
@@ -50,7 +47,7 @@ export async function openPanel(t: TestContext, project = "TaskFlow.Domain"): Pr
   return view;
 }
 
-const expect = (t: TestContext, content: string): Promise<void> => t.files.expectChanges(t.before, { [PROJECT]: content }, { normalize: noBom });
+const expect = (t: TestContext, content: string): Promise<void> => t.files.expectChanges(t.before, { [PROJECT]: content });
 
 export const properties: Area = {
   name: "properties",
@@ -116,19 +113,6 @@ export const properties: Area = {
         await view.see("changed outside this panel");
         await view.fill("Version", control("Version"), "3.0.0");
         await expect(t, replaced(outside, "<Version>1.0.0<", "<Version>3.0.0<"));
-      },
-    },
-    {
-      name: "A change keeps the byte order mark",
-      run: async (t) => {
-        const view = await openPanel(t);
-        await view.fill("Version", control("Version"), "5.0.0");
-        await t.files.changed(t.before, PROJECT);
-        await knownBug(
-          "Every change to a solution or project file drops its UTF-8 BOM (TextDecoder strips it, projectProperties/projectPropertiesService.ts:322)",
-          () => assert.ok(!t.files.read(PROJECT).startsWith(BOM)),
-          () => assert.ok(t.files.read(PROJECT).startsWith(BOM)),
-        );
       },
     },
     // Last: VS Code keeps the document for a while after its tab is closed.

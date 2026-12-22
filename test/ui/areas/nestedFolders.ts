@@ -4,7 +4,7 @@
 import assert from "node:assert";
 import { writeFileSync } from "node:fs";
 import * as path from "node:path";
-import { dotnetProjects, knownBug, type Area } from "../area.js";
+import { dotnetProjects, type Area } from "../area.js";
 import { replaced } from "../files.js";
 
 const SOLUTION = "Paths.slnx";
@@ -12,6 +12,8 @@ const APPLICATION = "src/TaskFlow.Application/TaskFlow.Application.csproj";
 const DOMAIN = "src/TaskFlow.Domain/TaskFlow.Domain.csproj";
 const WEB = "src/TaskFlow.Web/TaskFlow.Web.csproj";
 const INFRASTRUCTURE = "src/TaskFlow.Infrastructure/TaskFlow.Infrastructure.csproj";
+
+const PROJECTS = [APPLICATION, DOMAIN, INFRASTRUCTURE, WEB];
 
 const CORE = `  <Folder Name="/src/core/">\n    <Project Path="${DOMAIN}" />\n  </Folder>\n`;
 const CONTENT = `<Solution>
@@ -37,14 +39,8 @@ export const nestedFolders: Area = {
       run: async (t) => {
         await t.ui.menu(["src", "core"], "Rename...");
         await t.ui.input("New name", "base");
-        // Nothing to wait for when nothing happens: a second action shows the first one is over.
-        await t.ui.menu(["src"], "New Solution Folder...");
-        await t.ui.closeQuickInput();
-        await knownBug(
-          "Renaming or deleting a nested .slnx folder silently does nothing: it is looked up by its last segment (parsers/slnxWriter.ts:250 and :277)",
-          () => t.files.expectChanges(t.before, {}),
-          () => t.files.expectChanges(t.before, { [SOLUTION]: replaced(CONTENT, '"/src/core/"', '"/src/base/"') }),
-        );
+        await t.files.expectChanges(t.before, { [SOLUTION]: replaced(CONTENT, '"/src/core/"', '"/src/base/"') });
+        assert.deepStrictEqual(dotnetProjects(t.files.path(SOLUTION)), PROJECTS);
       },
     },
     {
@@ -52,13 +48,8 @@ export const nestedFolders: Area = {
       run: async (t) => {
         await t.ui.menu(["src", "core"], "Delete");
         await t.ui.dialog("Delete 'core'?", "Delete");
-        await t.ui.menu(["src"], "New Solution Folder...");
-        await t.ui.closeQuickInput();
-        await knownBug(
-          "Renaming or deleting a nested .slnx folder silently does nothing: it is looked up by its last segment (parsers/slnxWriter.ts:250 and :277)",
-          () => t.files.expectChanges(t.before, {}),
-          () => t.files.expectChanges(t.before, { [SOLUTION]: replaced(CONTENT, CORE, "") }),
-        );
+        await t.files.expectChanges(t.before, { [SOLUTION]: replaced(CONTENT, CORE, "") });
+        assert.deepStrictEqual(dotnetProjects(t.files.path(SOLUTION)), PROJECTS.filter((project) => project !== DOMAIN));
       },
     },
     {
@@ -66,12 +57,8 @@ export const nestedFolders: Area = {
       run: async (t) => {
         await t.ui.menu(["src"], "Rename...");
         await t.ui.input("New name", "source");
-        await t.files.changed(t.before, SOLUTION);
-        await knownBug(
-          "Renaming a .slnx folder leaves its subfolders under the old name (parsers/slnxWriter.ts:277)",
-          () => t.files.expectChanges(t.before, { [SOLUTION]: replaced(CONTENT, '"/src/"', '"/source/"') }),
-          () => t.files.expectChanges(t.before, { [SOLUTION]: replaced(replaced(CONTENT, '"/src/"', '"/source/"'), '"/src/core/"', '"/source/core/"') }),
-        );
+        await t.files.expectChanges(t.before, { [SOLUTION]: replaced(replaced(CONTENT, '"/src/"', '"/source/"'), '"/src/core/"', '"/source/core/"') });
+        assert.deepStrictEqual(dotnetProjects(t.files.path(SOLUTION)), PROJECTS);
       },
     },
     {
@@ -79,13 +66,10 @@ export const nestedFolders: Area = {
       run: async (t) => {
         await t.ui.drag(() => t.ui.node("TaskFlow.Web"), () => t.ui.node("src", "core"), "Move 'TaskFlow.Web' into 'core'?");
         await t.ui.dialog("Move 'TaskFlow.Web' into 'core'?", "Move");
-        await t.files.changed(t.before, SOLUTION);
         const without = replaced(CONTENT, `  <Project Path="${WEB}" />\n`, "");
-        await knownBug(
-          "Dragging a project into a nested .slnx folder removes it from the solution (parsers/slnxWriter.ts:190)",
-          () => t.files.expectChanges(t.before, { [SOLUTION]: without }),
-          () => assert.ok(dotnetProjects(t.files.path(SOLUTION)).includes(WEB)),
-        );
+        const moved = replaced(without, CORE, replaced(CORE, "  </Folder>", `    <Project Path="${WEB}" />\n  </Folder>`));
+        await t.files.expectChanges(t.before, { [SOLUTION]: moved });
+        assert.deepStrictEqual(dotnetProjects(t.files.path(SOLUTION)), PROJECTS);
       },
     },
     {

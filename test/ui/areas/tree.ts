@@ -2,7 +2,7 @@
 
 import assert from "node:assert";
 import { readdirSync } from "node:fs";
-import { knownBug, trashSkip, type Area, type TestContext } from "../area.js";
+import { trashSkip, type Area, type TestContext } from "../area.js";
 import { replaced } from "../files.js";
 
 const DOMAIN = "src/TaskFlow.Domain";
@@ -74,13 +74,7 @@ export const tree: Area = {
         const before = t.files.snapshot();
         await t.ui.menu([...domain, "Enums"], "New Item", "New Class...");
         await t.ui.input("Class name", "Shade");
-        const file = `${DOMAIN}/Enums/Shade.cs`;
-        const expect = (namespace: string) => t.files.expectChanges(before, { [file]: template("class", namespace, "Shade") });
-        await knownBug(
-          "New items ignore <RootNamespace> (commands/newItemCommands.ts:110)",
-          () => expect("TaskFlow.Domain.Enums"),
-          () => expect("Acme.Core.Enums"),
-        );
+        await t.files.expectChanges(before, { [`${DOMAIN}/Enums/Shade.cs`]: template("class", "Acme.Core.Enums", "Shade") });
       },
     },
     {

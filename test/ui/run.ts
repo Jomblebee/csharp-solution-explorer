@@ -9,12 +9,12 @@
 //                                       npm run vsix builds it)
 
 import { spawn, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import * as path from "node:path";
 import { knownBugsSeen, Workbench, type Area } from "./area.js";
 import { Window } from "./cdp.js";
 import { Workspace } from "./files.js";
-import { buildExtension, root, start, stop, testExecutable, uiRoot } from "./vscode.js";
+import { buildExtension, root, saveLogs, start, stop, testExecutable, uiRoot } from "./vscode.js";
 import { tree } from "./areas/tree.js";
 import { projects } from "./areas/projects.js";
 import { solution } from "./areas/solution.js";
@@ -94,10 +94,7 @@ async function runArea(area: Area, filters: string[], result: Result): Promise<v
   } finally {
     window?.close();
     await stop(session.profile);
-    const source = path.join(session.profile, "logs");
-    if (existsSync(source)) {
-      cpSync(source, path.join(logs, area.name), { recursive: true });
-    }
+    saveLogs(session.profile, area.name);
     console.log(`\n── ${area.name} (${((Date.now() - began) / 1000).toFixed(0)}s)\n${lines.join("\n")}`);
   }
 }

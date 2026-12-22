@@ -1,13 +1,13 @@
 // The UI smoke test: starts VS Code (or VSCodium, see CSE_VSCODE_PATH) with the extension and checks
 // its main surfaces the way a user reaches them. A failed check leaves a screenshot in
-// .vscode-test/ui/failures/.
+// .vscode-test/ui/failures/, and the window's logs end up in .vscode-test/ui/logs/.
 //
 //   npm run test:ui
 
 import { rmSync } from "node:fs";
 import * as path from "node:path";
 import { Window } from "./cdp.js";
-import { root, start, stop, uiRoot } from "./vscode.js";
+import { root, saveLogs, start, stop, uiRoot } from "./vscode.js";
 
 const row = (text: string) => ({ text, selector: ".monaco-list-row" });
 const menuEntry = (text: string) => ({ text, selector: ".monaco-menu .action-label", exact: true });
@@ -60,6 +60,7 @@ async function main(): Promise<boolean> {
     window.close();
   } finally {
     await stop(session.profile);
+    saveLogs(session.profile, process.env.CSE_UI_VSIX ? "smoke-vsix" : "smoke");
   }
   return passed;
 }

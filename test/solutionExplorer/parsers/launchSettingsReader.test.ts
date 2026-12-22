@@ -249,3 +249,19 @@ describe("resolveWorkingDirectory", () => {
     assert.equal(resolveWorkingDirectory("bin/Debug", "/repo/src/Web"), "/repo/src/Web/bin/Debug");
   });
 });
+
+describe("parseLaunchSettings with comments, which dotnet accepts", () => {
+  it("reads the profiles and leaves strings alone", () => {
+    const { profiles } = parseLaunchSettings(`// top "quoted"
+      { /* "profiles": {} */ "profiles": {
+        "a": { "commandName": "Project", // "x"
+          "applicationUrl": "http://localhost:1", "commandLineArgs": "/* no \\" // comment */" } } }`);
+    assert.equal(profiles.length, 1);
+    assert.equal(profiles[0].applicationUrl, "http://localhost:1");
+    assert.equal(profiles[0].commandLineArgs, `/* no " // comment */`);
+  });
+
+  it("reads no profiles from a file with a trailing comma, like dotnet", () => {
+    assert.deepEqual(parseLaunchSettings(`{ "profiles": { "a": { "commandName": "Project" }, } }`).profiles, []);
+  });
+});

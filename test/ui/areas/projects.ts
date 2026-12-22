@@ -3,7 +3,7 @@
 import assert from "node:assert";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
-import { knownBug, trashSkip, type Area, type TestContext } from "../area.js";
+import { trashSkip, type Area, type TestContext } from "../area.js";
 import { replaced, type Changes } from "../files.js";
 
 const DOMAIN = "src/TaskFlow.Domain";
@@ -34,57 +34,83 @@ function removed(t: TestContext, folder: string): Changes {
 export const projects: Area = {
   name: "projects",
   open: () => ({
-    // Two projects in one folder, which is allowed (if unusual) and common at a repository's root.
+    // Two projects in one folder, which is allowed (if unusual) and common at a repository's root. In
+    // "Pair" one of them has the folder's name, and a plain folder holds a third project.
     prepare: (workspace) => {
       mkdirSync(path.join(workspace, "tools"));
       writeFileSync(path.join(workspace, "tools", "One.csproj"), plainProject);
       writeFileSync(path.join(workspace, "tools", "Two.csproj"), plainProject);
+      mkdirSync(path.join(workspace, "Pair", "Samples", "Demo"), { recursive: true });
+      writeFileSync(path.join(workspace, "Pair", "Pair.csproj"), plainProject);
+      writeFileSync(
+        path.join(workspace, "Pair", "Other.csproj"),
+        replaced(plainProject, "</Project>", `  <ItemGroup>\n    <ProjectReference Include="Pair.csproj" />\n  </ItemGroup>\n</Project>`),
+      );
+      writeFileSync(path.join(workspace, "Pair", "Samples", "Demo", "Demo.csproj"), plainProject);
       const file = path.join(workspace, SOLUTION);
       writeFileSync(
         file,
-        replaced(readFileSync(file, "utf8"), "</Solution>", `  <Project Path="tools/One.csproj" />\n  <Project Path="tools/Two.csproj" />\n</Solution>`),
+        replaced(
+          readFileSync(file, "utf8"),
+          "</Solution>",
+          `${["tools/One", "tools/Two", "Pair/Pair", "Pair/Other"].map((name) => `  <Project Path="${name}.csproj" />\n`).join("")}</Solution>`,
+        ),
       );
     },
   }),
   checks: [
     {
-      name: "Rename project moves its folder and project file and updates the solution",
+      name: "Rename project moves its folder and project file and updates the solution and the references",
       run: async (t) => {
         const solution = t.files.read(SOLUTION);
-        const application = t.files.read(APPLICATION);
+        const reference = "TaskFlow.Domain\\TaskFlow.Domain.csproj";
+        const referencing = [...t.before].filter(([name, content]) => name.endsWith(".csproj") && content.includes(reference));
+        assert.ok(referencing.length > 1);
         await t.ui.menu(domain, "Rename...");
         await t.ui.input("New name", "TaskFlow.Core");
         const rename: Changes = {
           ...moved(t, DOMAIN, "src/TaskFlow.Core", (name) => name.replace("TaskFlow.Domain.csproj", "TaskFlow.Core.csproj")),
           [SOLUTION]: replaced(solution, "src/TaskFlow.Domain/TaskFlow.Domain.csproj", "src/TaskFlow.Core/TaskFlow.Core.csproj"),
+          ...Object.fromEntries(
+            referencing.map(([name, content]) => [name, replaced(content, reference, "TaskFlow.Core\\TaskFlow.Core.csproj")]),
+          ),
         };
-        await knownBug(
-          "Renaming a project leaves other projects' <ProjectReference> pointing at the old path (commands/renameDeleteCommands.ts:195)",
-          () => t.files.expectChanges(t.before, rename),
-          () =>
-            t.files.expectChanges(t.before, {
-              ...rename,
-              [APPLICATION]: replaced(application, "..\\TaskFlow.Domain\\TaskFlow.Domain.csproj", "..\\TaskFlow.Core\\TaskFlow.Core.csproj"),
-            }),
-        );
+        await t.files.expectChanges(t.before, rename);
       },
     },
     {
-      name: "Rename project to a sibling folder's name fails without a half-done rename",
+      name: "Rename project to a sibling folder's name changes nothing",
       run: async (t) => {
-        const project = t.files.read(`${DOMAIN}/TaskFlow.Domain.csproj`);
         await t.ui.menu(domain, "Rename...");
         await t.ui.input("New name", "TaskFlow.Application");
-        await t.ui.notification("automatic rollback also failed");
-        await knownBug(
-          "A failed project rename is not rolled back: the .csproj keeps the new name while the solution has the old one (commands/renameDeleteCommands.ts:223 sets newRootDir before the rename that fails)",
-          () =>
-            t.files.expectChanges(t.before, {
-              [`${DOMAIN}/TaskFlow.Domain.csproj`]: null,
-              [`${DOMAIN}/TaskFlow.Application.csproj`]: project,
-            }),
-          () => t.files.expectChanges(t.before, {}),
-        );
+        await t.ui.notification("'TaskFlow.Application' already exists");
+        await t.files.expectChanges(t.before, {});
+      },
+    },
+    {
+      name: "Rename project in a shared folder renames only its file",
+      run: async (t) => {
+        const solution = t.files.read(SOLUTION);
+        const pair = t.files.read("Pair/Pair.csproj");
+        const other = t.files.read("Pair/Other.csproj");
+        await t.ui.menu(["Pair"], "Rename...");
+        await t.ui.input("New name", "Duo");
+        await t.files.expectChanges(t.before, {
+          "Pair/Pair.csproj": null,
+          "Pair/Duo.csproj": pair,
+          "Pair/Other.csproj": replaced(other, "Pair.csproj", "Duo.csproj"),
+          [SOLUTION]: replaced(solution, "Pair/Pair.csproj", "Pair/Duo.csproj"),
+        });
+        await t.ui.notification("Only the project file was renamed");
+      },
+    },
+    {
+      name: "Delete a folder with a project in it names the project; Cancel keeps everything",
+      run: async (t) => {
+        await t.ui.menu(["Pair", "Samples"], "Delete");
+        await t.window.see({ text: "Entries of deleted projects stay in the solution.", selector: ".monaco-dialog-box" });
+        await t.ui.dialog("It contains: Demo/Demo.csproj.", "Cancel");
+        await t.files.expectChanges(t.before, {});
       },
     },
     {

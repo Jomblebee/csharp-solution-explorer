@@ -4,26 +4,23 @@
 import assert from "node:assert";
 import { mkdirSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
-import { dotnetProjects, knownBug, type Area, type TestContext } from "../area.js";
-import type { Normalize } from "../files.js";
+import { dotnetProjects, type Area, type TestContext } from "../area.js";
+import { replaced, type Normalize } from "../files.js";
 
 type Format = "slnx" | "sln";
 
 const GUID = /\{[0-9A-Fa-f]{8}-[0-9A-Fa-f-]{27}\}/g;
 
 /**
- * For a .sln: compares lines without BOM, indentation and blank lines (each has its own check
- * below) and writes every GUID that was not there before as {NEW}.
+ * For a .sln: compares without blank lines and writes every GUID that was not there before as {NEW}.
  */
 function meaning(before: string): Normalize {
   const known = new Set(before.match(GUID));
   return (name, content) =>
     name.endsWith(".sln")
       ? content
-          .replace(/^\uFEFF/, "")
           .split(/\r?\n/)
-          .map((line) => line.trim())
-          .filter((line) => line !== "")
+          .filter((line) => line.trim() !== "")
           .join("\n")
           .replace(GUID, (guid) => (known.has(guid) ? guid : "{NEW}"))
       : content;
@@ -43,6 +40,8 @@ const before = (lines: string[], marker: string, ...added: string[]): string[] =
 const SRC = "{B1000001-0001-4000-8000-000000000001}";
 const TESTS = "{B1000002-0002-4000-8000-000000000002}";
 const WEB = "{A1000004-0004-4000-8000-000000000004}";
+/** The last line of the NestedProjects section, where new relations are added. */
+const LAST_NESTED = `{AD94C585-8C16-456A-B325-EE953E4F92EE} = ${TESTS}`;
 const WEB_PATH = "src/TaskFlow.Web/TaskFlow.Web.csproj";
 const CONFIGURATIONS = ["Debug|Any CPU", "Debug|x64", "Debug|x86", "Release|Any CPU", "Release|x64", "Release|x86"];
 
@@ -161,7 +160,7 @@ export function solution(format: Format): Area {
             edit(text, (lines) =>
               sln
                 ? // The new relation goes to the end of the section.
-                  lines.filter((line) => line.trim() !== `${WEB} = ${SRC}`).flatMap((line) => (line.includes("{AD94C585") && line.includes(`= ${TESTS}`) ? [line, `${WEB} = ${TESTS}`] : [line]))
+                  lines.filter((line) => line.trim() !== `${WEB} = ${SRC}`).flatMap((line) => (line.trim() === LAST_NESTED ? [line, `\t\t${WEB} = ${TESTS}`] : [line]))
                 : before(lines.filter((line) => line !== entry), `<Project Path="tests/TaskFlow.Tests.TUnit/TaskFlow.Tests.TUnit.csproj" />`).flatMap(
                     (line) => (line.includes("TaskFlow.Tests.TUnit.csproj") ? [line, entry] : [line]),
                   ),
@@ -196,18 +195,10 @@ export function solution(format: Format): Area {
           const text = t.files.read(SOLUTION);
           await t.ui.drag(() => t.ui.node("tests"), () => t.ui.node("src"), "Move 'tests' into 'src'?");
           await t.ui.dialog("Move 'tests' into 'src'?", "Move");
-          if (sln) {
-            await expectSolution(t, edit(text, (lines) => before(lines, "{AD94C585-8C16-456A-B325-EE953E4F92EE} = {B1000002-0002-4000-8000-000000000002}").flatMap(
-              (line) => (line.includes(`= ${TESTS}`) && line.includes("{AD94C585") ? [line, `${TESTS} = ${SRC}`] : [line]),
-            )), projects);
-            return;
-          }
-          await t.files.changed(t.before, SOLUTION);
-          await knownBug(
-            ".slnx folders are nested as XML elements, which .NET ignores: every project in the moved folder drops out of the solution (parsers/slnxWriter.ts:229)",
-            () => assert.deepStrictEqual(all(t), projects.filter((project) => !project.startsWith("tests/"))),
-            () => assert.deepStrictEqual(all(t), projects),
-          );
+          const expected = sln
+            ? edit(text, (lines) => lines.flatMap((line) => (line.trim() === LAST_NESTED ? [line, `\t\t${TESTS} = ${SRC}`] : [line])))
+            : replaced(text, '"/tests/"', '"/src/tests/"');
+          await expectSolution(t, expected, projects);
         },
       },
       {
@@ -227,7 +218,7 @@ export function solution(format: Format): Area {
             const withProject = before(lines, "Global", `Project("{00000000-0000-4000-8000-000000000000}") = "Extra", "extra/Extra/Extra.csproj", "{00000000-0000-4000-8000-000000000000}"`, "EndProject");
             const section = withProject.findIndex((line) => line.includes("GlobalSection(ProjectConfigurationPlatforms)"));
             const end = withProject.findIndex((line, index) => index > section && line.trim() === "EndGlobalSection");
-            const added = CONFIGURATIONS.flatMap((c) => ["ActiveCfg", "Build.0"].map((key) => `{00000000-0000-4000-8000-000000000000}.${c}.${key} = ${c}`));
+            const added = CONFIGURATIONS.flatMap((c) => ["ActiveCfg", "Build.0"].map((key) => `\t\t{00000000-0000-4000-8000-000000000000}.${c}.${key} = ${c}`));
             return [...withProject.slice(0, end), ...added, ...withProject.slice(end)];
           });
           // The path is written with "/", unlike Visual Studio's entries; .NET reads both.
@@ -241,29 +232,21 @@ export function solution(format: Format): Area {
       ...(sln
         ? [
             {
-              name: "Writing a .sln keeps its byte order mark",
+              name: "New Solution Folder in another one",
               run: async (t: TestContext) => {
-                assert.ok(t.files.read(SOLUTION).startsWith("\uFEFF"));
-                await t.ui.menu([], "New Solution Folder...");
-                await t.ui.input("Solution Folder name", "docs");
-                await t.files.changed(t.before, SOLUTION);
-                await knownBug(
-                  "Every change to a solution or project file drops its UTF-8 BOM (TextDecoder strips it, e.g. commands/solutionCommands.ts:50)",
-                  () => assert.ok(!t.files.read(SOLUTION).startsWith("\uFEFF")),
-                  () => assert.ok(t.files.read(SOLUTION).startsWith("\uFEFF")),
-                );
-              },
-            },
-            {
-              name: "Nesting a folder keeps the .sln's indentation",
-              run: async (t: TestContext) => {
+                const text = t.files.read(SOLUTION);
+                const projects = all(t);
                 await t.ui.menu(["src"], "New Solution Folder...");
                 await t.ui.input("Solution Folder name", "libs");
-                await t.files.changed(t.before, SOLUTION);
-                await knownBug(
-                  "Adding a nesting to a .sln leaves a line of one tab and an unindented EndGlobalSection (parsers/slnWriter.ts:115)",
-                  () => assert.match(t.files.read(SOLUTION), /\n\t\r?\n\t\{[^\n]*\r?\nEndGlobalSection/),
-                  () => assert.match(t.files.read(SOLUTION), /\n\t\t\{[^\n]*\r?\n\tEndGlobalSection/),
+                const added = "{00000000-0000-4000-8000-000000000000}";
+                await expectSolution(
+                  t,
+                  edit(text, (lines) =>
+                    before(lines, "Global", `Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "libs", "libs", "${added}"`, "EndProject").flatMap(
+                      (line) => (line.trim() === LAST_NESTED ? [line, `\t\t${added} = ${SRC}`] : [line]),
+                    ),
+                  ),
+                  projects,
                 );
               },
             },
