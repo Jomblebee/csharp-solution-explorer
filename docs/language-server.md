@@ -124,6 +124,15 @@ through `ProjectReference` always load as well; the mode only picks the entry po
   not restart the server.
 - `openProjects`: only the projects that own the open editors, read when the server starts.
 
+## Build configuration
+
+The server loads the projects with the [build configuration](debugging.md) chosen in the
+Solution Explorer (**Debug** unless you pick another), so `#if DEBUG` code and everything conditioned
+on `$(Configuration)`, also in `Directory.Build.props`, is what a build sees. Picking another one
+restarts the server. It gets the value as the environment variable `Configuration`: a project that
+sets the property itself keeps its own value, and a solution's mapping of its configurations to other
+project configurations is not applied.
+
 ## Suggestions show as hints
 
 Diagnostics of severity Information, such as CA1822 (member can be static) or IDE0059 (unnecessary

@@ -26,6 +26,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **The editor left out analyzers, defines and warnings that a build shows** when
+  `Directory.Build.props` sets them under a condition on `$(Configuration)`. The language server now
+  loads the projects with the chosen build configuration, and restarts when you pick another one. The
+  **Debug Test** CodeLens follows that configuration too.
 - **A menu entry chosen while the Solution Explorer was reloading could act on another node.** With
   a folder selected, **Delete** on a file could offer to delete that folder; **Cut**, **Copy** and
   **Paste** did nothing. Such a click now does nothing and says so, and saving a file no longer

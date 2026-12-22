@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { buildServerLaunch, localServerKind } from "../../src/languageServer/roslynServer.js";
+import { buildServerEnv, buildServerLaunch, localServerKind } from "../../src/languageServer/roslynServer.js";
 
 describe("buildServerLaunch", () => {
   it("launches a native apphost directly over stdio", () => {
@@ -67,5 +67,15 @@ describe("localServerKind", () => {
   it("treats anything else as a native executable", () => {
     assert.equal(localServerKind("/opt/Microsoft.CodeAnalysis.LanguageServer"), "exe");
     assert.equal(localServerKind("C:/srv/Microsoft.CodeAnalysis.LanguageServer.exe"), "exe");
+  });
+});
+
+describe("buildServerEnv", () => {
+  it("adds Configuration and keeps the rest", () => {
+    assert.deepEqual(buildServerEnv({ PATH: "/bin" }, "Release"), { PATH: "/bin", Configuration: "Release" });
+  });
+
+  it("replaces an inherited value however it is spelled", () => {
+    assert.deepEqual(buildServerEnv({ CONFIGURATION: "Debug", configuration: "x" }, "Release"), { Configuration: "Release" });
   });
 });
