@@ -47,6 +47,7 @@ npm run notices:check                    # after adding or changing a runtime de
 
 Integration variables: `CSE_VSCODE_PATH` (an installed VS Code), `CSE_VSCODE_VERSION`
 (`stable`, `insiders`, `minimum`), `CSE_IT_SCENARIOS`, `CSE_IT_GREP`, `CSE_IT_SHOW=1`.
+`npm run vscodium` downloads a VSCodium and prints the path for `CSE_VSCODE_PATH`.
 
 ## Rules
 

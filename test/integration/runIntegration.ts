@@ -14,6 +14,7 @@
 // Environment:
 //   CSE_VSCODE_PATH   VS Code executable to test with (the Electron binary, e.g. .../vscode/code).
 //                     Unset: @vscode/test-electron downloads a VS Code into .vscode-test/.
+//                     `npm run vscodium` downloads a VSCodium and prints the path to set here.
 //   CSE_VSCODE_VERSION Which VS Code to download when CSE_VSCODE_PATH is unset: "stable" (the
 //                     default), "insiders" (what ships next), "minimum" (the oldest supported one,
 //                     engines.vscode in package.json; the nightly run tests these two) or a

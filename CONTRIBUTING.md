@@ -63,6 +63,18 @@ tests check exact lines and columns, so leave those asset files unchanged. `CSE_
 runs only that start. `CSE_VSCODE_VERSION=insiders`, `minimum` (the oldest supported, `engines.vscode`) or a version such as
 `1.100.0` tests against another VS Code than the latest stable.
 
+To run them in VSCodium instead (the nightly run does, on all three systems):
+
+```bash
+export CSE_VSCODE_PATH="$(npm run -s vscodium)"   # PowerShell: $env:CSE_VSCODE_PATH = npm run -s vscodium
+npm run test:integration
+```
+
+`npm run vscodium` downloads the latest release (`-- <version>` for another one) into
+`.vscode-test/`, verifies its SHA-256 and prints the executable's path. VSCodium has its own test
+profile, so the first run downloads the Roslyn server and netcoredbg once more. `CSE_VSCODE_PATH`
+wins over `CSE_VSCODE_VERSION`; unset it to go back to VS Code.
+
 ### Screenshots
 
 ```bash
@@ -97,7 +109,7 @@ once, in `integration.yml`.
 | --- | --- | --- | --- | --- |
 | CI (`ci.yml`): unit tests, types, lint, licenses, dependency review | ✅ | ✅ (no dependency review) | – | ✅ |
 | Integration (`integration.yml`) on Linux, Windows, macOS, VS Code stable | ✅ | ✅ | – | ✅ |
-| Integration against VS Code insiders and the minimum (`engines.vscode`) | – | – | ✅ | – |
+| Integration against VS Code insiders, the minimum (`engines.vscode`) and the latest VSCodium | – | – | ✅ | – |
 | Dependency updates (`dependency-updates.yml`): new Roslyn, netcoredbg or Node.js LTS → pull request | – | – | ✅ | – |
 | CodeQL (default setup) | ✅ | ✅ | weekly | ✅ |
 | Release (`release.yml`) | – | ✅ for a new version | – | – |
