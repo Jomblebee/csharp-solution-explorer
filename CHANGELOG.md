@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-22
+
 ### Changed
 
 - **The extension now needs VS Code 1.98 or newer** (was 1.91, July 2024). On 1.91 to 1.97 a doc
