@@ -23,6 +23,7 @@ import { ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import * as vscode from "vscode";
 import { onAdapterProcessEnd } from "./adapterProcessEnd.js";
 import { DapMessageParser, encodeDapMessage } from "./dapFraming.js";
+import { startFailureMessage } from "./netcoredbgPackage.js";
 import { CommReader, DapThread, nameThreads, readCommFromProc } from "./threadNames.js";
 
 /** Silent, automatic attempts before the first Retry/Abort prompt. */
@@ -43,6 +44,9 @@ export class NetcoredbgProxyAdapter implements vscode.DebugAdapter {
   /** Mirrors netcoredbg's numbering so a synthetic event cannot collide with one of its own. */
   private highestSeq = 0;
   private stopped = false;
+  /** Whether netcoredbg has sent anything; if it ends before that, it never started. */
+  private answered = false;
+  private startError = "";
   /** `seq` of the disguised `launch` request, while its real `attach` response is still pending. */
   private pendingLaunchSeq: number | undefined;
   /** `seq` VS Code's original `configurationDone` request used — every retry's response gets rewired back to it. */
@@ -62,13 +66,21 @@ export class NetcoredbgProxyAdapter implements vscode.DebugAdapter {
   ) {
     this.child = spawn(command, args, { stdio: "pipe" });
     this.child.stdout.on("data", (chunk: Buffer) => this.receive(chunk));
-    this.child.stderr.on("data", (chunk: Buffer) => this.output.append(chunk.toString("utf8")));
+    this.child.stderr.on("data", (chunk: Buffer) => {
+      const text = chunk.toString("utf8");
+      if (!this.answered) {
+        this.startError += text;
+      }
+      this.output.append(text);
+    });
     this.child.on("error", (err) => {
       this.output.appendLine(`Debug adapter failed to start: ${err.message}`);
+      this.reportStartFailure(err.message);
       this.terminate();
     });
     onAdapterProcessEnd(this.child, (code, signal) => {
       this.output.appendLine(`Debug adapter exited (code ${code ?? "none"}, signal ${signal ?? "none"}).`);
+      this.reportStartFailure(this.startError);
       // VS Code cannot see the process die behind an inline adapter, so the session has to be ended
       // explicitly — otherwise the debug toolbar hangs around forever.
       this.terminate();
@@ -106,6 +118,7 @@ export class NetcoredbgProxyAdapter implements vscode.DebugAdapter {
 
   private receive(chunk: Buffer): void {
     const { messages, errors } = this.parser.append(chunk);
+    this.answered ||= messages.length > 0;
     for (const error of errors) {
       this.output.appendLine(`Debug adapter protocol error: ${error}`);
     }
@@ -274,6 +287,13 @@ export class NetcoredbgProxyAdapter implements vscode.DebugAdapter {
     const seq = (message as { seq?: unknown }).seq;
     if (typeof seq === "number" && seq > this.highestSeq) {
       this.highestSeq = seq;
+    }
+  }
+
+  /** Without this the session just ends, with the loader's reason only in the output channel. */
+  private reportStartFailure(reason: string): void {
+    if (!this.stopped && !this.answered) {
+      void vscode.window.showErrorMessage(startFailureMessage(reason, process.platform));
     }
   }
 

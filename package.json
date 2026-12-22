@@ -314,7 +314,7 @@
           "csharpSolutionExplorer.debug.version": {
             "type": "string",
             "default": "",
-            "description": "netcoredbg release tag to download, as listed on github.com/Samsung/netcoredbg/releases. Leave empty to use the version this extension pins."
+            "description": "netcoredbg release tag to download, as listed on github.com/Samsung/netcoredbg/releases. Leave empty to use the version this extension pins, or an older one on Linux systems whose glibc is too old for it."
           },
           "csharpSolutionExplorer.debug.debuggerPath": {
             "type": "string",

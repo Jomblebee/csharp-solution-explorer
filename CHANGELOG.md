@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Debugging works again on older Linux systems** such as Debian 12, Ubuntu 22.04 and the .NET 8
+  SDK container images. The bundled netcoredbg needs a newer glibc than they have, so the debug
+  session ended right after it started; there the extension now downloads the previous netcoredbg
+  release.
+- **A debugger that cannot start says why.** An error message shows the reason, instead of the
+  session ending silently.
+
 ## [0.19.0] - 2026-12-22
 
 ### Changed
