@@ -6,6 +6,7 @@ import {
   ExcludedPaths,
   FrameworkReferenceInfo,
   FsEntry,
+  FsGroup,
   OPEN_FILE_COMMAND_ID,
   PackageReferenceInfo,
   ProjectInfo,
@@ -242,6 +243,18 @@ export class NestedFileTreeItem extends vscode.TreeItem {
       arguments: [entry.uri],
     };
   }
+}
+
+/** A file in the tree, with or without files nested under it. */
+export type FileNode = FileTreeItem | NestedFileTreeItem;
+
+export function isFileNode(item: unknown): item is FileNode {
+  return item instanceof FileTreeItem || item instanceof NestedFileTreeItem;
+}
+
+/** What a file or folder node stands for: its entry and, for a nesting parent, the nested files. */
+export function fsGroupOf(item: FileNode | FolderTreeItem): FsGroup {
+  return item instanceof NestedFileTreeItem ? { ...item.entry, companions: item.companions } : item.entry;
 }
 
 export type SolutionExplorerTreeItem =

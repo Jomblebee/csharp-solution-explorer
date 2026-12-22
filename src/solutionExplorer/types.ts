@@ -172,6 +172,11 @@ export interface FsEntry {
   isExcluded?: boolean;
 }
 
+/** A file or folder with the files nested under it in the tree, which go where it goes. */
+export interface FsGroup extends FsEntry {
+  companions?: FsEntry[];
+}
+
 /** Per-project-item-type excluded path sets, keyed by relative POSIX path from the project root. */
 export interface ExcludedPaths {
   compile: Set<string>;

@@ -5,7 +5,9 @@ import { moveProjectToFolder, moveSolutionFolderInto } from "../moveOps.js";
 import { moveSlnxFolder, moveSlnxProject } from "../parsers/slnxWriter.js";
 import { SolutionTreeDataProvider } from "./solutionTreeDataProvider.js";
 import {
-  FileTreeItem,
+  FileNode,
+  isFileNode,
+  fsGroupOf,
   FolderTreeItem,
   ProjectTreeItem,
   SolutionExplorerTreeItem,
@@ -18,13 +20,13 @@ import { decodeUtf8KeepingBom } from "../../shared/utf8.js";
 const MIME_TYPE = "application/vnd.code.tree.csharpsolutionexplorer.view";
 
 type StructureItem = ProjectTreeItem | SolutionFolderTreeItem;
-type FsItem = FileTreeItem | FolderTreeItem;
+type FsItem = FileNode | FolderTreeItem;
 
 function isMovable(item: SolutionExplorerTreeItem): boolean {
   return (
     item instanceof ProjectTreeItem ||
     item instanceof SolutionFolderTreeItem ||
-    item instanceof FileTreeItem ||
+    isFileNode(item) ||
     item instanceof FolderTreeItem
   );
 }
@@ -62,7 +64,7 @@ export class SolutionTreeDragAndDropController
         (d): d is StructureItem => d instanceof ProjectTreeItem || d instanceof SolutionFolderTreeItem,
       );
       const fsItems = dragged.filter(
-        (d): d is FsItem => d instanceof FileTreeItem || d instanceof FolderTreeItem,
+        (d): d is FsItem => isFileNode(d) || d instanceof FolderTreeItem,
       );
 
       if (structureItems.length > 0) {
@@ -162,14 +164,14 @@ export class SolutionTreeDragAndDropController
       targetDir = target.entry.uri;
     } else if (target instanceof ProjectTreeItem) {
       targetDir = target.info.rootDir;
-    } else if (target instanceof FileTreeItem) {
+    } else if (isFileNode(target)) {
       targetDir = vscode.Uri.joinPath(target.entry.uri, "..");
     } else {
       return; // Files/folders can only be dropped onto a folder, project, or file (virtual nodes are invalid targets).
     }
 
     const movable = items
-      .map((item) => item.entry)
+      .map(fsGroupOf)
       .filter((entry) => path.dirname(entry.uri.fsPath) !== targetDir.fsPath);
     if (movable.length === 0) {
       return; // Everything is already in the target directory.

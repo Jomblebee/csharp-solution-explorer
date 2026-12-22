@@ -2,7 +2,13 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { SolutionTreeDataProvider } from "../tree/solutionTreeDataProvider.js";
-import { FileTreeItem, FolderTreeItem, ProjectTreeItem, SolutionExplorerTreeItem } from "../tree/treeItems.js";
+import {
+  isFileNode,
+  fsGroupOf,
+  FolderTreeItem,
+  ProjectTreeItem,
+  SolutionExplorerTreeItem,
+} from "../tree/treeItems.js";
 import { copyEntriesInto, moveEntriesInto } from "../fsOps.js";
 import { clearClipboard, getClipboard, setClipboard } from "../tree/treeClipboard.js";
 import { FsItem } from "../commandUtils.js";
@@ -19,7 +25,7 @@ function collectFsItems(
 ): FsItem[] {
   const explicit = items && items.length > 0 ? items : item ? [item] : [];
   const source = explicit.length > 0 ? explicit : treeView.selection;
-  return source.filter((i): i is FsItem => i instanceof FileTreeItem || i instanceof FolderTreeItem);
+  return source.filter((i): i is FsItem => isFileNode(i) || i instanceof FolderTreeItem);
 }
 
 export function copyToClipboard(
@@ -32,7 +38,7 @@ export function copyToClipboard(
   if (entries.length === 0) {
     return; // Nothing selectable — keep any existing clipboard contents.
   }
-  setClipboard(entries.map((i) => i.entry.uri), mode);
+  setClipboard(entries.map(fsGroupOf), mode);
 }
 
 /** Resolves the directory a paste should land in from the target node (folder, project, or a file's parent). */
@@ -43,7 +49,7 @@ function resolvePasteDir(item: unknown): vscode.Uri | undefined {
   if (item instanceof ProjectTreeItem) {
     return item.info.rootDir;
   }
-  if (item instanceof FileTreeItem) {
+  if (isFileNode(item)) {
     return vscode.Uri.joinPath(item.entry.uri, "..");
   }
   return undefined;
@@ -56,11 +62,11 @@ export async function paste(item: SolutionExplorerTreeItem | undefined, provider
     return;
   }
 
-  // Rebuild lightweight entries from the clipboard URIs (their tree items may no longer exist).
-  const entries = clipboard.uris.map((uri) => ({
-    kind: fs.statSync(uri.fsPath).isDirectory() ? ("folder" as const) : ("file" as const),
-    name: path.basename(uri.fsPath),
-    uri,
+  // The clipboard outlives the tree items: look again at what is on disk.
+  const entries = clipboard.entries.map((entry) => ({
+    ...entry,
+    kind: fs.statSync(entry.uri.fsPath).isDirectory() ? ("folder" as const) : ("file" as const),
+    companions: entry.companions?.filter((companion) => fs.existsSync(companion.uri.fsPath)),
   }));
 
   const { changed, errors } =

@@ -14,6 +14,7 @@ import {
   DependenciesTreeItem,
   DependencyCategoryTreeItem,
   FileTreeItem,
+  isFileNode,
   FolderTreeItem,
   NestedFileTreeItem,
   PackageReferenceTreeItem,
@@ -208,7 +209,7 @@ export class SolutionTreeDataProvider implements vscode.TreeDataProvider<Solutio
       this.searchResult = filterIndexedTree(
         index,
         (item) =>
-          (item instanceof FileTreeItem || item instanceof NestedFileTreeItem) && matchesFileName(query, item.entry.name),
+          isFileNode(item) && matchesFileName(query, item.entry.name),
       );
       this._onDidChangeSearchStatus.fire({ query, state: "ready", matchCount: this.searchResult.matches.length });
       this._onDidChangeTreeData.fire();

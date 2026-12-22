@@ -1,9 +1,10 @@
 import * as vscode from "vscode";
+import { FsGroup } from "../types.js";
 
 export type ClipboardMode = "copy" | "cut";
 
 interface ClipboardState {
-  uris: vscode.Uri[];
+  entries: FsGroup[];
   mode: ClipboardMode;
 }
 
@@ -12,8 +13,8 @@ const CONTEXT_KEY = "csharpSolutionExplorer.clipboardHasItems";
 
 let state: ClipboardState | undefined;
 
-export function setClipboard(uris: vscode.Uri[], mode: ClipboardMode): void {
-  state = uris.length > 0 ? { uris, mode } : undefined;
+export function setClipboard(entries: FsGroup[], mode: ClipboardMode): void {
+  state = entries.length > 0 ? { entries, mode } : undefined;
   void vscode.commands.executeCommand("setContext", CONTEXT_KEY, state !== undefined);
 }
 
