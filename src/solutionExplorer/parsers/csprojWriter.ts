@@ -97,7 +97,7 @@ function removeEmptyItemGroups(lines: string[], newline: string): string {
   return result.join(newline);
 }
 
-const PROJECT_REFERENCE_TAG = /<ProjectReference(?=[\s/>])(?:"[^"]*"|'[^']*'|[^"'>])*>/gi;
+const PROJECT_REFERENCE_TAG = /<ProjectReference(?=[\s/>])(?:"[^"<]*"|'[^'<]*'|[^"'<>])*>/gi;
 const PROJECT_PATHS_ATTR = /(\s(?:Include|Update|Remove|Exclude)\s*=\s*["'])((?<=")[^"]*|(?<=')[^']*)/gi;
 
 /** A file or folder that gets a new name in the same folder. */

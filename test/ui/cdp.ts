@@ -7,6 +7,9 @@ import * as path from "node:path";
 
 const TIMEOUT_MS = 15_000;
 
+/** CSE_UI_SLOW=6: the workbench and the webviews run on a sixth of the CPU, to find input that gets lost on slow machines. */
+const SLOW = Number(process.env.CSE_UI_SLOW) || 1;
+
 /** What to look for: visible text (or aria-label), a CSS selector, or that text within the selector. */
 export interface Query {
   text?: string;
@@ -15,10 +18,20 @@ export interface Query {
   exact?: boolean;
   /**
    * The body of a function that returns the element, run on every look: for what text and selector
-   * cannot name, such as a tree row by its path. Workbench only; it sees PAGE_HELPERS.
+   * cannot name, such as a tree row by its path. Workbench only; it sees PAGE_HELPERS and `args`.
    */
   script?: string;
+  args?: unknown[];
 }
+
+/** An element to operate on: where it is, and the page or webview it is in. */
+interface Located {
+  point: Point;
+  connection: Connection;
+}
+
+/** The event that shows that input reached an element. */
+type Arrival = "mouseup" | "mousedown" | "keydown" | "drop";
 
 interface Target {
   id: string;
@@ -54,6 +67,19 @@ const PAGE_HELPERS = `
     const r = e.getBoundingClientRect();
     return { x: r.x + Math.min(r.width / 2, 200), y: r.y + r.height / 2 };
   };
+  // Notes whether the next event of this type reaches the element (see Window.arrived).
+  const arm = (e, type) => {
+    const seen = (globalThis.__uitest = { hit: false });
+    const view = e.ownerDocument.defaultView;
+    const listener = (event) => {
+      const path = event.composedPath();
+      if (path.includes(e) || (view.getComputedStyle(e).pointerEvents === "none" && path[0].contains(e))) {
+        seen.hit = true;
+        view.removeEventListener(type, listener, true);
+      }
+    };
+    view.addEventListener(type, listener, true);
+  };
   const visibleText = (doc) => [doc.body, ...all(doc).filter((e) => e.shadowRoot).flatMap((e) => [...e.shadowRoot.children])]
     .map((e) => e.innerText || "").filter(Boolean).join("\\n");
 `;
@@ -74,9 +100,15 @@ class Connection {
   private constructor(private readonly ws: WebSocket) {
     ws.onmessage = (event) => {
       const message = JSON.parse(String(event.data));
-      this.listeners.get(message.method)?.(message.params);
-      this.pending.get(message.id)?.(message);
-      this.pending.delete(message.id);
+      const listener = this.listeners.get(String(message.method));
+      if (typeof listener === "function") {
+        listener(message.params);
+      }
+      const answer = this.pending.get(Number(message.id));
+      if (typeof answer === "function") {
+        this.pending.delete(Number(message.id));
+        answer(message);
+      }
     };
   }
 
@@ -105,15 +137,31 @@ class Connection {
     });
   }
 
-  async evaluate<T>(body: string): Promise<T> {
+  /** Runs `body` as a function in the page; the values are passed to it as `args`, not written into it. */
+  async evaluate<T>(body: string, args: unknown[] = []): Promise<T> {
+    const global = await this.send<{ result: { objectId: string } }>("Runtime.evaluate", { expression: "globalThis", objectGroup: "uitest" });
     const response = await this.send<{ result: { value: T }; exceptionDetails?: { exception?: { description?: string } } }>(
-      "Runtime.evaluate",
-      { expression: `(() => { ${PAGE_HELPERS} ${body} })()`, returnByValue: true, awaitPromise: true },
+      "Runtime.callFunctionOn",
+      {
+        objectId: global.result.objectId,
+        functionDeclaration: `function (...args) { ${PAGE_HELPERS} ${body} }`,
+        arguments: args.map((value) => ({ value })),
+        returnByValue: true,
+        awaitPromise: true,
+      },
     );
+    await this.send("Runtime.releaseObjectGroup", { objectGroup: "uitest" });
     if (response.exceptionDetails) {
       throw new Error(response.exceptionDetails.exception?.description ?? "Evaluation failed");
     }
     return response.result.value;
+  }
+
+  async slowDown(): Promise<this> {
+    if (SLOW > 1) {
+      await this.send("Emulation.setCPUThrottlingRate", { rate: SLOW });
+    }
+    return this;
   }
 
   close(): void {
@@ -142,6 +190,8 @@ export async function waitFor<T>(what: string, probe: () => Promise<T>, timeout 
   }
 }
 
+const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
 const describe = ({ text, selector, script }: Query): string =>
   script !== undefined ? (text ?? "the element") : [text === undefined ? "" : `text "${text}"`, selector === undefined ? "" : `selector "${selector}"`].filter(Boolean).join(" in ");
 
@@ -154,7 +204,7 @@ export class Window {
     const target = await waitFor("the workbench window", async () =>
       (await Window.targets(port)).find((t) => t.type === "page" && t.url.includes("workbench")),
     );
-    return new Window(port, await Connection.open(target.webSocketDebuggerUrl));
+    return new Window(port, await (await Connection.open(target.webSocketDebuggerUrl)).slowDown());
   }
 
   private static async targets(port: number): Promise<Target[]> {
@@ -162,92 +212,127 @@ export class Window {
   }
 
   /**
-   * Runs `body` in every shown webview, with `doc` being the document the extension rendered and
-   * `offset` its position in the window.
+   * Runs `body` in every shown webview, with `doc` being the document the extension rendered, `offset`
+   * its position in the window and `args` the values.
    */
-  private async inWebviews<T>(body: string): Promise<T[]> {
-    const results: T[] = [];
+  private async inWebviews<T>(body: string, args: unknown[] = []): Promise<{ value: T; connection: Connection }[]> {
+    const results: { value: T; connection: Connection }[] = [];
     for (const target of await Window.targets(this.port)) {
       if (target.type !== "iframe" || !target.url.startsWith("vscode-webview:")) {
         continue;
       }
       const offset = await this.page.evaluate<Point | null>(
-        `const frame = all(document).find((e) => e.tagName === "IFRAME" && e.src === ${JSON.stringify(target.url)});
+        `const frame = all(document).find((e) => e.tagName === "IFRAME" && e.src === args[0]);
          if (!frame || !visible(frame)) return null;
          const r = frame.getBoundingClientRect(); return { x: r.x, y: r.y };`,
+        [target.url],
       );
       if (!offset) {
         continue;
       }
       let connection = this.webviews.get(target.id);
       if (!connection) {
-        connection = await Connection.open(target.webSocketDebuggerUrl);
+        connection = await (await Connection.open(target.webSocketDebuggerUrl)).slowDown();
         this.webviews.set(target.id, connection);
       }
-      const result = await connection.evaluate<T | null>(
+      const value = await connection.evaluate<T | null>(
         `const inner = document.getElementById("active-frame");
          const doc = inner?.contentDocument;
          if (!doc?.body) return null;
          const origin = inner.getBoundingClientRect();
-         const offset = { x: origin.x + ${offset.x}, y: origin.y + ${offset.y} };
-         ${body}`,
+         const [frame, ...values] = args;
+         const offset = { x: origin.x + frame.x, y: origin.y + frame.y };
+         return ((args) => { ${body} })(values);`,
+        [offset, ...args],
       );
-      if (result !== null && result !== undefined) {
-        results.push(result);
+      if (value !== null && value !== undefined) {
+        results.push({ value, connection });
       }
     }
     return results;
   }
 
-  /** Runs `body` in the workbench page; it sees `find`, `all`, `visible` and `norm` (PAGE_HELPERS). */
-  evaluate<T>(body: string): Promise<T> {
-    return this.page.evaluate<T>(body);
+  /** Runs `body` in the workbench page; it sees `args`, `find`, `all`, `visible` and `norm` (PAGE_HELPERS). */
+  evaluate<T>(body: string, ...args: unknown[]): Promise<T> {
+    return this.page.evaluate<T>(body, args);
   }
 
   /** Runs `body` in every shown webview (see inWebviews) and returns the results that are not null. */
-  evaluateInWebviews<T>(body: string): Promise<T[]> {
-    return this.inWebviews<T>(body);
+  async evaluateInWebviews<T>(body: string, ...args: unknown[]): Promise<T[]> {
+    return (await this.inWebviews<T>(body, args)).map((result) => result.value);
   }
 
-  private async locate(query: Query): Promise<Point | undefined> {
-    const args = JSON.stringify(query);
+  /** Where the element is now. With `arrival`, also notes whether the next such event reaches it. */
+  private async locate(query: Query, arrival?: Arrival): Promise<Located | undefined> {
+    const found = `if (!e) return null; if (args[1]) arm(e, args[1]);`;
     if (query.script) {
-      const point = await this.page.evaluate<Point | null>(`const e = (() => { ${query.script} })(); return e ? center(e) : null;`);
-      return point ?? undefined;
+      const point = await this.page.evaluate<Point | null>(
+        `const e = ((args) => { ${query.script} })(args[0]); ${found} return center(e);`,
+        [query.args ?? [], arrival ?? null],
+      );
+      return point ? { point, connection: this.page } : undefined;
     }
-    return (
-      (await this.page.evaluate<Point | null>(`const e = find(document, ${args}); return e ? center(e) : null;`)) ??
-      (await this.inWebviews<Point>(
-        `const e = find(doc, ${args}); if (!e) return null;
-         const p = center(e); return { x: p.x + offset.x, y: p.y + offset.y };`,
-      ))[0]
+    const args = [query, arrival ?? null];
+    const point = await this.page.evaluate<Point | null>(`const e = find(document, args[0]); ${found} return center(e);`, args);
+    if (point) {
+      return { point, connection: this.page };
+    }
+    const [inner] = await this.inWebviews<Point>(
+      `const e = find(doc, args[0]); ${found} const p = center(e); return { x: p.x + offset.x, y: p.y + offset.y };`,
+      args,
     );
+    return inner && { point: inner.value, connection: inner.connection };
   }
 
   /** Waits until the element is visible, in the workbench or in a webview. */
   async see(query: Query, timeout?: number): Promise<Point> {
-    return waitFor(describe(query), () => this.locate(query), timeout);
+    return (await waitFor(describe(query), () => this.locate(query), timeout)).point;
+  }
+
+  /** Whether the element is visible now. */
+  async shows(query: Query): Promise<boolean> {
+    return (await this.locate(query)) !== undefined;
   }
 
   /** The visible text of the workbench and of every shown webview. */
   async text(): Promise<{ workbench: string; webviews: string[] }> {
     return {
       workbench: await this.page.evaluate<string>("return visibleText(document);"),
-      webviews: await this.inWebviews<string>("return visibleText(doc);"),
+      webviews: await this.evaluateInWebviews<string>("return visibleText(doc);"),
     };
   }
 
   /**
-   * Like see(), but the element has stayed in place for a moment: things still move while they appear,
-   * and VS Code's context menus ignore a click in their first 100 ms.
+   * The element once it has stayed in place for a moment: things still move while they appear, and
+   * VS Code's context menus ignore a click in their first 100 ms.
    */
-  private async settled(query: Query): Promise<Point> {
-    return waitFor(`${describe(query)} to stay in place`, async () => {
-      const before = await this.see(query);
-      await new Promise((resolve) => setTimeout(resolve, 150));
-      const after = await this.locate(query);
-      return after && after.x === before.x && after.y === before.y ? after : undefined;
-    });
+  private async settled(what: string, find: (arrival?: Arrival) => Promise<Located | undefined>, arrival?: Arrival, timeout?: number): Promise<Located> {
+    return waitFor(
+      `${what} to stay in place`,
+      async () => {
+        const before = await find();
+        await pause(150);
+        const after = before && (await find(arrival));
+        return after && after.point.x === before.point.x && after.point.y === before.point.y ? after : undefined;
+      },
+      timeout,
+    );
+  }
+
+  /** False only when the input that `locate` was told to expect demonstrably did not reach the element. */
+  private async arrived(target: Located): Promise<boolean> {
+    // A webview runs in a process of its own and can get the event a moment later.
+    for (let attempt = 0; attempt < 10; attempt++) {
+      try {
+        if ((await target.connection.evaluate<boolean | null>("return globalThis.__uitest?.hit ?? null;")) !== false) {
+          return true;
+        }
+      } catch {
+        return true; // The page is gone: what it got is unknown, so nothing is repeated.
+      }
+      await pause(100);
+    }
+    return false;
   }
 
   private mouse(type: string, point: Point, button = "none"): Promise<unknown> {
@@ -258,40 +343,91 @@ export class Window {
     await this.mouse("mouseMoved", await this.see(query));
   }
 
-  async click(query: Query, button: "left" | "right" = "left"): Promise<void> {
-    await this.clickAt(await this.settled(query), button);
+  /** Clicks the element, again as long as the click did not reach it. */
+  async click(query: Query, button: "left" | "right" = "left", timeout?: number): Promise<void> {
+    await this.clickOn(describe(query), (arrival) => this.locate(query, arrival), button, timeout);
   }
 
-  /** For a position the caller has found itself, e.g. in a panel that is being rebuilt. */
-  async clickAt(point: Point, button: "left" | "right" = "left"): Promise<void> {
-    await this.mouse("mouseMoved", point);
-    await this.mouse("mousePressed", point, button);
-    await this.mouse("mouseReleased", point, button);
+  /** click() for an element the caller finds itself, such as one in a panel that is being rebuilt. */
+  async clickOn(
+    what: string,
+    find: (arrival?: Arrival) => Promise<Located | undefined>,
+    button: "left" | "right" = "left",
+    timeout?: number,
+  ): Promise<void> {
+    for (let attempt = 1; attempt <= 5; attempt++) {
+      // A context menu opens when the button goes down, and may then cover the element.
+      const target = await this.settled(what, find, button === "left" ? "mouseup" : "mousedown", timeout);
+      await this.mouse("mouseMoved", target.point);
+      await this.mouse("mousePressed", target.point, button);
+      await this.mouse("mouseReleased", target.point, button);
+      if (await this.arrived(target)) {
+        return;
+      }
+    }
+    throw new Error(`The click on ${what} never arrived`);
+  }
+
+  /** locate() for an element given by a query, for clickOn(). */
+  finder(query: Query): (arrival?: Arrival) => Promise<Located | undefined> {
+    return (arrival) => this.locate(query, arrival);
+  }
+
+  /**
+   * Presses a key in the element, again as long as it did not reach it. Stops when the element is
+   * gone. See key().
+   */
+  async press(query: Query, combo: string, options?: { text?: boolean }): Promise<void> {
+    await this.see(query);
+    for (let attempt = 1; attempt <= 5; attempt++) {
+      const target = await this.locate(query, "keydown");
+      if (!target) {
+        return;
+      }
+      await this.key(combo, options);
+      if (await this.arrived(target)) {
+        return;
+      }
+      // Without the focus the key went elsewhere.
+      await this.page.evaluate(`const e = ((args) => { ${query.script ?? "return find(document, args[0]);"} })(args[1]); e?.focus(); return 1;`, [query, query.args ?? []]);
+    }
+    throw new Error(`${combo} never arrived at ${describe(query)}`);
   }
 
   /**
    * Drags one element onto another. Chromium would hand a drag to the system, which a window in the
-   * background cannot do, so it is intercepted and replayed as drag events.
+   * background cannot do, so it is intercepted and replayed as drag events. False when the drop did
+   * not reach the target, so nothing was moved.
    */
-  async drag(from: Query, to: Query): Promise<void> {
-    const start = await this.settled(from);
+  async drag(from: Query, to: Query): Promise<boolean> {
+    const start = (await this.settled(describe(from), this.finder(from))).point;
     await this.page.send("Input.setInterceptDrags", { enabled: true });
     let data: unknown;
     this.page.listeners.set("Input.dragIntercepted", (params) => (data = (params as { data: unknown }).data));
+    let end = start;
     try {
       await this.mouse("mouseMoved", start);
       await this.mouse("mousePressed", start, "left");
-      const end = await this.see(to);
+      end = await this.see(to);
       // Far enough that it counts as a drag and not as a click.
       for (const point of [{ x: start.x + 10, y: start.y + 10 }, end]) {
         await this.page.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...point, button: "left", buttons: 1 });
       }
-      await waitFor("the drag to start", async () => data);
+      try {
+        await waitFor("the drag to start", async () => data, 5000);
+      } catch {
+        return false;
+      }
+      const target = await this.locate(to, "drop");
+      if (!target) {
+        return false;
+      }
       for (const type of ["dragEnter", "dragOver", "drop"]) {
         await this.page.send("Input.dispatchDragEvent", { type, ...end, data });
       }
-      await this.mouse("mouseReleased", end, "left");
+      return await this.arrived(target);
     } finally {
+      await this.mouse("mouseReleased", end, "left");
       this.page.listeners.delete("Input.dragIntercepted");
       await this.page.send("Input.setInterceptDrags", { enabled: false });
     }
@@ -327,13 +463,27 @@ export class Window {
     await this.page.send("Input.dispatchKeyEvent", { type: "keyUp", ...event });
   }
 
-  /** Runs a command through the command palette, by (part of) its title. */
+  /**
+   * Runs a command through the command palette, by (part of) its title. Typed again when something
+   * that opens late (a new file, a webview) takes the focus and closes the palette.
+   */
   async command(title: string): Promise<void> {
-    await this.key("F1");
-    await this.see({ selector: ".quick-input-widget input" });
-    await this.type(title);
-    await this.see({ text: title, selector: ".quick-input-list .monaco-list-row.focused" });
-    await this.key("Enter");
+    const row: Query = { text: title, selector: ".quick-input-list .monaco-list-row.focused" };
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await this.key("F1");
+        await this.see({ selector: ".quick-input-widget input" }, 3000);
+        await this.type(title);
+        await this.see(row, 3000);
+        break;
+      } catch (error) {
+        if (attempt === 3) {
+          throw error;
+        }
+        await this.key("Escape");
+      }
+    }
+    await this.press({ selector: ".quick-input-widget input" }, "Enter", { text: false });
   }
 
   /** Saves a PNG whose pixels are the coordinates the mouse events use. */

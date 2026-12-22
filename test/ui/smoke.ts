@@ -6,6 +6,7 @@
 
 import { rmSync } from "node:fs";
 import * as path from "node:path";
+import { Workbench } from "./area.js";
 import { Window } from "./cdp.js";
 import { root, saveLogs, start, stop, uiRoot } from "./vscode.js";
 
@@ -27,7 +28,9 @@ const CHECKS: [string, (window: Window) => Promise<void>][] = [
     }
   }],
   ["Project Properties page renders", async (window) => {
-    await window.click(menuEntry("Properties"));
+    // The menu of the check before may have closed meanwhile; this one starts over if it does.
+    await window.key("Escape");
+    await new Workbench(window).menu(["src", "TaskFlow.Domain"], "Properties");
     await window.see({ text: "Assembly name" });
     await window.see({ text: "Target framework(s)" });
   }],

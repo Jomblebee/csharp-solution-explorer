@@ -1,8 +1,10 @@
 import { escapeXmlText, unescapeXmlText } from "./csprojPropertyScanner.js";
 
+// Both run in linear time on any text: a name is matched only as a whole, and no "<", which XML does
+// not allow there, is read past, so an unclosed tag or quote ends at the next tag.
 /** A comment, or a tag with its "/", name and attributes. A ">" in a quoted value does not end the tag. */
-const COMMENT_OR_TAG = /<!--[\s\S]*?(?:-->|$)|<(\/?)([\w:.-]+)((?:"[^"]*"|'[^']*'|[^"'>])*)>/g;
-const ATTRIBUTE = /([\w:.-]+)\s*=\s*("[^"]*"|'[^']*')/g;
+const COMMENT_OR_TAG = /<!--[\s\S]*?(?:-->|$)|<(\/?)([\w:.-]+)(?![\w:.-])((?:"[^"<]*"|'[^'<]*'|[^"'<>])*)>/g;
+const ATTRIBUTE = /(?<![\w:.-])([\w:.-]+)\s*=\s*("[^"]*"|'[^']*')/g;
 
 /** A tag of a .slnx text, with its range from "<" to after ">". */
 export interface SlnxTag {

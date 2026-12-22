@@ -208,7 +208,7 @@ export function solution(format: Format): Area {
           const projects = all(t);
           const add = async () => {
             await t.ui.menu([], "Add Existing Project...");
-            await t.ui.input("", t.files.path("extra/Extra/Extra.csproj"));
+            await t.ui.input("Add Project", t.files.path("extra/Extra/Extra.csproj"));
           };
           await add();
           const expected = edit(text, (lines) => {

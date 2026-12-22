@@ -123,6 +123,7 @@ export const properties: Area = {
         await view.button("Open project file");
         await t.window.see({ text: "TaskFlow.Domain.csproj", selector: ".tabs-container .tab.active" });
         await t.window.click({ text: "TaskFlow.Domain: Properties", selector: ".tabs-container .tab" });
+        await t.window.see({ text: "TaskFlow.Domain: Properties", selector: ".tabs-container .tab.active" });
         await view.fill("Version", control("Version"), "4.0.0");
         await t.window.see({ selector: ".tabs-container .tab.dirty" });
         await t.files.expectChanges(t.before, {});

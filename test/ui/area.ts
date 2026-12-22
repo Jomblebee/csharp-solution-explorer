@@ -58,11 +58,11 @@ export class Workbench {
   constructor(readonly window: Window) {}
 
   async showSolutionExplorer(): Promise<void> {
-    const shown = await this.window.evaluate<boolean>(
-      `return all(document).some((e) => e.matches('.monaco-list[aria-label="Solution Explorer"]') && visible(e));`,
-    );
-    if (!shown) {
+    const list: Query = { selector: '.monaco-list[aria-label="Solution Explorer"]' };
+    if (!(await this.window.shows(list))) {
+      // A second click would hide the view again: click() only repeats one that did not arrive.
       await this.window.click({ selector: '.activitybar [aria-label^="C# Solution Explorer"]' });
+      await this.window.see(list);
     }
   }
 
@@ -92,21 +92,21 @@ export class Workbench {
     await this.showSolutionExplorer();
     // Looked up anew each time: labels repeat ("Dependencies" under every project), and the tree
     // reuses its row elements for other nodes when it refreshes.
-    const find = (path: string[]): string =>
-      `const tree = all(document).find((e) => e.matches('.monaco-list[aria-label="Solution Explorer"]') && visible(e));
+    const find = `const tree = all(document).find((e) => e.matches('.monaco-list[aria-label="Solution Explorer"]') && visible(e));
        if (!tree) return null;
        const rows = [...tree.querySelectorAll(".monaco-list-row")].sort((a, b) => a.dataset.index - b.dataset.index);
        const stack = [];
        return rows.find((row) => {
          stack.length = Number(row.getAttribute("aria-level")) - 1;
          stack.push(norm(row.querySelector(".label-name")?.textContent));
-         return stack.slice(1).join("\\n") === ${JSON.stringify(path.join("\n"))};
+         return stack.slice(1).join("\\n") === args[0];
        }) ?? null;`;
     const state = (path: string[]) =>
       this.window.evaluate<{ expanded: string | null } | null>(
-        `const row = (() => { ${find(path)} })(); return row && { expanded: row.getAttribute("aria-expanded") };`,
+        `const row = ((args) => { ${find} })(args); return row && { expanded: row.getAttribute("aria-expanded") };`,
+        path.join("\n"),
       );
-    const query = (path: string[]): Query => ({ text: `the tree node ${path.join(" > ") || "(solution)"}`, script: find(path) });
+    const query = (path: string[]): Query => ({ text: `the tree node ${path.join(" > ") || "(solution)"}`, script: find, args: [path.join("\n")] });
     for (let depth = 0; depth <= labels.length; depth++) {
       const path = labels.slice(0, depth);
       const found = await waitFor(`the tree node ${path.join(" > ") || "(solution)"}`, () => state(path));
@@ -133,95 +133,117 @@ export class Workbench {
   async menu(node: string[], ...entries: string[]): Promise<void> {
     const entry = (text: string): Query => ({ text, selector: ".monaco-menu .action-label", exact: true });
     const row = await this.node(...node);
-    // A tree that refreshes right after the click takes its menu with it; then click again.
+    // A tree that refreshes takes its menu with it, before or after it is shown. As long as the last
+    // entry was not clicked, nothing has happened and it starts over.
     for (let attempt = 1; ; attempt++) {
       try {
         await this.window.click(row, "right");
-        await this.window.see(entry(entries[0]), 3000);
+        for (const label of entries) {
+          await this.window.click(entry(label), "left", 5000);
+        }
         break;
       } catch (error) {
-        if (attempt === 3) {
+        if (attempt === 4) {
           throw error;
         }
         await this.window.key("Escape");
       }
     }
-    for (const label of entries) {
-      await this.window.click(entry(label));
+    // A menu that is still open has ignored the click.
+    const last = entry(entries[entries.length - 1]);
+    for (let attempt = 1; attempt < 4; attempt++) {
+      try {
+        await waitFor("the menu to close", async () => !(await this.window.shows(last)), 3000);
+        return;
+      } catch {
+        await this.window.click(last);
+      }
     }
   }
 
-  /** Window.command, pressing F1 again when a closing menu or dialog swallowed it. */
-  /**
-   * Runs a command from the palette. Tried again: something that opens late (a new file, a webview)
-   * can take the focus and close the palette under the typing fingers.
-   */
+  /** See Window.command. */
   async command(title: string): Promise<void> {
-    for (let attempt = 1; ; attempt++) {
-      try {
-        await this.window.key("F1");
-        await this.window.see({ selector: ".quick-input-widget input" }, 3000);
-        await this.window.type(title);
-        await this.window.see({ text: title, selector: ".quick-input-list .monaco-list-row.focused" }, 3000);
-        break;
-      } catch (error) {
-        if (attempt === 3) {
-          throw error;
-        }
-        await this.window.key("Escape");
-      }
-    }
-    await this.window.key("Enter", { text: false });
+    await this.window.command(title);
   }
 
   /** Drags a tree row onto another and waits for the question that follows; a drop can get lost. */
   async drag(from: () => Promise<Query>, to: () => Promise<Query>, question: string): Promise<void> {
     for (let attempt = 1; ; attempt++) {
       const target = await to();
-      await this.window.drag(await from(), target);
-      try {
-        await this.window.see({ text: question, selector: ".monaco-dialog-box" }, attempt === 3 ? undefined : 3000);
+      const dropped = await this.window.drag(await from(), target);
+      if (dropped || attempt === 3) {
+        await this.window.see({ text: question, selector: ".monaco-dialog-box" });
         return;
-      } catch (error) {
-        if (attempt === 3) {
-          throw error;
-        }
       }
     }
   }
 
-  private inputState(): Promise<{ value: string; message: string } | null> {
+  private inputState(): Promise<{ value: string; title: string; message: string } | null> {
     return this.window.evaluate(
       `const widget = document.querySelector(".quick-input-widget");
        const input = widget?.querySelector(".quick-input-box input");
        if (!widget || !visible(widget) || !input || !visible(input)) return null;
-       return { value: input.value, message: norm(widget.innerText) };`,
+       const title = norm(widget.querySelector(".quick-input-title")?.textContent) + "|" + input.placeholder;
+       return { value: input.value, title, message: norm(widget.innerText) };`,
     );
   }
 
   /**
-   * Replaces the text of the input box whose prompt, title or placeholder contains `prompt`, and
-   * accepts it.
+   * Types the value into the input box whose prompt, title, placeholder or button contains `prompt`,
+   * and again until the box holds exactly that. A box that is still loading (the file dialog) puts its
+   * own text in, so it is typed into only once it has stopped changing.
    */
+  private async typeInto(prompt: string, value: string): Promise<void> {
+    await waitFor(`the input "${prompt}" to read "${value}"`, async () => {
+      const ready = await this.window.evaluate<boolean>(
+        `const state = () => {
+           const widget = document.querySelector(".quick-input-widget");
+           const input = widget?.querySelector(".quick-input-box input");
+           if (!widget || !visible(widget) || !input || !visible(input) || widget.querySelector(".quick-input-progress.active:not(.done)")) return null;
+           const shown = norm(widget.innerText + " " + input.placeholder + " " + input.getAttribute("aria-label"));
+           return shown.includes(args[0]) ? { input, shown: shown + input.value } : null;
+         };
+         const before = state();
+         if (!before) return false;
+         return new Promise((resolve) => setTimeout(() => {
+           const after = state();
+           if (after?.shown !== before.shown) return resolve(false);
+           after.input.focus(); after.input.select(); resolve(true);
+         }, 400));`,
+        prompt,
+      );
+      if (!ready) {
+        return false;
+      }
+      if (value === "") {
+        await this.window.key("Backspace");
+      } else {
+        await this.window.type(value);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      return (await this.inputState())?.value === value;
+    });
+  }
+
+  /** Replaces the text of the input box (see typeInto) and accepts it. */
   async input(prompt: string, value: string, accept = true): Promise<void> {
-    await waitFor(`the input "${prompt}"`, () =>
-      this.window.evaluate<boolean>(
-        `const widget = document.querySelector(".quick-input-widget");
-         const input = widget?.querySelector(".quick-input-box input");
-         if (!widget || !visible(widget) || !input || !visible(input)) return false;
-         const shown = norm(widget.innerText + " " + input.placeholder + " " + input.getAttribute("aria-label"));
-         if (!shown.includes(${JSON.stringify(prompt)})) return false;
-         input.focus(); input.select(); return true;`,
-      ),
-    );
-    if (value === "") {
-      await this.window.key("Backspace");
-    } else {
-      await this.window.type(value);
+    await this.typeInto(prompt, value);
+    if (!accept) {
+      return;
     }
-    await waitFor("the typed text", async () => (await this.inputState())?.value === value);
-    if (accept) {
-      await this.window.key("Enter", { text: false });
+    for (let attempt = 1; ; attempt++) {
+      const title = (await this.inputState())?.title;
+      await this.window.press({ selector: ".quick-input-widget .quick-input-box input" }, "Enter", { text: false });
+      try {
+        await waitFor("the input to be accepted", async () => (await this.inputState())?.title !== title, 3000);
+        return;
+      } catch {
+        // The file dialog says this when Enter came before it had read the typed path: nothing was chosen.
+        if (attempt === 3 || !(await this.inputState())?.message.includes("Please select a file.")) {
+          return;
+        }
+        await this.typeInto(prompt, value);
+      }
     }
   }
 
@@ -238,27 +260,44 @@ export class Workbench {
       await new Promise((resolve) => setTimeout(resolve, 200));
       return false;
     });
-    await this.window.key("Enter");
+    await this.window.press({ selector: ".quick-input-widget .quick-input-box input" }, "Enter");
     assert.ok((await this.inputState())?.message.includes(message), "the input box did not stay open");
     await this.closeQuickInput();
   }
 
   async closeQuickInput(): Promise<void> {
-    await this.window.key("Escape");
-    await waitFor("the quick input to close", () =>
-      this.window.evaluate<boolean>(`const w = document.querySelector(".quick-input-widget"); return !w || !visible(w);`),
-    );
+    await this.window.press({ selector: ".quick-input-widget" }, "Escape");
+    await waitFor("the quick input to close", async () => !(await this.window.shows({ selector: ".quick-input-widget" })));
   }
 
+  /** Accepts a quick pick in which several entries can be ticked. */
+  async accept(): Promise<void> {
+    await this.window.press({ selector: ".quick-input-widget" }, "Enter", { text: false });
+    await waitFor("the quick input to close", async () => !(await this.window.shows({ selector: ".quick-input-widget" })));
+  }
+
+  /** Clicks an entry of a quick pick and waits until that has changed the pick, or closed it. */
   async pick(label: string): Promise<void> {
-    await this.window.click({ text: label, selector: ".quick-input-list .label-name" });
+    const entry: Query = { text: label, selector: ".quick-input-list .label-name" };
+    const state = () =>
+      this.window.evaluate<string>(
+        `const widget = document.querySelector(".quick-input-widget");
+         if (!widget || !visible(widget)) return "";
+         return [widget.querySelector(".quick-input-title")?.textContent, widget.querySelector("input")?.placeholder,
+           widget.querySelectorAll(".checked, [aria-checked=true], input:checked").length,
+           ...[...widget.querySelectorAll(".quick-input-list .label-name")].map((e) => e.textContent)].join("|");`,
+      );
+    await this.window.see(entry);
+    const before = await state();
+    await this.window.click(entry);
+    await waitFor(`picking ${label} to take effect`, async () => (await state()) !== before);
   }
 
   /** Answers a modal dialog; `message` must be part of what it says. "Escape" dismisses it. */
   async dialog(message: string, button: string): Promise<void> {
     await this.window.see({ text: message, selector: ".monaco-dialog-box" });
     if (button === "Escape") {
-      await this.window.key("Escape");
+      await this.window.press({ selector: ".monaco-dialog-box" }, "Escape");
     } else {
       await this.window.click({ text: button, selector: ".monaco-dialog-box .monaco-button", exact: true });
     }
@@ -270,7 +309,8 @@ export class Workbench {
     // By script: messages with paths are longer than what a text query looks at.
     const query: Query = {
       text: `a notification saying "${text}"`,
-      script: `return all(document).find((e) => e.matches(".notification-list-item-message") && visible(e) && norm(e.textContent).includes(${JSON.stringify(text)}));`,
+      script: `return all(document).find((e) => e.matches(".notification-list-item-message") && visible(e) && norm(e.textContent).includes(args[0]));`,
+      args: [text],
     };
     try {
       await this.window.see(query, 5000);
@@ -284,9 +324,14 @@ export class Workbench {
   async reset(): Promise<void> {
     await this.window.key("Escape");
     await this.window.key("Escape");
-    await waitFor("menus and inputs to close", () =>
-      this.window.evaluate<boolean>(`return !all(document).some((e) => e.matches(".monaco-menu, .quick-input-widget") && visible(e));`),
-    );
+    await waitFor("menus and inputs to close", async () => {
+      const open = await this.window.evaluate<boolean>(`return all(document).some((e) => e.matches(".monaco-menu, .quick-input-widget") && visible(e));`);
+      if (open) {
+        await this.window.key("Escape");
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      }
+      return !open;
+    });
     for (const command of ["File: Save All", "View: Close All Editors", "Notifications: Clear All Notifications"]) {
       await this.command(command);
     }

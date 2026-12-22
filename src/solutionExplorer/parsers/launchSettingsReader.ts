@@ -63,7 +63,11 @@ const EMPTY: ParsedLaunchSettings = { profiles: [] };
 function toStrictJson(text: string): string {
   return text
     .replace(/^\uFEFF/, "")
-    .replace(/("(?:[^"\\]|\\.)*")|\/\/.*|\/\*[\s\S]*?\*\//g, (_, quoted: string | undefined) => quoted ?? " ");
+    // An unclosed string or comment is matched up to the end and kept, so that no position is scanned twice.
+    .replace(
+      /("(?:[^"\\]|\\[\s\S]?)*"?)|\/\/.*|\/\*[\s\S]*?(\*\/|$)/g,
+      (match, quoted: string | undefined, end: string | undefined) => quoted ?? (end === "" ? match : " "),
+    );
 }
 
 function asString(value: unknown): string | undefined {

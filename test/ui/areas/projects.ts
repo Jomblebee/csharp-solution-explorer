@@ -123,7 +123,7 @@ export const projects: Area = {
         await t.files.expectChanges(t.before, {});
         await t.ui.menu(["src", "TaskFlow.Infrastructure"], "Add Project Reference...");
         await t.ui.pick("TaskFlow.Domain");
-        await t.window.key("Enter", { text: false });
+        await t.ui.accept();
         const line = `<ProjectReference Include="..\\TaskFlow.Application\\TaskFlow.Application.csproj" />`;
         await t.files.expectChanges(t.before, {
           [INFRASTRUCTURE]: replaced(content, line, `${line}\n    <ProjectReference Include="..\\TaskFlow.Domain\\TaskFlow.Domain.csproj" />`),

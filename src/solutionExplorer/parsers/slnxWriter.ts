@@ -122,7 +122,7 @@ function insertInto(slnxText: string, container: Container, block: Block): strin
   let openTag = slnxText.slice(container.start, container.contentStart);
   let closeTag = slnxText.slice(container.contentEnd, container.end);
   if (!closeTag) {
-    openTag = openTag.replace(/\s*\/>$/, ">");
+    openTag = openTag.replace(/(?<!\s)\s*\/>$/, ">");
     closeTag = container.parent ? "</Folder>" : "</Solution>";
   }
   let content = slnxText.slice(container.contentStart, container.contentEnd).trimEnd();
@@ -136,7 +136,7 @@ function insertInto(slnxText: string, container: Container, block: Block): strin
 function insertAfter(slnxText: string, element: Container, block: Block): string {
   const lines = reindent(block, indentAt(slnxText, element.start));
   // A comment behind the element stays with it.
-  const lineEnd = /^(?:[ \t]|<!--.*?-->)*\r?\n/.exec(slnxText.slice(element.end));
+  const lineEnd = /^(?:[ \t]|<!--(?:(?!-->).)*-->)*\r?\n/.exec(slnxText.slice(element.end));
   const at = element.end + (lineEnd?.[0].length ?? 0);
   return slnxText.slice(0, at) + (lineEnd ? lines : detectNewline(slnxText) + lines.trimEnd()) + slnxText.slice(at);
 }

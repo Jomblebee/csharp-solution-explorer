@@ -99,6 +99,9 @@ check leaves a screenshot in `.vscode-test/ui/failures/`, and the window logs ar
 `.vscode-test/ui/logs/`. When you add one, keep in mind:
 
 - Wait for conditions, never for a fixed time.
+- Input can get lost: a panel or the tree is rebuilt, a menu closes, a box is still loading. Use the
+  helpers, which check that it arrived and repeat only what did not. `CSE_UI_SLOW=6` runs the windows
+  on a sixth of the CPU to look for such places.
 - A defect the test finds goes into `knownBug(description, actual, expected)`: it passes while the
   defect is there and fails once it is fixed.
 - Checks that delete carry `skip: trashSkip`. On macOS the test copy of the editor moves deleted

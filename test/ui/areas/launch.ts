@@ -47,9 +47,20 @@ async function expand(view: Webview, name: string): Promise<void> {
 
 /** Clicks a button on a row of the profile picker, which shows them for the row under the pointer. */
 async function rowButton(t: TestContext, profile: string, button: string): Promise<void> {
-  const row = `all(document).find((e) => e.matches(".quick-input-list .monaco-list-row") && visible(e) && norm(e.querySelector(".label-name")?.textContent ?? "") === ${JSON.stringify(profile)})`;
-  await t.window.hover({ text: profile, script: `return ${row};` });
-  await t.window.click({ text: `${button} of ${profile}`, script: `return [...(${row})?.querySelectorAll(".action-label") ?? []].find((e) => (e.getAttribute("aria-label") ?? "").startsWith(${JSON.stringify(button)}));` });
+  const row = `all(document).find((e) => e.matches(".quick-input-list .monaco-list-row") && visible(e) && norm(e.querySelector(".label-name")?.textContent ?? "") === args[0])`;
+  const action = `return [...(${row})?.querySelectorAll(".action-label") ?? []].find((e) => (e.getAttribute("aria-label") ?? "").startsWith(args[1]));`;
+  // A list that renders anew drops the hover, and the buttons with it.
+  for (let attempt = 1; ; attempt++) {
+    await t.window.hover({ text: profile, script: `return ${row};`, args: [profile] });
+    try {
+      await t.window.click({ text: `${button} of ${profile}`, script: action, args: [profile, button] }, "left", 3000);
+      return;
+    } catch (error) {
+      if (attempt === 3) {
+        throw error;
+      }
+    }
+  }
 }
 
 export const launch: Area = {
@@ -99,11 +110,11 @@ export const launch: Area = {
         const view = await openPanel(t, "TaskFlow.Web");
         await view.button("Add profile");
         await t.ui.pick("Project");
-        await t.ui.input("New launch profile", "HTTP", false);
+        await t.ui.input("Profile name", "HTTP", false);
         await t.ui.expectInvalid(`A profile named "HTTP" already exists.`);
         await view.button("Add profile");
         await t.ui.pick("Project");
-        await t.ui.input("New launch profile", "local");
+        await t.ui.input("Profile name", "local");
         await t.files.expectChanges(t.before, { [SETTINGS]: added(content, "local", { commandName: "Project" }) });
         await expand(view, "local");
         await view.button("Rename", `[...doc.querySelectorAll("details.profile")].find((d) => d.open)`);
@@ -133,7 +144,7 @@ export const launch: Area = {
         await t.files.expectChanges(t.before, { [SETTINGS]: copy });
         // The copy's editor opens; leaving it should return to the picker.
         await t.window.see({ text: "Pick something to change", selector: ".quick-input-widget" });
-        await t.window.key("Escape");
+        await t.window.press({ selector: ".quick-input-widget" }, "Escape");
         const picker = () => t.window.see({ text: "https-no-browser", selector: ".quick-input-list .monaco-list-row" });
         await picker();
         await rowButton(t, "http - Copy", "Delete profile");

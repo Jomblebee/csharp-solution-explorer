@@ -75,7 +75,7 @@ export function addProjectEntry(
   projectGuid: string,
 ): string {
   const newline = slnText.includes("\r\n") ? "\r\n" : "\n";
-  const globalIndex = slnText.search(/^\s*Global\s*$/m);
+  const globalIndex = slnText.search(/^[ \t]*Global[ \t]*$/m);
 
   const projectBlock = `Project("${typeGuid}") = "${name}", "${relativePath}", "${projectGuid}"${newline}EndProject`;
 
@@ -87,15 +87,32 @@ export function addProjectEntry(
 }
 
 /**
+ * Where the line that ends the global section starts, with its indentation. Two searches one after the
+ * other, so that a section that is never closed does not make them backtrack.
+ */
+function globalSectionEnd(slnText: string, name: string, when: string): number | undefined {
+  const header = new RegExp(`GlobalSection\\(${name}\\)\\s*=\\s*${when}`, "i").exec(slnText);
+  if (!header) {
+    return undefined;
+  }
+  const end = /EndGlobalSection/gi;
+  end.lastIndex = header.index + header[0].length;
+  let at = end.exec(slnText)?.index;
+  while (at !== undefined && (slnText[at - 1] === " " || slnText[at - 1] === "\t")) {
+    at--;
+  }
+  return at;
+}
+
+/**
  * Adds lines at the end of the given global section, or creates the section at the end of `Global`.
  * Leaves the rest of the file, its indentation included, untouched.
  */
 function addToGlobalSection(slnText: string, name: string, when: string, lines: string[]): string {
   const newline = slnText.includes("\r\n") ? "\r\n" : "\n";
   const added = lines.map((line) => `\t\t${line}${newline}`).join("");
-  const section = new RegExp(`(GlobalSection\\(${name}\\)\\s*=\\s*${when}[\\s\\S]*?)([ \\t]*EndGlobalSection)`, "i").exec(slnText);
-  if (section) {
-    const at = section.index + section[1].length;
+  const at = globalSectionEnd(slnText, name, when);
+  if (at !== undefined) {
     return slnText.slice(0, at) + added + slnText.slice(at);
   }
 
@@ -142,10 +159,7 @@ export function addProjectConfigurationPlatforms(
  */
 export function removeNestedProjectRelation(slnText: string, childGuid: string): string {
   const newline = slnText.includes("\r\n") ? "\r\n" : "\n";
-  const nestedProjectsPattern = /GlobalSection\(NestedProjects\)\s*=\s*preSolution([\s\S]*?)EndGlobalSection/i;
-  const match = nestedProjectsPattern.exec(slnText);
-
-  if (!match) {
+  if (globalSectionEnd(slnText, "NestedProjects", "preSolution") === undefined) {
     return slnText;
   }
 

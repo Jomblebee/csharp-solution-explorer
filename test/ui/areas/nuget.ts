@@ -72,11 +72,12 @@ async function check(view: Webview, ...names: string[]): Promise<void> {
     const wrong = await view.evaluate<string>(
       `const rows = [...doc.querySelectorAll(".project label")];
        if (rows.length === 0) return null;
-       const row = rows.find((r) => r.querySelector("input").checked !== ${JSON.stringify(names)}.includes(r.textContent));
+       const row = rows.find((r) => r.querySelector("input").checked !== args[0].includes(r.textContent));
        return row ? row.textContent : "";`,
+      names,
     );
     if (wrong) {
-      await view.click("project", `return [...doc.querySelectorAll(".project label")].find((r) => r.textContent === "${wrong}");`);
+      await view.click("project", `return [...doc.querySelectorAll(".project label")].find((r) => r.textContent === args[0]);`, wrong);
     }
     return wrong === "";
   });
