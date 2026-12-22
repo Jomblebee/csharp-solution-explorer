@@ -14,6 +14,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   release.
 - **A debugger that cannot start says why.** An error message shows the reason, instead of the
   session ending silently.
+- **Deleting a project no longer deletes other projects with it.** Delete moved the project's whole
+  folder to the trash, even when it also held other projects, the solution or the Git repository,
+  for example with a `.csproj` next to the solution. In such a folder only the project file is now
+  moved to the trash, and the dialog names what else is there.
+- **Removing or moving a project keeps a `.slnx` valid.** Removing or deleting a project whose entry
+  has child elements, such as `<Build />` or `<Platform />`, left its closing tag behind, and `dotnet`
+  could no longer load the solution. Build dependencies of other projects on the removed project are
+  now removed too. Dragging a project to another solution folder keeps its child elements and
+  attributes. If the target folder is not found in the file, the project stays where it is instead of
+  disappearing from the solution.
 
 ## [0.19.0] - 2026-12-22
 

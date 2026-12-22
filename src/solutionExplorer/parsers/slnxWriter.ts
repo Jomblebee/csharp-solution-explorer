@@ -1,6 +1,8 @@
 const PATH_ATTR_PATTERN = /Path="([^"]*)"/i;
 const NAME_ATTR_PATTERN = /Name="([^"]*)"/i;
 const FOLDER_OPEN_TAG = /<Folder\b[^>]*>/gi;
+/** A comment, or a tag with its "/", name and attributes. A ">" in a quoted value does not end the tag. */
+const COMMENT_OR_TAG = /<!--[\s\S]*?(?:-->|$)|<(\/?)([\w:.-]+)((?:"[^"]*"|'[^']*'|[^"'>])*)>/g;
 
 function leadingIndent(line: string): string {
   return /^(\s*)/.exec(line)?.[1] ?? "";
@@ -90,16 +92,28 @@ export function addSlnxFolderEntry(slnxText: string, folderName: string, parentF
  */
 export function addSlnxProjectEntry(slnxText: string, projectPath: string, parentFolderName?: string): string {
   const newline = slnxText.includes("\r\n") ? "\r\n" : "\n";
-  const lines = slnxText.split(/\r\n|\n/);
-  const projectLine = (indent: string) => `${indent}<Project Path="${projectPath}" />`;
+  return insertProjectLines(slnxText, [`<Project Path="${projectPath}" />${newline}`], "", parentFolderName);
+}
+
+/** Inserts a project's lines (with their line endings, indented by `fromIndent`), see `addSlnxProjectEntry`. */
+function insertProjectLines(
+  slnxText: string,
+  block: string[],
+  fromIndent: string,
+  parentFolderName: string | undefined,
+): string {
+  const newline = slnxText.includes("\r\n") ? "\r\n" : "\n";
+  // Every line keeps its own ending, so a file with mixed line endings stays as it is.
+  const lines = slnxText.split(/(?<=\n)/);
+  const projectLines = (indent: string) => reindentBlock(block, fromIndent, indent);
 
   if (!parentFolderName) {
     const closeIdx = lines.findIndex((line) => line.includes("</Solution>"));
     if (closeIdx === -1) {
       return slnxText;
     }
-    lines.splice(closeIdx, 0, projectLine(`${leadingIndent(lines[closeIdx])}  `));
-    return lines.join(newline);
+    lines.splice(closeIdx, 0, ...projectLines(`${leadingIndent(lines[closeIdx])}  `));
+    return lines.join("");
   }
 
   const parentIdx = findFolderOpenLine(lines, `/${parentFolderName}/`.toLowerCase());
@@ -118,43 +132,100 @@ export function addSlnxProjectEntry(slnxText: string, projectPath: string, paren
       // Inline-empty parent (`<Folder Name="/x/"></Folder>`): expand it to hold the child.
       const parentLine = lines[parentIdx];
       const openTag = parentLine.slice(0, parentLine.indexOf(">") + 1);
-      lines.splice(parentIdx, 1, openTag, projectLine(`${parentIndent}  `), `${parentIndent}</Folder>`);
+      const ending = /\r?\n$/.exec(parentLine)?.[0] ?? "";
+      lines.splice(parentIdx, 1, openTag + newline, ...projectLines(`${parentIndent}  `), `${parentIndent}</Folder>${ending}`);
     } else {
-      lines.splice(i, 0, projectLine(`${parentIndent}  `));
+      lines.splice(i, 0, ...projectLines(`${parentIndent}  `));
     }
-    return lines.join(newline);
+    return lines.join("");
   }
 
   return slnxText;
 }
 
-/**
- * Removes the <Project Path="..."> line whose Path attribute matches projectPath
- * (case-insensitive). Preserves original line endings. No-op if path is not found.
- */
-export function removeSlnxProjectEntry(slnxText: string, projectPath: string): string {
-  const newline = slnxText.includes("\r\n") ? "\r\n" : "\n";
-  const lines = slnxText.split(/\r\n|\n/);
+/** The elements that name a project by its path, and the attribute that holds the path. */
+const PATH_ATTRIBUTE = { Project: "Path", BuildDependency: "Project" };
+type ProjectPathElement = keyof typeof PATH_ATTRIBUTE;
+
+/** The range of the first such element with this project path, from "<" to after its last ">". */
+function findElement(
+  slnxText: string,
+  elementName: ProjectPathElement,
+  projectPath: string,
+): { start: number; end: number } | undefined {
+  const pathPattern = new RegExp(`\\s${PATH_ATTRIBUTE[elementName]}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, "i");
   const normalizedTarget = projectPath.replace(/\\/g, "/").toLowerCase();
+  let start: number | undefined;
+  for (const match of slnxText.matchAll(COMMENT_OR_TAG)) {
+    const [tag, closing, name, attributes] = match;
+    if (name !== elementName) {
+      continue;
+    }
+    const end = match.index + tag.length;
+    if (start !== undefined) {
+      // These elements do not nest: anything but the closing tag means the element is never closed.
+      return closing ? { start, end } : undefined;
+    }
+    const path = pathPattern.exec(attributes);
+    if (closing || (path?.[1] ?? path?.[2])?.replace(/\\/g, "/").toLowerCase() !== normalizedTarget) {
+      continue;
+    }
+    if (attributes.endsWith("/")) {
+      return { start: match.index, end };
+    }
+    start = match.index;
+  }
+  return undefined;
+}
 
-  const result = lines.filter((line) => {
-    if (!line.includes("<Project")) {return true;}
-    const match = PATH_ATTR_PATTERN.exec(line);
-    if (!match) {return true;}
-    return match[1].replace(/\\/g, "/").toLowerCase() !== normalizedTarget;
-  });
-
-  return result.join(newline);
+/** Removes these elements completely, children included, with their lines when nothing else is on them. */
+function removeElements(slnxText: string, elementName: ProjectPathElement, projectPath: string): string {
+  let text = slnxText;
+  for (;;) {
+    const found = findElement(text, elementName, projectPath);
+    if (!found) {
+      return text;
+    }
+    let { start, end } = found;
+    const indent = /(?<=^|\n)[ \t]*$/.exec(text.slice(0, start));
+    const lineEnd = /^[ \t]*\r?\n/.exec(text.slice(end));
+    if (indent && lineEnd) {
+      start = indent.index;
+      end += lineEnd[0].length;
+    }
+    text = text.slice(0, start) + text.slice(end);
+  }
 }
 
 /**
- * Moves a project (by its `Path`) into the given target solution folder, or to the solution
- * root when `targetFolderName` is `null`. Implemented as a remove followed by a re-add, reusing
- * the existing single-line primitives. Preserves original line endings.
+ * Removes the complete `<Project Path="...">` element whose Path matches projectPath
+ * (case-insensitive) and, like `dotnet sln remove`, the `<BuildDependency>` elements of other projects
+ * that point to it: `dotnet` does not load a solution with a dependency on a missing project. All other
+ * text, line endings included, stays as it is. No-op if the path is not found or the element is never closed.
+ */
+export function removeSlnxProjectEntry(slnxText: string, projectPath: string): string {
+  const withoutProject = removeElements(slnxText, "Project", projectPath);
+  return withoutProject === slnxText ? slnxText : removeElements(withoutProject, "BuildDependency", projectPath);
+}
+
+/**
+ * Moves a project (by its `Path`) with its attributes and child elements into the given target
+ * solution folder, or to the solution root when `targetFolderName` is `null`. Preserves original
+ * line endings. No-op if the project or the target cannot be located.
  */
 export function moveSlnxProject(slnxText: string, projectPath: string, targetFolderName: string | null): string {
-  const withoutProject = removeSlnxProjectEntry(slnxText, projectPath);
-  return addSlnxProjectEntry(withoutProject, projectPath, targetFolderName ?? undefined);
+  const found = findElement(slnxText, "Project", projectPath);
+  if (!found) {
+    return slnxText;
+  }
+  const lineStart = slnxText.lastIndexOf("\n", found.start - 1) + 1;
+  const indent = /^[ \t]*/.exec(slnxText.slice(lineStart, found.start))![0];
+  const ending = /^[ \t]*(\r?\n)/.exec(slnxText.slice(found.end))?.[1] ?? (slnxText.includes("\r\n") ? "\r\n" : "\n");
+  const block = `${indent}${slnxText.slice(found.start, found.end)}${ending}`.split(/(?<=\n)/);
+
+  const withoutProject = removeElements(slnxText, "Project", projectPath);
+  const moved = insertProjectLines(withoutProject, block, indent, targetFolderName ?? undefined);
+  return moved === withoutProject ? slnxText : moved;
 }
 
 /**

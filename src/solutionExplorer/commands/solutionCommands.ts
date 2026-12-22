@@ -226,7 +226,7 @@ async function removeProjectFromSolution(item: ProjectTreeItem, provider: Soluti
   const solutionUri = item.info.solutionUri;
   const solutionDir = vscode.Uri.joinPath(solutionUri, "..");
   const relativePath = toPosixRelative(solutionDir.fsPath, item.info.uri.fsPath);
-  const slnText = new TextDecoder().decode(await vscode.workspace.fs.readFile(solutionUri));
+  const slnText = new TextDecoder("utf-8", { ignoreBOM: true }).decode(await vscode.workspace.fs.readFile(solutionUri));
 
   let newSlnText: string;
   if (solutionUri.fsPath.toLowerCase().endsWith(".slnx")) {

@@ -117,7 +117,7 @@ export class SolutionTreeDragAndDropController
       return;
     }
 
-    let slnText = new TextDecoder().decode(await vscode.workspace.fs.readFile(solutionUri));
+    let slnText = new TextDecoder("utf-8", { ignoreBOM: true }).decode(await vscode.workspace.fs.readFile(solutionUri));
     let changed = false;
 
     for (const item of movable) {

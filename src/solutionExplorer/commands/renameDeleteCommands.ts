@@ -13,6 +13,7 @@ import {
 import { FileTreeItem, ProjectTreeItem, SolutionFolderTreeItem } from "../tree/treeItems.js";
 import { ProjectInfo, SolutionFolderInfo } from "../types.js";
 import { errorMessage, ExistingItemTarget, isExistingItemTarget, toPosixRelative } from "../commandUtils.js";
+import { checkProjectFolder, ownsWholeFolder, projectDeleteMessage } from "../projectFolderCheck.js";
 import { findTypeDeclaration, isCsharpTypeName } from "./typeDeclaration.js";
 
 function getEntryUri(item: ExistingItemTarget): vscode.Uri {
@@ -274,6 +275,13 @@ export async function deleteItem(item: unknown, provider: SolutionTreeDataProvid
     return;
   }
 
+  if (item instanceof ProjectTreeItem) {
+    if (await deleteProject(item.info)) {
+      provider.refresh();
+    }
+    return;
+  }
+
   const itemName = getDisplayName(item);
   const message =
     item instanceof SolutionFolderTreeItem
@@ -285,9 +293,7 @@ export async function deleteItem(item: unknown, provider: SolutionTreeDataProvid
     return;
   }
 
-  if (item instanceof ProjectTreeItem) {
-    await deleteProject(item.info);
-  } else if (item instanceof SolutionFolderTreeItem) {
+  if (item instanceof SolutionFolderTreeItem) {
     await deleteSolutionFolder(item.info);
   } else {
     await vscode.workspace.fs.delete(getEntryUri(item), { recursive: true, useTrash: true });
@@ -296,13 +302,25 @@ export async function deleteItem(item: unknown, provider: SolutionTreeDataProvid
   provider.refresh();
 }
 
-async function deleteProject(info: ProjectInfo): Promise<void> {
-  await vscode.workspace.fs.delete(info.rootDir, { recursive: true, useTrash: true });
+/** Deletes the project's folder, or only the project file when the folder is shared. False when cancelled. */
+async function deleteProject(info: ProjectInfo): Promise<boolean> {
+  const workspaceFolders = (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
+  const check = await checkProjectFolder(info.uri.fsPath, workspaceFolders);
+  const message = projectDeleteMessage(info.name, info.uri.fsPath, check);
+  if ((await vscode.window.showWarningMessage(message, { modal: true }, "Delete")) !== "Delete") {
+    return false;
+  }
+
+  if (ownsWholeFolder(check)) {
+    await vscode.workspace.fs.delete(info.rootDir, { recursive: true, useTrash: true });
+  } else {
+    await vscode.workspace.fs.delete(info.uri, { useTrash: true });
+  }
 
   if (info.solutionUri) {
     const solutionDir = vscode.Uri.joinPath(info.solutionUri, "..");
     const relativePath = toPosixRelative(solutionDir.fsPath, info.uri.fsPath);
-    const slnText = new TextDecoder().decode(await vscode.workspace.fs.readFile(info.solutionUri));
+    const slnText = new TextDecoder("utf-8", { ignoreBOM: true }).decode(await vscode.workspace.fs.readFile(info.solutionUri));
 
     try {
       let newSlnText: string;
@@ -312,7 +330,7 @@ async function deleteProject(info: ProjectInfo): Promise<void> {
         const guid = parseSolutionFile(slnText).find(
           (ref) => ref.relativePath.toLowerCase() === relativePath.toLowerCase(),
         )?.projectGuid;
-        if (!guid) {return;}
+        if (!guid) {return true;}
         newSlnText = removeProjectEntry(slnText, guid);
       }
       await vscode.workspace.fs.writeFile(info.solutionUri, new TextEncoder().encode(newSlnText));
@@ -323,4 +341,5 @@ async function deleteProject(info: ProjectInfo): Promise<void> {
       );
     }
   }
+  return true;
 }
