@@ -59,7 +59,7 @@ async function newSolutionFolder(item: unknown, provider: SolutionTreeDataProvid
   const original = new TextDecoder().decode(await vscode.workspace.fs.readFile(solutionUri));
   let updated: string;
   if (solutionUri.fsPath.toLowerCase().endsWith(".slnx")) {
-    // For .slnx, solution folders are identified by name; parentFolderGuid carries the parent's name.
+    // For .slnx, solution folders are identified by their path; parentFolderGuid carries the parent's.
     updated = addSlnxFolderEntry(original, name, parentFolderGuid);
   } else {
     const newGuid = generateSlnGuid();
@@ -75,7 +75,7 @@ async function newSolutionFolder(item: unknown, provider: SolutionTreeDataProvid
 
 interface SolutionTarget {
   solutionUri: vscode.Uri;
-  /** For .sln the parent solution folder's GUID; for .slnx the parent folder's name. Undefined at root. */
+  /** For .sln the parent solution folder's GUID; for .slnx its full path. Undefined at root. */
   parentFolder: string | undefined;
 }
 

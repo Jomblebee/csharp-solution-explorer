@@ -283,6 +283,56 @@ describe("parseSlnxFile", () => {
   });
 });
 
+describe("parseSlnxFile folder identity", () => {
+  /** Every folder's guid in tree order. */
+  function guids(nodes: SolutionTreeNode[]): string[] {
+    return nodes.flatMap((node) => (node.kind === "solutionFolder" ? [node.guid, ...guids(node.children)] : []));
+  }
+
+  it("is the full path, so folders with the same last segment differ", () => {
+    const slnx = '<Solution><Folder Name="/a/core/" /><Folder Name="/b/core/" /><Folder Name="/b/" /></Solution>';
+
+    assert.deepEqual(guids(parseSlnxFile(slnx)), ["a", "a/core", "b", "b/core"]);
+  });
+
+  it("is the full path for folders nested as XML too", () => {
+    const slnx = '<Solution><Folder Name="/a/"><Folder Name="/core/"><Folder Name="/x/y/" /></Folder></Folder></Solution>';
+
+    assert.deepEqual(guids(parseSlnxFile(slnx)), ["a", "a/core", "a/core/x", "a/core/x/y"]);
+  });
+
+  it("ignores letter case when folders share a parent, like dotnet", () => {
+    assert.deepEqual(guids(parseSlnxFile('<Solution><Folder Name="/src/a/" /><Folder Name="/Src/b/" /></Solution>')), [
+      "src",
+      "src/a",
+      "src/b",
+    ]);
+  });
+});
+
+describe("parseSlnxFile reads the markup as XML", () => {
+  it("skips projects and folders inside comments", () => {
+    const slnx = `<Solution>
+  <!-- <Project Path="Old/Old.csproj" /> -->
+  <!--
+  <Folder Name="/old/">
+    <Project Path="Old/Old2.csproj" />
+  -->
+  <Project Path="App/App.csproj" />
+</Solution>`;
+
+    assert.deepEqual(parseSlnxFile(slnx).map((node) => node.name), ["App"]);
+  });
+
+  it("reads single quotes, a > in a value and escaped characters", () => {
+    const slnx = `<Solution><Folder Name='/R&amp;D/'><Project DisplayName="a > b" Path='R&amp;D/App.csproj' /></Folder></Solution>`;
+    const folder = parseSlnxFile(slnx)[0] as SolutionFolderNode;
+
+    assert.equal(folder.name, "R&D");
+    assert.equal((folder.children[0] as ProjectNode).relativePath, "R&D/App.csproj");
+  });
+});
+
 describe("nestPathBasedFolders", () => {
   function folder(name: string, children: SolutionTreeNode[] = []): SolutionFolderNode {
     return { kind: "solutionFolder", guid: name, name, children };

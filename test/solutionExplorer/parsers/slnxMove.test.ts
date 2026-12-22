@@ -5,6 +5,7 @@ import { parseSlnxFile } from "../../../src/solutionExplorer/parsers/slnxParser.
 import { SolutionTreeNode } from "../../../src/solutionExplorer/parsers/slnParser.js";
 
 /**
+ * Nested as XML, like earlier versions of this extension wrote it (`dotnet` ignores FolderB).
  * App at root; FolderA holds Library and a nested FolderB; FolderB holds Nested.
  *   <Solution>
  *     <Project Path="App/App.csproj" />
@@ -65,7 +66,7 @@ describe("moveSlnxProject", () => {
   });
 
   it("moves a project from one folder into a deeper folder", () => {
-    const result = moveSlnxProject(sampleSlnx(), "Library/Library.csproj", "FolderB");
+    const result = moveSlnxProject(sampleSlnx(), "Library/Library.csproj", "FolderA/FolderB");
     const tree = parseSlnxFile(result);
     assert.equal(projectPaths(findFolder(tree, "FolderB")!.children).includes("Library/Library.csproj"), true);
   });
@@ -127,7 +128,7 @@ describe("moveSlnxProject keeps the project's element", () => {
 
 describe("moveSlnxFolder", () => {
   it("moves a non-empty folder (with its subtree) to the solution root", () => {
-    const result = moveSlnxFolder(sampleSlnx(), "FolderB", new Set(), null);
+    const result = moveSlnxFolder(sampleSlnx(), "FolderA/FolderB", null);
     const tree = parseSlnxFile(result);
     const folderB = findFolder(tree, "FolderB")!;
     // FolderB now sits at the root and still carries its Nested project.
@@ -139,20 +140,20 @@ describe("moveSlnxFolder", () => {
 
   it("throws when moving a folder into itself", () => {
     assert.throws(
-      () => moveSlnxFolder(sampleSlnx(), "FolderA", new Set(["FolderB"]), "FolderA"),
+      () => moveSlnxFolder(sampleSlnx(), "FolderA", "FolderA"),
       /itself or one of its descendants/,
     );
   });
 
   it("throws when moving a folder into one of its descendants", () => {
     assert.throws(
-      () => moveSlnxFolder(sampleSlnx(), "FolderA", new Set(["FolderB"]), "FolderB"),
+      () => moveSlnxFolder(sampleSlnx(), "FolderA", "FolderA/FolderB"),
       /itself or one of its descendants/,
     );
   });
 
   it("preserves CRLF line endings", () => {
-    const result = moveSlnxFolder(sampleSlnx("\r\n"), "FolderB", new Set(), null);
+    const result = moveSlnxFolder(sampleSlnx("\r\n"), "FolderA/FolderB", null);
     assert.equal(result.includes("\r\n"), true);
     assert.equal(/[^\r]\n/.test(result), false);
   });

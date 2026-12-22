@@ -244,7 +244,7 @@ describe("removeSlnxFolderEntry", () => {
       '  <Project Path="Root/Root.csproj" />',
       "</Solution>",
     ].join("\n");
-    const result = removeSlnxFolderEntry(nested, "Inner");
+    const result = removeSlnxFolderEntry(nested, "Outer/Inner");
 
     assert.ok(!result.includes("/Inner/"));
     assert.ok(!result.includes("Deep/Deep.csproj"));

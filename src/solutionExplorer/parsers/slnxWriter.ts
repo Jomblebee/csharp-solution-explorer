@@ -1,179 +1,256 @@
-const PATH_ATTR_PATTERN = /Path="([^"]*)"/i;
-const NAME_ATTR_PATTERN = /Name="([^"]*)"/i;
-const FOLDER_OPEN_TAG = /<Folder\b[^>]*>/gi;
-/** A comment, or a tag with its "/", name and attributes. A ">" in a quoted value does not end the tag. */
-const COMMENT_OR_TAG = /<!--[\s\S]*?(?:-->|$)|<(\/?)([\w:.-]+)((?:"[^"]*"|'[^']*'|[^"'>])*)>/g;
+import {
+  escapeSlnxAttribute,
+  joinFolderPath,
+  slnxAttribute,
+  slnxTags,
+  stripFolderSlashes,
+  type SlnxAttribute,
+} from "./slnxElements.js";
+import { applyEdits, detectNewline, leadingIndent, type TextRange } from "./xmlTextLines.js";
 
-function leadingIndent(line: string): string {
-  return /^(\s*)/.exec(line)?.[1] ?? "";
+// Solution folders are identified by their full path without the outer slashes ("src/core"), compared
+// like `dotnet` does, ignoring case. A .slnx has a flat list of folders and the nesting is in their names.
+
+/** `<Solution>` (its path is empty) or a `<Folder>`, from "<" to after its last ">". */
+interface Container extends TextRange {
+  path: string;
+  name: SlnxAttribute | undefined;
+  /** Where the content starts and ends. Both are `end` when the element is self-closing. */
+  contentStart: number;
+  contentEnd: number;
+  parent: Container | undefined;
 }
 
-/** Net change in folder nesting depth contributed by a line, counting every tag it contains.
- * Self-closing folders and inline open/close pairs net to zero. */
-function netFolderDepth(line: string): number {
-  let opens = 0;
-  for (const match of line.matchAll(FOLDER_OPEN_TAG)) {
-    if (!match[0].replace(/\s+/g, "").endsWith("/>")) {
-      opens++;
+/** An element cut out of the text: its complete lines, and the indentation of the first one. */
+interface Block {
+  text: string;
+  indent: string;
+}
+
+/** The solution element and its folders in order. Nothing when an element is never closed. */
+function scanContainers(slnxText: string): { solution?: Container; folders: Container[] } {
+  const containers: Container[] = [];
+  const open: Container[] = [];
+  for (const tag of slnxTags(slnxText)) {
+    if (tag.name !== "Folder" && tag.name !== "Solution") {
+      continue;
+    }
+    if (tag.closing) {
+      const closed = open.pop();
+      if (closed) {
+        closed.contentEnd = tag.start;
+        closed.end = tag.end;
+      }
+      continue;
+    }
+    const parent = open.at(-1);
+    const name = tag.name === "Folder" ? slnxAttribute(tag, "Name") : undefined;
+    const path = joinFolderPath(parent?.path ?? "", stripFolderSlashes(name?.value ?? ""));
+    const container = { path, name, start: tag.start, contentStart: tag.end, contentEnd: tag.end, end: tag.end, parent };
+    containers.push(container);
+    if (!tag.selfClosing) {
+      open.push(container);
     }
   }
-  const closes = (line.match(/<\/Folder>/gi) ?? []).length;
-  return opens - closes;
+  const [solution, ...folders] = containers;
+  return open.length > 0 ? { folders: [] } : { solution, folders };
 }
 
-/** Finds the line index of the (non-self-closing) `<Folder>` open tag whose Name is `/name/`. */
-function findFolderOpenLine(lines: string[], normalizedName: string): number {
-  return lines.findIndex((line) => {
-    for (const match of line.matchAll(FOLDER_OPEN_TAG)) {
-      if (match[0].replace(/\s+/g, "").endsWith("/>")) {
-        continue;
-      }
-      if (NAME_ATTR_PATTERN.exec(match[0])?.[1].toLowerCase() === normalizedName) {
-        return true;
-      }
-    }
-    return false;
-  });
+function isSameFolder(path: string, other: string): boolean {
+  return path.toLowerCase() === other.toLowerCase();
+}
+
+function isInFolder(path: string, folder: string): boolean {
+  return `${path}/`.toLowerCase().startsWith(`${folder}/`.toLowerCase());
+}
+
+/** True for a folder that has no element of its own too, when a folder below it has one. */
+function hasFolder(slnxText: string, path: string): boolean {
+  return scanContainers(slnxText).folders.some((folder) => isInFolder(folder.path, path));
+}
+
+/** `dotnet` does not load a solution with the same folder twice. */
+function folderExists(path: string): Error {
+  return new Error(`The solution already has a folder '${path}'.`);
+}
+
+function folderElement(path: string): string {
+  return `<Folder Name="/${escapeSlnxAttribute(path)}/"></Folder>`;
+}
+
+/** The indentation of the line that contains `offset`. */
+function indentAt(slnxText: string, offset: number): string {
+  return leadingIndent(slnxText.slice(slnxText.lastIndexOf("\n", offset - 1) + 1));
+}
+
+/** The block with another indentation. Every line keeps its own ending. */
+function reindent(block: Block, indent: string): string {
+  return block.text
+    .split(/(?<=\n)/)
+    .map((line) => (line.startsWith(block.indent) ? indent + line.slice(block.indent.length) : line))
+    .join("");
+}
+
+/** The element in this range as a block, for inserting it somewhere else. */
+function blockAt(slnxText: string, { start, end }: TextRange): Block {
+  const indent = indentAt(slnxText, start);
+  const ending = /^[ \t]*(\r?\n)/.exec(slnxText.slice(end))?.[1] ?? detectNewline(slnxText);
+  return { text: indent + slnxText.slice(start, end) + ending, indent };
+}
+
+/** Removes the range, with its lines when nothing else is on them. */
+function removeRange(slnxText: string, { start, end }: TextRange): string {
+  const indent = /(?<=^|\n)[ \t]*$/.exec(slnxText.slice(0, start));
+  const lineEnd = /^[ \t]*\r?\n/.exec(slnxText.slice(end));
+  return indent && lineEnd
+    ? slnxText.slice(0, indent.index) + slnxText.slice(end + lineEnd[0].length)
+    : slnxText.slice(0, start) + slnxText.slice(end);
+}
+
+/** Inserts the block as the last child of the element, which gets lines of its own when it has none. */
+function insertInto(slnxText: string, container: Container, block: Block): string {
+  const newline = detectNewline(slnxText);
+  const indent = indentAt(slnxText, container.start);
+  const childIndent = indent + (/\n([ \t]+)</.exec(slnxText)?.[1] ?? "  ");
+  const children = reindent(block, childIndent);
+
+  const lineStart = slnxText.lastIndexOf("\n", container.contentEnd - 1) + 1;
+  if (lineStart > container.contentStart && slnxText.slice(lineStart, container.contentEnd).trim() === "") {
+    return slnxText.slice(0, lineStart) + children + slnxText.slice(lineStart);
+  }
+
+  let openTag = slnxText.slice(container.start, container.contentStart);
+  let closeTag = slnxText.slice(container.contentEnd, container.end);
+  if (!closeTag) {
+    openTag = openTag.replace(/\s*\/>$/, ">");
+    closeTag = container.parent ? "</Folder>" : "</Solution>";
+  }
+  let content = slnxText.slice(container.contentStart, container.contentEnd).trimEnd();
+  if (content && !content.includes("\n")) {
+    content = newline + childIndent + content.trim();
+  }
+  return slnxText.slice(0, container.start) + openTag + content + newline + children + indent + closeTag + slnxText.slice(container.end);
+}
+
+/** Inserts the block on the lines after the element. */
+function insertAfter(slnxText: string, element: Container, block: Block): string {
+  const lines = reindent(block, indentAt(slnxText, element.start));
+  // A comment behind the element stays with it.
+  const lineEnd = /^(?:[ \t]|<!--.*?-->)*\r?\n/.exec(slnxText.slice(element.end));
+  const at = element.end + (lineEnd?.[0].length ?? 0);
+  return slnxText.slice(0, at) + (lineEnd ? lines : detectNewline(slnxText) + lines.trimEnd()) + slnxText.slice(at);
 }
 
 /**
- * Inserts a new (empty) solution folder into a .slnx file. Empty folders are written as an
- * open/close pair (`<Folder Name="/x/"></Folder>`) rather than self-closing, since the parser
- * only treats non-self-closing folders as nodes. When `parentFolderName` is given, the folder is
- * nested inside that parent (matched by its `/Name/`); an inline-empty parent is expanded across
- * lines to receive the child. Otherwise the folder is added at the solution root, before
- * `</Solution>`. Preserves original line endings. No-op if the insertion point cannot be located.
+ * Rewrites folders nested as XML elements, which earlier versions of this extension wrote, as the flat
+ * list `dotnet` reads. It ignores the nested ones, so their projects were missing from the solution.
+ * A text without such folders stays as it is.
  */
-export function addSlnxFolderEntry(slnxText: string, folderName: string, parentFolderName?: string): string {
-  const newline = slnxText.includes("\r\n") ? "\r\n" : "\n";
-  const lines = slnxText.split(/\r\n|\n/);
-  const folderLine = (indent: string) => `${indent}<Folder Name="/${folderName}/"></Folder>`;
-
-  if (!parentFolderName) {
-    const closeIdx = lines.findIndex((line) => line.includes("</Solution>"));
-    if (closeIdx === -1) {
-      return slnxText;
+function flattenFolders(slnxText: string): string {
+  let text = slnxText;
+  for (;;) {
+    // From the last to the first, so that they end up behind their parent in the same order.
+    const nested = scanContainers(text).folders.filter((folder) => folder.parent?.parent && !folder.parent.parent.parent).at(-1);
+    if (!nested?.parent) {
+      return text;
     }
-    lines.splice(closeIdx, 0, folderLine(`${leadingIndent(lines[closeIdx])}  `));
-    return lines.join(newline);
+    text = moveBehindParent(text, nested, nested.parent.start);
+  }
+}
+
+function moveBehindParent(slnxText: string, nested: Container, parentStart: number): string {
+  const rest = removeRange(slnxText, nested);
+  let { text, indent } = blockAt(slnxText, nested);
+  // A project can be there a second time, added again because `dotnet` did not see the nested one.
+  for (const tag of slnxTags(text)) {
+    const path = tag.name === "Project" ? slnxAttribute(tag, "Path")?.value : undefined;
+    if (path !== undefined && findElement(rest, "Project", path)) {
+      text = removeElements(text, "Project", path);
+    }
   }
 
-  const parentIdx = findFolderOpenLine(lines, `/${parentFolderName}/`.toLowerCase());
-  if (parentIdx === -1) {
-    return slnxText;
+  const { folders } = scanContainers(rest);
+  const same = folders.find((folder) => !folder.parent?.parent && isSameFolder(folder.path, nested.path));
+  const [element] = scanContainers(`<Solution>${text}</Solution>`).folders;
+  const offset = "<Solution>".length;
+  if (same) {
+    const content = text.slice(element.contentStart - offset, element.contentEnd - offset).replace(/^[ \t]*\r?\n/, "").trimEnd();
+    return content ? insertInto(rest, same, { text: content + detectNewline(rest), indent: leadingIndent(content) }) : rest;
   }
-
-  const parentIndent = leadingIndent(lines[parentIdx]);
-  let depth = 0;
-  for (let i = parentIdx; i < lines.length; i++) {
-    depth += netFolderDepth(lines[i]);
-    if (depth !== 0) {
-      continue;
-    }
-    if (i === parentIdx) {
-      // Inline-empty parent (`<Folder Name="/x/"></Folder>`): expand it to hold the child.
-      const parentLine = lines[parentIdx];
-      const openTag = parentLine.slice(0, parentLine.indexOf(">") + 1);
-      lines.splice(parentIdx, 1, openTag, folderLine(`${parentIndent}  `), `${parentIndent}</Folder>`);
-    } else {
-      lines.splice(i, 0, folderLine(`${parentIndent}  `));
-    }
-    return lines.join(newline);
-  }
-
-  return slnxText;
+  // Without a name the path is the parent's, which is handled above.
+  const { start, end } = element.name!;
+  text = `${text.slice(0, start - offset)}/${escapeSlnxAttribute(nested.path)}/${text.slice(end - offset)}`;
+  return insertAfter(rest, folders.find((folder) => folder.start === parentStart)!, { text, indent });
 }
 
 /**
- * Inserts a new `<Project Path="..." />` element into a .slnx file. When `parentFolderName` is given
- * the project is nested inside that solution folder (matched by its `/Name/`); an inline-empty parent
- * is expanded across lines to receive the child. Otherwise the project is added at the solution root,
- * before `</Solution>`. Preserves original line endings. No-op if the insertion point cannot be located.
+ * Adds an empty solution folder below `parentPath`, or at the solution root. Throws when it exists.
+ * No-op if the parent is not found.
  */
-export function addSlnxProjectEntry(slnxText: string, projectPath: string, parentFolderName?: string): string {
-  const newline = slnxText.includes("\r\n") ? "\r\n" : "\n";
-  return insertProjectLines(slnxText, [`<Project Path="${projectPath}" />${newline}`], "", parentFolderName);
-}
-
-/** Inserts a project's lines (with their line endings, indented by `fromIndent`), see `addSlnxProjectEntry`. */
-function insertProjectLines(
-  slnxText: string,
-  block: string[],
-  fromIndent: string,
-  parentFolderName: string | undefined,
-): string {
-  const newline = slnxText.includes("\r\n") ? "\r\n" : "\n";
-  // Every line keeps its own ending, so a file with mixed line endings stays as it is.
-  const lines = slnxText.split(/(?<=\n)/);
-  const projectLines = (indent: string) => reindentBlock(block, fromIndent, indent);
-
-  if (!parentFolderName) {
-    const closeIdx = lines.findIndex((line) => line.includes("</Solution>"));
-    if (closeIdx === -1) {
-      return slnxText;
-    }
-    lines.splice(closeIdx, 0, ...projectLines(`${leadingIndent(lines[closeIdx])}  `));
-    return lines.join("");
-  }
-
-  const parentIdx = findFolderOpenLine(lines, `/${parentFolderName}/`.toLowerCase());
-  if (parentIdx === -1) {
+export function addSlnxFolderEntry(slnxText: string, folderName: string, parentPath = ""): string {
+  const text = flattenFolders(slnxText);
+  const { solution, folders } = scanContainers(text);
+  if (!solution || (parentPath && !hasFolder(text, parentPath))) {
     return slnxText;
   }
-
-  const parentIndent = leadingIndent(lines[parentIdx]);
-  let depth = 0;
-  for (let i = parentIdx; i < lines.length; i++) {
-    depth += netFolderDepth(lines[i]);
-    if (depth !== 0) {
-      continue;
-    }
-    if (i === parentIdx) {
-      // Inline-empty parent (`<Folder Name="/x/"></Folder>`): expand it to hold the child.
-      const parentLine = lines[parentIdx];
-      const openTag = parentLine.slice(0, parentLine.indexOf(">") + 1);
-      const ending = /\r?\n$/.exec(parentLine)?.[0] ?? "";
-      lines.splice(parentIdx, 1, openTag + newline, ...projectLines(`${parentIndent}  `), `${parentIndent}</Folder>${ending}`);
-    } else {
-      lines.splice(i, 0, ...projectLines(`${parentIndent}  `));
-    }
-    return lines.join("");
+  const path = joinFolderPath(parentPath, folderName);
+  // A folder that exists only in the paths of its subfolders can still get an element.
+  if (folders.some((folder) => isSameFolder(folder.path, path))) {
+    throw folderExists(path);
   }
+  return insertInto(text, solution, { text: folderElement(path) + detectNewline(text), indent: "" });
+}
 
-  return slnxText;
+/**
+ * Adds a `<Project Path="..." />` element to the solution folder `parentPath`, or to the solution root.
+ * No-op if the folder is not found.
+ */
+export function addSlnxProjectEntry(slnxText: string, projectPath: string, parentPath?: string): string {
+  const text = `<Project Path="${escapeSlnxAttribute(projectPath)}" />${detectNewline(slnxText)}`;
+  return insertProject(slnxText, { text, indent: "" }, parentPath);
+}
+
+function insertProject(slnxText: string, project: Block, parentPath: string | undefined): string {
+  const text = parentPath ? flattenFolders(slnxText) : slnxText;
+  const { solution, folders } = scanContainers(text);
+  const parent = parentPath ? folders.find((folder) => isSameFolder(folder.path, parentPath)) : solution;
+  if (parent) {
+    return insertInto(text, parent, project);
+  }
+  if (!solution || !parentPath || !hasFolder(text, parentPath)) {
+    return slnxText;
+  }
+  // The folder exists only in the paths of its subfolders, and needs an element to hold the project.
+  const folder = { text: folderElement(parentPath) + detectNewline(text), indent: "" };
+  return insertProject(insertInto(text, solution, folder), project, parentPath);
 }
 
 /** The elements that name a project by its path, and the attribute that holds the path. */
 const PATH_ATTRIBUTE = { Project: "Path", BuildDependency: "Project" };
 type ProjectPathElement = keyof typeof PATH_ATTRIBUTE;
 
+function isSameProject(path: string | undefined, other: string): boolean {
+  return path?.replace(/\\/g, "/").toLowerCase() === other.replace(/\\/g, "/").toLowerCase();
+}
+
 /** The range of the first such element with this project path, from "<" to after its last ">". */
-function findElement(
-  slnxText: string,
-  elementName: ProjectPathElement,
-  projectPath: string,
-): { start: number; end: number } | undefined {
-  const pathPattern = new RegExp(`\\s${PATH_ATTRIBUTE[elementName]}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, "i");
-  const normalizedTarget = projectPath.replace(/\\/g, "/").toLowerCase();
+function findElement(slnxText: string, elementName: ProjectPathElement, projectPath: string): TextRange | undefined {
   let start: number | undefined;
-  for (const match of slnxText.matchAll(COMMENT_OR_TAG)) {
-    const [tag, closing, name, attributes] = match;
-    if (name !== elementName) {
+  for (const tag of slnxTags(slnxText)) {
+    if (tag.name !== elementName) {
       continue;
     }
-    const end = match.index + tag.length;
     if (start !== undefined) {
       // These elements do not nest: anything but the closing tag means the element is never closed.
-      return closing ? { start, end } : undefined;
+      return tag.closing ? { start, end: tag.end } : undefined;
     }
-    const path = pathPattern.exec(attributes);
-    if (closing || (path?.[1] ?? path?.[2])?.replace(/\\/g, "/").toLowerCase() !== normalizedTarget) {
+    if (tag.closing || !isSameProject(slnxAttribute(tag, PATH_ATTRIBUTE[elementName])?.value, projectPath)) {
       continue;
     }
-    if (attributes.endsWith("/")) {
-      return { start: match.index, end };
+    if (tag.selfClosing) {
+      return { start: tag.start, end: tag.end };
     }
-    start = match.index;
+    start = tag.start;
   }
   return undefined;
 }
@@ -186,14 +263,7 @@ function removeElements(slnxText: string, elementName: ProjectPathElement, proje
     if (!found) {
       return text;
     }
-    let { start, end } = found;
-    const indent = /(?<=^|\n)[ \t]*$/.exec(text.slice(0, start));
-    const lineEnd = /^[ \t]*\r?\n/.exec(text.slice(end));
-    if (indent && lineEnd) {
-      start = indent.index;
-      end += lineEnd[0].length;
-    }
-    text = text.slice(0, start) + text.slice(end);
+    text = removeRange(text, found);
   }
 }
 
@@ -209,194 +279,97 @@ export function removeSlnxProjectEntry(slnxText: string, projectPath: string): s
 }
 
 /**
- * Moves a project (by its `Path`) with its attributes and child elements into the given target
- * solution folder, or to the solution root when `targetFolderName` is `null`. Preserves original
- * line endings. No-op if the project or the target cannot be located.
+ * Moves a project (by its `Path`) with its attributes and child elements into the solution folder
+ * `targetPath`, or to the solution root when it is `null`. No-op if the project or the target is not found.
  */
-export function moveSlnxProject(slnxText: string, projectPath: string, targetFolderName: string | null): string {
+export function moveSlnxProject(slnxText: string, projectPath: string, targetPath: string | null): string {
   const found = findElement(slnxText, "Project", projectPath);
   if (!found) {
     return slnxText;
   }
-  const lineStart = slnxText.lastIndexOf("\n", found.start - 1) + 1;
-  const indent = /^[ \t]*/.exec(slnxText.slice(lineStart, found.start))![0];
-  const ending = /^[ \t]*(\r?\n)/.exec(slnxText.slice(found.end))?.[1] ?? (slnxText.includes("\r\n") ? "\r\n" : "\n");
-  const block = `${indent}${slnxText.slice(found.start, found.end)}${ending}`.split(/(?<=\n)/);
-
   const withoutProject = removeElements(slnxText, "Project", projectPath);
-  const moved = insertProjectLines(withoutProject, block, indent, targetFolderName ?? undefined);
+  const moved = insertProject(withoutProject, blockAt(slnxText, found), targetPath ?? undefined);
   return moved === withoutProject ? slnxText : moved;
 }
 
 /**
- * Moves a solution folder (by name) — together with its entire `<Folder>...</Folder>` subtree —
- * into the given target solution folder, or to the solution root when `targetFolderName` is `null`.
- * `descendantNames` are the names of the folder's descendant solution folders, used to reject moves
- * that would create a cycle (target is the folder itself or one of its descendants). Preserves
- * original line endings. No-op if the folder or the target insertion point cannot be located.
+ * Moves a solution folder with its subfolders into the folder `targetPath`, or to the solution root when
+ * it is `null`, by changing their paths. Throws when the target is the folder itself or below it, or has
+ * a folder with this name. No-op if the folder or the target is not found.
  */
-export function moveSlnxFolder(
-  slnxText: string,
-  folderName: string,
-  descendantNames: Set<string>,
-  targetFolderName: string | null,
-): string {
-  if (targetFolderName !== null && (targetFolderName === folderName || descendantNames.has(targetFolderName))) {
+export function moveSlnxFolder(slnxText: string, folderPath: string, targetPath: string | null): string {
+  if (targetPath !== null && isInFolder(targetPath, folderPath)) {
     throw new Error("Cannot move a solution folder into itself or one of its descendants.");
   }
-
-  const newline = slnxText.includes("\r\n") ? "\r\n" : "\n";
-  const lines = slnxText.split(/\r\n|\n/);
-
-  const startIdx = findFolderOpenLine(lines, `/${folderName}/`.toLowerCase());
-  if (startIdx === -1) {
+  if (targetPath !== null && !hasFolder(slnxText, targetPath)) {
     return slnxText;
   }
+  return changeFolderPath(slnxText, folderPath, joinFolderPath(targetPath ?? "", folderPath.split("/").at(-1)!));
+}
 
-  // Determine the block's extent: the line where folder depth returns to 0 is the matching close.
-  let depth = 0;
-  let endIdx = -1;
-  for (let i = startIdx; i < lines.length; i++) {
-    depth += netFolderDepth(lines[i]);
-    if (depth === 0) {
-      endIdx = i;
+/**
+ * Renames the solution folder with this path, which changes the paths of its subfolders too. Throws when
+ * the new name is taken. No-op if the folder is not found.
+ */
+export function renameSlnxFolderEntry(slnxText: string, folderPath: string, newFolderName: string): string {
+  const parentPath = folderPath.split("/").slice(0, -1).join("/");
+  return changeFolderPath(slnxText, folderPath, joinFolderPath(parentPath, newFolderName));
+}
+
+function changeFolderPath(slnxText: string, oldPath: string, newPath: string): string {
+  if (oldPath === newPath || !hasFolder(slnxText, oldPath)) {
+    return slnxText;
+  }
+  const text = flattenFolders(slnxText);
+  if (!isSameFolder(oldPath, newPath) && hasFolder(text, newPath)) {
+    throw folderExists(newPath);
+  }
+  const edits = scanContainers(text)
+    .folders.filter((folder) => folder.name && isInFolder(folder.path, oldPath))
+    .map(({ path, name }) => ({
+      range: name!,
+      replacement: `/${escapeSlnxAttribute(newPath + path.slice(oldPath.length))}/`,
+    }));
+  return applyEdits(text, edits);
+}
+
+/**
+ * Removes a solution folder with its subfolders and projects, and the `<BuildDependency>` elements that
+ * point to one of these projects. No-op if the folder is not found.
+ */
+export function removeSlnxFolderEntry(slnxText: string, folderPath: string): string {
+  if (!hasFolder(slnxText, folderPath)) {
+    return slnxText;
+  }
+  let text = flattenFolders(slnxText);
+  const projects: string[] = [];
+  for (;;) {
+    const folder = scanContainers(text).folders.find(({ path }) => isInFolder(path, folderPath));
+    if (!folder) {
       break;
     }
-  }
-  if (endIdx === -1) {
-    return slnxText;
-  }
-
-  const block = lines.slice(startIdx, endIdx + 1);
-  const remaining = [...lines.slice(0, startIdx), ...lines.slice(endIdx + 1)];
-
-  const insert = (insertIdx: number, targetIndent: string): string => {
-    const blockIndent = leadingIndent(block[0]);
-    const reindented = reindentBlock(block, blockIndent, targetIndent);
-    remaining.splice(insertIdx, 0, ...reindented);
-    return remaining.join(newline);
-  };
-
-  if (!targetFolderName) {
-    const closeIdx = remaining.findIndex((line) => line.includes("</Solution>"));
-    if (closeIdx === -1) {
-      return slnxText;
+    for (const tag of slnxTags(text.slice(folder.start, folder.end))) {
+      const path = tag.name === "Project" ? slnxAttribute(tag, "Path")?.value : undefined;
+      if (path !== undefined) {
+        projects.push(path);
+      }
     }
-    return insert(closeIdx, `${leadingIndent(remaining[closeIdx])}  `);
+    text = removeRange(text, folder);
   }
-
-  const parentIdx = findFolderOpenLine(remaining, `/${targetFolderName}/`.toLowerCase());
-  if (parentIdx === -1) {
-    return slnxText;
-  }
-
-  const parentIndent = leadingIndent(remaining[parentIdx]);
-  let parentDepth = 0;
-  for (let i = parentIdx; i < remaining.length; i++) {
-    parentDepth += netFolderDepth(remaining[i]);
-    if (parentDepth !== 0) {
-      continue;
-    }
-    if (i === parentIdx) {
-      // Inline-empty parent (`<Folder Name="/x/"></Folder>`): expand it to hold the moved subtree.
-      const parentLine = remaining[parentIdx];
-      const openTag = parentLine.slice(0, parentLine.indexOf(">") + 1);
-      const reindented = reindentBlock(block, leadingIndent(block[0]), `${parentIndent}  `);
-      remaining.splice(parentIdx, 1, openTag, ...reindented, `${parentIndent}</Folder>`);
-      return remaining.join(newline);
-    }
-    return insert(i, `${parentIndent}  `);
-  }
-
-  return slnxText;
-}
-
-/** Shifts every line of `block` by the difference between `fromIndent` and `toIndent`. */
-function reindentBlock(block: string[], fromIndent: string, toIndent: string): string[] {
-  if (fromIndent === toIndent) {
-    return block;
-  }
-  return block.map((line) => {
-    if (line.startsWith(fromIndent)) {
-      return toIndent + line.slice(fromIndent.length);
-    }
-    return line;
-  });
+  return projects.reduce((result, path) => removeElements(result, "BuildDependency", path), text);
 }
 
 /**
- * Removes the entire `<Folder>...</Folder>` block (including all nested content) whose
- * Name attribute matches `/${folderName}/` (case-insensitive). Preserves original line
- * endings. No-op if the folder is not found or the XML is malformed.
- */
-export function removeSlnxFolderEntry(slnxText: string, folderName: string): string {
-  const newline = slnxText.includes("\r\n") ? "\r\n" : "\n";
-  const lines = slnxText.split(/\r\n|\n/);
-
-  const startIdx = findFolderOpenLine(lines, `/${folderName}/`.toLowerCase());
-  if (startIdx === -1) {
-    return slnxText;
-  }
-
-  let depth = 0;
-  let endIdx = -1;
-  for (let i = startIdx; i < lines.length; i++) {
-    depth += netFolderDepth(lines[i]);
-    if (depth === 0) {
-      endIdx = i;
-      break;
-    }
-  }
-  if (endIdx === -1) {
-    return slnxText;
-  }
-
-  return [...lines.slice(0, startIdx), ...lines.slice(endIdx + 1)].join(newline);
-}
-
-/**
- * Renames a solution folder by updating its `Name` attribute from `/${oldFolderName}/`
- * to `/${newFolderName}/` (case-insensitive match). Preserves indentation and original
- * line endings. No-op if the folder is not found.
- */
-export function renameSlnxFolderEntry(slnxText: string, oldFolderName: string, newFolderName: string): string {
-  const newline = slnxText.includes("\r\n") ? "\r\n" : "\n";
-  const lines = slnxText.split(/\r\n|\n/);
-  const normalizedOld = `/${oldFolderName}/`.toLowerCase();
-
-  const result = lines.map((line) => {
-    if (!line.includes("<Folder")) {
-      return line;
-    }
-    const match = NAME_ATTR_PATTERN.exec(line);
-    if (!match) {
-      return line;
-    }
-    if (match[1].toLowerCase() !== normalizedOld) {
-      return line;
-    }
-    return line.replace(NAME_ATTR_PATTERN, `Name="/${newFolderName}/"`);
-  });
-
-  return result.join(newline);
-}
-
-/**
- * Updates the Path attribute of the <Project> element matching oldPath to newPath.
- * Preserves indentation, other attributes, and original line endings.
+ * Changes the path of a project from oldPath to newPath, in its own element and in the
+ * `<BuildDependency>` elements of other projects. All other text stays as it is.
  */
 export function renameSlnxProjectEntry(slnxText: string, oldPath: string, newPath: string): string {
-  const newline = slnxText.includes("\r\n") ? "\r\n" : "\n";
-  const lines = slnxText.split(/\r\n|\n/);
-  const normalizedOld = oldPath.replace(/\\/g, "/").toLowerCase();
-
-  const result = lines.map((line) => {
-    if (!line.includes("<Project")) {return line;}
-    const match = PATH_ATTR_PATTERN.exec(line);
-    if (!match) {return line;}
-    if (match[1].replace(/\\/g, "/").toLowerCase() !== normalizedOld) {return line;}
-    return line.replace(PATH_ATTR_PATTERN, `Path="${newPath}"`);
+  const edits = slnxTags(slnxText).flatMap((tag) => {
+    if (tag.closing || (tag.name !== "Project" && tag.name !== "BuildDependency")) {
+      return [];
+    }
+    const path = slnxAttribute(tag, PATH_ATTRIBUTE[tag.name]);
+    return path && isSameProject(path.value, oldPath) ? [{ range: path, replacement: escapeSlnxAttribute(newPath) }] : [];
   });
-
-  return result.join(newline);
+  return applyEdits(slnxText, edits);
 }
