@@ -3,10 +3,11 @@
 
 import * as vscode from "vscode";
 import { clearDebuggerCache } from "./netcoredbgDownloader.js";
-import { DEBUG_TYPE } from "./debugConfig.js";
+import { DEBUG_TYPE, unpackConfig } from "./debugConfig.js";
 import { NetcoredbgConfigurationProvider, setAsDefaultDebugger } from "./debugConfigurationProvider.js";
 import { CONFIG_SECTION } from "./debugSettings.js";
 import { DebuggerStateStore } from "./debugState.js";
+import type { TerminalHost } from "./externalTerminal/attachTerminal.js";
 import { startDebuggingInExternalTerminal } from "./externalTerminal/externalTerminalDebug.js";
 import { disposeDebugTerminals, forgetDebugTerminal, releaseDebugTerminal } from "./externalTerminal/integratedTerminal.js";
 import { registerF5Ownership } from "./f5Ownership.js";
@@ -25,20 +26,37 @@ export function activateDebugger(context: vscode.ExtensionContext): void {
   // F5, while its commands stay in the palette and defer to VS Code's own actions.
   registerF5Ownership(context, {
     debuggerEnabled: enabled,
-    startInTerminal: (host) => startDebuggingInExternalTerminal(state, output, host),
+    startInTerminal: (host, withoutDebugging) =>
+      startDebuggingInExternalTerminal(state, output, host, withoutDebugging),
   });
   if (!enabled) {
     return;
   }
 
-  const provider = new NetcoredbgConfigurationProvider(state, output, (host) =>
-    startDebuggingInExternalTerminal(state, output, host),
-  );
+  const provider = new NetcoredbgConfigurationProvider(state, output);
+  const toRestart = new Map<string, vscode.DebugConfiguration>();
+  const startAgain = async (session: vscode.DebugSession, config: vscode.DebugConfiguration): Promise<void> => {
+    const { terminalHost, withoutDebugging, noDebug, project, targetFramework } = session.configuration;
+    if (config.restartWith === undefined) {
+      await startDebuggingInExternalTerminal(state, output, terminalHost as TerminalHost, withoutDebugging === true, project as string);
+      return;
+    }
+    const again = unpackConfig(config.restartWith as string) as vscode.DebugConfiguration;
+    provider.restarted = { name: again.name, project, targetFramework };
+    try {
+      await vscode.debug.startDebugging(session.workspaceFolder, again, { noDebug });
+    } finally {
+      provider.restarted = undefined;
+    }
+  };
 
   context.subscriptions.push(
     vscode.debug.registerDebugAdapterDescriptorFactory(
       DEBUG_TYPE,
-      new NetcoredbgDescriptorFactory(context, state, output),
+      new NetcoredbgDescriptorFactory(context, state, output, (session, config) => {
+        output.appendLine("Restart requested: the program starts again once it has ended.");
+        toRestart.set(session.id, config);
+      }),
     ),
     // The full provider (resolve hooks + provideDebugConfigurations) is registered for the default
     // kind, so its resolve hooks run exactly once per session. The Dynamic kind — which fills the
@@ -73,6 +91,11 @@ export function activateDebugger(context: vscode.ExtensionContext): void {
         // else, which releaseDebugTerminal ignores. Frees the terminal so the next run reuses it
         // instead of opening another one.
         releaseDebugTerminal(session.configuration.terminalName as string | undefined);
+        const again = toRestart.get(session.id);
+        if (again) {
+          toRestart.delete(session.id);
+          void startAgain(session, again);
+        }
       }
     }),
     // A terminal the user closed by hand must not stay in the pool — reusing it would silently do

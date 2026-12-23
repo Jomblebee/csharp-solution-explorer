@@ -1,5 +1,5 @@
 import * as assert from "node:assert/strict";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { outputChannelText, test, waitFor } from "./harness";
@@ -99,3 +99,103 @@ test("a second F5 without changes skips the build", 180_000, async () => {
   const after = outputChannelText("C# Debugger").split("Build skipped:").length;
   assert.equal(after, before + 1, "the C# Debugger channel reports no skipped build");
 });
+
+/** Waits for the debugger, then passes everything that could stop it, and ends in an unhandled exception. */
+const STOPS_PROGRAM = (marker: string): string => `using System.Diagnostics;
+
+while (!Debugger.IsAttached) Thread.Sleep(50);
+Thread.Sleep(2000);
+Work();
+Debugger.Break();
+File.AppendAllText(@"${marker}", "after break;");
+throw new InvalidOperationException("unhandled");
+
+static void Work()
+{
+    try { throw new InvalidOperationException("caught"); } catch (InvalidOperationException) { }
+    File.AppendAllText(@"${marker}", "worked;"); // breakpoint
+}
+`;
+
+test("Ctrl+F5 runs past breakpoints, Debugger.Break() and an unhandled exception", 240_000, async () => {
+  const dir = path.join(process.env.CSE_IT_WORKSPACE ?? "", "src", "ItNoStops");
+  const [project, source, marker] = ["ItNoStops.csproj", "Program.cs", "marker.txt"].map((name) => path.join(dir, name));
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(
+    project,
+    '<Project Sdk="Microsoft.NET.Sdk">\n  <PropertyGroup>\n    <OutputType>Exe</OutputType>\n' +
+      "    <TargetFramework>net10.0</TargetFramework>\n    <ImplicitUsings>enable</ImplicitUsings>\n  </PropertyGroup>\n</Project>\n",
+  );
+  const text = STOPS_PROGRAM(marker);
+  writeFileSync(source, text);
+  const line = text.split("\n").findIndex((l) => l.includes("// breakpoint"));
+  const breakpoint = new vscode.SourceBreakpoint(new vscode.Location(vscode.Uri.file(source), new vscode.Position(line, 0)));
+  const events: string[] = [];
+  let ended = false;
+  const disposables = [
+    vscode.debug.registerDebugAdapterTrackerFactory("csharp-netcoredbg", {
+      createDebugAdapterTracker: () => ({
+        onDidSendMessage: (message: { event?: string }) => void (message.event && events.push(message.event)),
+      }),
+    }),
+    vscode.debug.onDidTerminateDebugSession(() => (ended = true)),
+  ];
+  const config = vscode.workspace.getConfiguration("csharpSolutionExplorer.debug");
+  try {
+    vscode.debug.addBreakpoints([breakpoint]);
+    // The external terminal, the default, goes the same way but would open a window on the desktop.
+    await config.update("f5Console", "integratedTerminal", vscode.ConfigurationTarget.Workspace);
+    await vscode.commands.executeCommand("csharpSolutionExplorer.internal.setStartupProject", project);
+    await vscode.commands.executeCommand("csharpSolutionExplorer.debug.startWithoutDebugging");
+    await waitFor("the program to end by itself", 60_000, () => (ended ? true : undefined));
+    assert.equal(readFileSync(marker, "utf8"), "worked;after break;");
+    assert.ok(!events.includes("stopped"), "VS Code was told that the program stopped");
+  } finally {
+    disposables.forEach((d) => d.dispose());
+    vscode.debug.removeBreakpoints([breakpoint]);
+    await vscode.debug.stopDebugging();
+    await config.update("f5Console", undefined, vscode.ConfigurationTarget.Workspace);
+    await vscode.commands.executeCommand("csharpSolutionExplorer.internal.setStartupProject", undefined);
+  }
+});
+
+for (const f5Console of ["internalConsole", "integratedTerminal"]) {
+  test(`Restart ends the program and starts it again with the changed code (${f5Console})`, 240_000, async () => {
+    const name = `ItRestart${f5Console === "internalConsole" ? "Console" : "Terminal"}`;
+    const dir = path.join(process.env.CSE_IT_WORKSPACE ?? "", "src", name);
+    const [project, source, marker] = [`${name}.csproj`, "Program.cs", "marker.txt"].map((file) => path.join(dir, file));
+    const program = (version: string): string =>
+      `System.IO.File.AppendAllText(@"${marker}", "${version};");\nSystem.Threading.Thread.Sleep(-1);\n`;
+    const written = (): string => (existsSync(marker) ? readFileSync(marker, "utf8") : "");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      project,
+      '<Project Sdk="Microsoft.NET.Sdk">\n  <PropertyGroup>\n    <OutputType>Exe</OutputType>\n' +
+        "    <TargetFramework>net10.0</TargetFramework>\n  </PropertyGroup>\n</Project>\n",
+    );
+    writeFileSync(source, program("first"));
+    const sessions = new Set<string>();
+    const disposables = [
+      vscode.debug.onDidStartDebugSession((session) => void sessions.add(session.id)),
+      vscode.debug.onDidTerminateDebugSession((session) => void sessions.delete(session.id)),
+    ];
+    const config = vscode.workspace.getConfiguration("csharpSolutionExplorer.debug");
+    try {
+      await config.update("f5Console", f5Console, vscode.ConfigurationTarget.Workspace);
+      await vscode.commands.executeCommand("csharpSolutionExplorer.internal.setStartupProject", project);
+      await vscode.commands.executeCommand("csharpSolutionExplorer.debug.start");
+      await waitFor("the first run", 90_000, () => (written() === "first;" && sessions.size === 1 ? true : undefined));
+      const [first] = sessions;
+      writeFileSync(source, program("second"));
+      await vscode.commands.executeCommand("workbench.action.debug.restart");
+      await waitFor("the second run", 90_000, () => (written() === "first;second;" ? true : undefined));
+      await waitFor("only the new session", 30_000, () => (sessions.size === 1 && !sessions.has(first) ? true : undefined));
+    } finally {
+      await vscode.debug.stopDebugging();
+      await waitFor("the clean-up", 30_000, () => (sessions.size === 0 ? true : undefined)).catch(() => undefined);
+      disposables.forEach((d) => d.dispose());
+      await config.update("f5Console", undefined, vscode.ConfigurationTarget.Workspace);
+      await vscode.commands.executeCommand("csharpSolutionExplorer.internal.setStartupProject", undefined);
+    }
+  });
+}

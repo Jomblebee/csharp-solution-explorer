@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { computeOwnsF5, OwnsF5Input, terminalHostFor } from "../../src/debug/f5Policy.js";
+import { computeOwnsF5, OwnsF5Input, terminalHostFor, usableTerminalHost } from "../../src/debug/f5Policy.js";
 
 /** The case where F5 should be taken over; every test flips one field away from it. */
 const owning = (overrides: Partial<OwnsF5Input> = {}): OwnsF5Input => ({
@@ -62,5 +62,17 @@ describe("terminalHostFor", () => {
 
   it("falls back to the external window for internalConsole, which has no terminal to run in", () => {
     assert.equal(terminalHostFor("internalConsole"), "external");
+  });
+});
+
+describe("usableTerminalHost", () => {
+  it("keeps the chosen terminal in a local window", () => {
+    assert.equal(usableTerminalHost("external", false), "external");
+    assert.equal(usableTerminalHost("integrated", false), "integrated");
+  });
+
+  it("uses the integrated terminal in a remote window, where no OS terminal can be opened", () => {
+    assert.equal(usableTerminalHost("external", true), "integrated");
+    assert.equal(usableTerminalHost("integrated", true), "integrated");
   });
 });

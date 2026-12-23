@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { buildAttachConfig, buildExternalAttachConfig, buildLaunchConfig, DEBUG_TYPE } from "../../src/debug/debugConfig.js";
+import { buildAttachConfig, buildExternalAttachConfig, buildLaunchConfig, DEBUG_TYPE, ownsRestart, packConfig, unpackConfig } from "../../src/debug/debugConfig.js";
 import type { ProjectOutput } from "../../src/debug/projectOutput.js";
 import type { ResolvedLaunchProfile } from "../../src/solutionExplorer/parsers/launchSettingsReader.js";
 
@@ -160,5 +160,21 @@ describe("buildExternalAttachConfig", () => {
         program: "/repo/src/Web/bin/Debug/net10.0/Web.dll",
       },
     );
+  });
+});
+
+describe("restart", () => {
+  it("is ours for programs we started, and VS Code's when tasks surround the session", () => {
+    assert.ok(ownsRestart({ restartWith: "x" }));
+    assert.ok(ownsRestart({ ownsExternalProcess: true }));
+    assert.ok(!ownsRestart({ request: "attach" }));
+    assert.ok(!ownsRestart({ restartWith: "x", preLaunchTask: "build" }));
+    assert.ok(!ownsRestart({ restartWith: "x", postDebugTask: "clean" }));
+  });
+
+  it("keeps the user's configuration, without variables VS Code would replace", () => {
+    const config = { name: "ü", project: "${workspaceFolder}/App.csproj" };
+    assert.ok(!packConfig(config).includes("${"));
+    assert.deepEqual(unpackConfig(packConfig(config)), config);
   });
 });

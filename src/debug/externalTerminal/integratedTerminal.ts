@@ -23,8 +23,17 @@ const pool = new TerminalPool<vscode.Terminal>();
  * it runs correctly regardless of the user's default shell.
  */
 export function runInIntegratedTerminal(name: string, cwd: string, command: string): void {
-  const terminal = pool.acquire(name, () => vscode.window.createTerminal({ name, cwd, env: msbuildNodeEnv() }));
+  let reused = true;
+  const terminal = pool.acquire(name, () => {
+    reused = false;
+    return vscode.window.createTerminal({ name, cwd, env: msbuildNodeEnv() });
+  });
   terminal.show();
+  if (reused) {
+    // Something half typed at the prompt would become part of the command: Ctrl+U clears the line in
+    // bash and zsh, Escape in PowerShell and cmd.
+    terminal.sendText(process.platform === "win32" ? "\u001b" : "\u0015", false);
+  }
   terminal.sendText(command);
 }
 

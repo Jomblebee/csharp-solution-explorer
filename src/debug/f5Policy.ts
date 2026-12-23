@@ -52,3 +52,11 @@ export function computeOwnsF5(input: OwnsF5Input): boolean {
 export function terminalHostFor(mode: F5ConsoleMode): "external" | "integrated" {
   return mode === "integratedTerminal" ? "integrated" : "external";
 }
+
+/**
+ * The terminal a program can really start in. In a remote window the extension runs on the other
+ * machine: a dev container has no OS terminal at all, and one opened over SSH would be out of sight.
+ */
+export function usableTerminalHost(wanted: "external" | "integrated", remote: boolean): "external" | "integrated" {
+  return remote ? "integrated" : wanted;
+}

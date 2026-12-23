@@ -99,3 +99,19 @@ export function buildLaunchConfig(input: BuildLaunchConfigInput): NetcoredbgLaun
     console: input.console ?? "internalConsole",
   };
 }
+
+/**
+ * Whether a restart is ours: the session ends and F5 runs again. With tasks around the session it is
+ * VS Code's, because only VS Code can run them.
+ */
+export function ownsRestart(config: Record<string, unknown>): boolean {
+  return (config.ownsExternalProcess === true || config.restartWith !== undefined) && !config.preLaunchTask && !config.postDebugTask;
+}
+
+/**
+ * The configuration as the user wrote it, for a restart. VS Code compares it with launch.json, and
+ * resolves again while the program still runs when they differ. So it must keep its variables, and as
+ * encoded text VS Code does not substitute them.
+ */
+export const packConfig = (config: object): string => encodeURIComponent(JSON.stringify(config));
+export const unpackConfig = (packed: string): Record<string, unknown> => JSON.parse(decodeURIComponent(packed)) as Record<string, unknown>;
