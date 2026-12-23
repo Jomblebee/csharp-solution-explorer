@@ -120,6 +120,10 @@ no Just My Code, Hot Reload, Source Link or dump debugging. Breakpoints (includi
 ones), stepping, the call stack and the locals view are solid. Verified against .NET 10 on Linux x64
 and macOS arm64, for console and ASP.NET Core apps.
 
+netcoredbg gives a program 5 seconds to start. In the Debug Console, F5 starts a slower one once more by
+itself; the first start after a build is often the slow one. If that does not help, start it in a terminal
+(`csharpSolutionExplorer.debug.f5Console`), where F5 waits longer.
+
 On macOS arm64 the debug console always reports exit code 0 when the program ends, whatever it
 returned: a netcoredbg bug ([Samsung/netcoredbg#256](https://github.com/Samsung/netcoredbg/issues/256)).
 The program itself runs correctly; run it with Ctrl+F5 (Cmd+F5) in the terminal to see its real
