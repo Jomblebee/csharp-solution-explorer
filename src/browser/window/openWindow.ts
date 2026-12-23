@@ -12,13 +12,14 @@ import { isRemoteWindow } from "../../shared/remoteWindow.js";
 import { SAFARI_ID } from "../catalog.js";
 import type { Browser } from "../types.js";
 import { chromiumArguments, namesOwnProfile, FIREFOX_DEBUG_PREFERENCES, FIREFOX_PREFERENCES, windowArguments } from "./browserArguments.js";
-import { BrowserProcess, PipeTransport } from "./browserProcess.js";
-import { WindowLostError, type BrowserWindow } from "./browserWindow.js";
-import { ChromiumWindow } from "./chromiumWindow.js";
+import { BrowserProcess } from "./browserProcess.js";
+import type { BrowserWindow } from "./browserWindow.js";
+import type { ChromiumWindow } from "./chromiumWindow.js";
 import { ProcessWindow } from "./processWindow.js";
 import { claimProfile, profileName, profileRoot, type ClaimedProfile } from "./profiles.js";
 import { openRemoteWindow } from "./remoteWindow.js";
 import { SafariWindow } from "./safariWindow.js";
+import { startChromium } from "./startChromium.js";
 
 /** Lets the integration tests run a browser without a window, e.g. `--headless=new --use-mock-keychain`. */
 const extraArgs = (): string[] => (process.env.CSE_BROWSER_ARGS ?? "").split(" ").filter(Boolean);
@@ -56,6 +57,7 @@ export async function openBrowser(
     needsOwnWindow?: boolean;
     prepare?: (window: ChromiumWindow) => Promise<void>;
     prepareFirefox?: (window: ProcessWindow) => Promise<boolean>;
+    log?: (line: string) => void;
   } = {},
 ): Promise<OpenedBrowser> {
   const browser = await getSelectedBrowser();
@@ -99,7 +101,7 @@ export async function openBrowser(
     return { browser };
   }
   if (browser.family === "chromium") {
-    const window = await openChromium(browser, browser.executable, storage);
+    const window = await openChromium(browser, browser.executable, storage, options.log ?? (() => {}));
     await show(window, url, options.prepare);
     return { browser, window };
   }
@@ -153,35 +155,23 @@ async function show(window: ChromiumWindow, url: string, prepare?: (window: Chro
   }
 }
 
-async function openChromium(browser: Browser, executable: string, storage: vscode.Uri): Promise<ChromiumWindow> {
-  const tried = new Set<string>();
-  for (;;) {
-    const profile = claim(browser, storage, tried);
-    const args = chromiumArguments(browser, {
-      profileDir: profile.dir,
-      privateWindow: isPrivateWindow(),
-      platform: process.platform,
-      extraArgs: extraArgs(),
-    });
-    const started = startIn(profile, executable, args, ["ignore", "ignore", "ignore", "pipe", "pipe"]);
-    const window = new ChromiumWindow(new PipeTransport(started.child), (ask) => started.end(ask));
-    try {
-      await window.ready();
-      return window;
-    } catch (err) {
-      await window.close();
-      const failure = await Promise.race([started.exited, Promise.resolve(undefined)]);
-      // A second try with the next profile: a browser we do not know of may hold the first one, and
-      // then the new process only hands over to it and ends.
-      tried.add(profile.dir);
-      if (failure || tried.size > 1 || !(err instanceof WindowLostError)) {
-        throw failure ?? err;
-      }
-    }
-  }
+function openChromium(browser: Browser, executable: string, storage: vscode.Uri, log: (line: string) => void): Promise<ChromiumWindow> {
+  return startChromium({
+    claim: (skip) => claim(browser, storage, skip),
+    start: (profile, stdio) => {
+      const args = chromiumArguments(browser, {
+        profileDir: profile.dir,
+        privateWindow: isPrivateWindow(),
+        platform: process.platform,
+        extraArgs: extraArgs(),
+      });
+      return startIn(profile, executable, args, stdio);
+    },
+    log,
+  });
 }
 
-function claim(browser: Browser, storage: vscode.Uri, skip?: Set<string>): ClaimedProfile {
+function claim(browser: Browser, storage: vscode.Uri, skip?: ReadonlySet<string>): ClaimedProfile {
   const workspace = vscode.workspace.workspaceFile ?? vscode.workspace.workspaceFolders?.[0]?.uri;
   return claimProfile(
     profileRoot(storage.fsPath, browser, os.homedir()),

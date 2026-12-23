@@ -11,6 +11,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **F5 on a program that needs more than 5 seconds to start** failed in the Debug Console with
   `Failed command 'configurationDone' : 0x80004005` and left the program behind. It is ended and
   started once more now; if that takes too long as well, a message says why.
+- **A Chromium browser that ends right after its start** is started a third time after a short pause, and
+  the **C# Debugger** output says how it ended.
 
 ## [0.21.0] - 2026-12-23
 
