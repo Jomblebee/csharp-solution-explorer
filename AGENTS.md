@@ -16,7 +16,8 @@ Explorer, the Roslyn C# language server, netcoredbg debugging, a Test Explorer a
   keep that split when adding code.
 - `test/` mirrors `src/`; `test/integration/` starts a real VS Code (see below); `test/scripts/`
   tests `scripts/`.
-- `scripts/`: release (`release:prepare`), dependency pins (`deps:check` / `deps:apply`), notices.
+- `scripts/`: release (`release:prepare`), dependency pins (`deps:check` / `deps:apply`), notices,
+  the local pull request check (`pr:check`).
 - `samples/TaskFlow`: the fixture solution the integration tests and F5 open.
 - `docs/`: user docs per feature; `docs/design/`: design notes written before a larger feature.
 
@@ -43,6 +44,7 @@ npm test                                 # unit tests (node:test), seconds
 npm run test:integration                 # real VS Code, three scenarios, ~2 min
 npm run test:ui                          # clicks through a real VS Code (test/ui/), ~2 min
 CSE_IT_SCENARIOS=several CSE_IT_GREP="formats a" npm run test:integration   # a few tests
+npm run pr:check                         # all GitHub checks: CodeQL, tests here and on Linux
 npm run notices:check                    # after adding or changing a runtime dependency
 ```
 
@@ -99,4 +101,8 @@ Integration variables: `CSE_VSCODE_PATH` (an installed VS Code), `CSE_VSCODE_VER
 1. `npm run check-types`, `npm run lint`, `npm test` pass; the relevant integration tests ran, or
    say why not.
 2. CHANGELOG entry for user-visible changes; docs updated where behaviour changed.
-3. Report a real bug found on the way separately before fixing it, with what users see.
+3. Before a pull request is opened: `npm run pr:check` passes (CodeQL, tests here and on Linux). Fix
+   new CodeQL alerts instead of dismissing them. Exit code 2 means a part did not run: say which one.
+   Do not pass `--download` without the user's consent.
+   Run all of it once; after a small fix only the affected parts again (`-- codeql`, `-- linux:ui`).
+4. Report a real bug found on the way separately before fixing it, with what users see.

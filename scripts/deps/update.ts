@@ -20,6 +20,7 @@ import {
   writeVersion,
   type Pin,
 } from "./pins.js";
+import { versionOfTag } from "../prCheck/codeqlBundle.js";
 
 const repoRoot = join(__dirname, "..", "..");
 const read = (file: string): string => readFileSync(join(repoRoot, file), "utf8");
@@ -32,20 +33,23 @@ async function get(url: string, headers: Record<string, string> = {}): Promise<s
   return response.text();
 }
 
+async function latestTag(repository: string): Promise<unknown> {
+  const token = process.env.GITHUB_TOKEN;
+  const release = await get(`https://api.github.com/repos/${repository}/releases/latest`, {
+    Accept: "application/vnd.github+json",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  });
+  return (JSON.parse(release) as { tag_name?: unknown }).tag_name;
+}
+
 async function latest(pin: Pin): Promise<string> {
   switch (pin.name) {
     case "roslyn":
       return roslynFromVsCodeCSharp(await get("https://raw.githubusercontent.com/dotnet/vscode-csharp/main/package.json"));
-    case "netcoredbg": {
-      const token = process.env.GITHUB_TOKEN;
-      const release = JSON.parse(
-        await get("https://api.github.com/repos/Samsung/netcoredbg/releases/latest", {
-          Accept: "application/vnd.github+json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        }),
-      ) as { tag_name?: unknown };
-      return String(release.tag_name);
-    }
+    case "netcoredbg":
+      return String(await latestTag("Samsung/netcoredbg"));
+    case "codeql":
+      return versionOfTag(await latestTag("github/codeql-action"));
     case "node":
       return latestLtsMajor(await get("https://nodejs.org/dist/index.json"));
   }
