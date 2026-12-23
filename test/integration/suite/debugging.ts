@@ -169,12 +169,15 @@ if (process.platform !== "win32") {
   });
 
   test("a program that ends before .NET runs is not started again", 120_000, async () => {
-    const script = path.join(process.env.CSE_IT_WORKSPACE ?? "", "artifacts", "ends.sh");
-    mkdirSync(path.dirname(script), { recursive: true });
-    writeFileSync(script, "#!/bin/sh\necho no .NET here\nexit 3\n", { mode: 0o755 });
+    const dir = path.join(process.env.CSE_IT_WORKSPACE ?? "", "artifacts", "ends");
+    mkdirSync(dir, { recursive: true });
+    const [script, log] = [path.join(dir, "ends.sh"), path.join(dir, "runs.txt")];
+    writeFileSync(log, "");
+    // Counted in a file: netcoredbg once lost what such a program printed, on a busy macOS runner.
+    writeFileSync(script, `#!/bin/sh\necho ran >> "${log}"\nexit 3\n`, { mode: 0o755 });
     const before = startsAgain();
     const run = await debugProject(writeConsoleProject(), { program: script, args: [] });
-    assert.match(run.output, /no \.NET here/);
+    assert.equal(readFileSync(log, "utf8"), "ran\n", "it did not run exactly once");
     assert.equal(startsAgain(), before);
     assert.doesNotMatch(run.failures.join(), /5 seconds/);
   });
