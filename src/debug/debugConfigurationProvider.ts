@@ -63,6 +63,8 @@ export interface RestartedProject {
   name: string;
   project: string;
   targetFramework?: string;
+  /** Started again because the program needed too long to start; that happens once. */
+  slowStart?: boolean;
 }
 
 export class NetcoredbgConfigurationProvider implements vscode.DebugConfigurationProvider {
@@ -162,6 +164,8 @@ export class NetcoredbgConfigurationProvider implements vscode.DebugConfiguratio
       project: project.uri.fsPath,
       targetFramework: framework,
       restartWith: packConfig(config),
+      // Always ours, so a launch.json cannot set it.
+      afterSlowStart: restarted?.name === config.name && restarted?.slowStart === true,
     };
   }
 

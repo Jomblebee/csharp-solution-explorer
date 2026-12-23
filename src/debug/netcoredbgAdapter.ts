@@ -27,14 +27,17 @@ export class NetcoredbgDescriptorFactory implements vscode.DebugAdapterDescripto
     private readonly context: vscode.ExtensionContext,
     private readonly state: DebuggerStateStore,
     private readonly output: vscode.OutputChannel,
-    /** Starts the session's program again once the session has ended. */
-    private readonly onRestart: (session: vscode.DebugSession, config: vscode.DebugConfiguration) => void,
+    /** Starts the session's program again once the session has ended; `slowStart`: because it started too slowly. */
+    private readonly onRestart: (session: vscode.DebugSession, config: vscode.DebugConfiguration, slowStart?: boolean) => void,
   ) {}
 
   async createDebugAdapterDescriptor(session: vscode.DebugSession): Promise<vscode.DebugAdapterDescriptor> {
     const restart = ownsRestart(session.configuration)
       ? (config = session.configuration) => this.onRestart(session, config)
       : undefined;
+    // Once only: a program that is always this slow would start again and again.
+    const slowStart =
+      restart && !session.configuration.afterSlowStart ? () => this.onRestart(session, session.configuration, true) : undefined;
     const devServer = session.configuration.devServer as DevServerCommand | undefined;
     if (devServer) {
       this.output.appendLine(`Starting development server: ${devServer.command} ${devServer.args.join(" ")}`);
@@ -52,7 +55,7 @@ export class NetcoredbgDescriptorFactory implements vscode.DebugAdapterDescripto
     // so the disguised-as-launch external-terminal flow can be rewritten into a real attach — see
     // externalAttachFrom() and netcoredbgProxy.ts's rewriteOutgoing().
     return new vscode.DebugAdapterInlineImplementation(
-      new NetcoredbgProxyAdapter(command, args, this.output, externalAttachFrom(session.configuration), restart),
+      new NetcoredbgProxyAdapter(command, args, this.output, externalAttachFrom(session.configuration), restart, slowStart),
     );
   }
 

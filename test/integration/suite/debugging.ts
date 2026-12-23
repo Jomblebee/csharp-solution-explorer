@@ -1,7 +1,9 @@
 import * as assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
+import { childrenOf } from "../../../src/debug/childProcesses";
 import { outputChannelText, test, waitFor } from "./harness";
 import { writeFileSync } from "../../shared/lockedFiles";
 
@@ -33,23 +35,15 @@ interface DebugRun {
   failures: string[];
 }
 
-/** netcoredbg gives a program five seconds to start; a busy CI machine can need longer. */
-const START_TIMED_OUT = "Failed command 'configurationDone' : 0x80004005";
+/** What the C# Debugger channel says when the extension starts a slow program a second time. */
+const STARTED_AGAIN = "starting it once more";
+const startsAgain = (): number => outputChannelText("C# Debugger").split(STARTED_AGAIN).length - 1;
 
 /** netcoredbg on macOS arm64 reports exit code 0 for every program (Samsung/netcoredbg#256). */
 const NETCOREDBG_REPORTS_EXIT_CODE_0 = process.platform === "darwin" && process.arch === "arm64";
 
-/** Debugs the project until its session ends, and once more when it started too slowly for netcoredbg. */
-async function debugProject(project: string): Promise<DebugRun> {
-  const run = await debugOnce(project);
-  if (!run.failures.includes(START_TIMED_OUT)) {
-    return run;
-  }
-  console.log("    the program started too slowly for netcoredbg; starting it again");
-  return debugOnce(project);
-}
-
-async function debugOnce(project: string): Promise<DebugRun> {
+/** Debugs the project until its session ends, or the second one when it started too slowly for netcoredbg. */
+async function debugProject(project: string, extra: Partial<vscode.DebugConfiguration> = {}): Promise<DebugRun> {
   const run: DebugRun = { output: "", exitCode: undefined, failures: [] };
   const tracker = vscode.debug.registerDebugAdapterTrackerFactory("csharp-netcoredbg", {
     createDebugAdapterTracker: () => ({
@@ -74,9 +68,10 @@ async function debugOnce(project: string): Promise<DebugRun> {
       },
     }),
   });
-  let terminated = false;
+  const before = startsAgain();
+  let terminated = 0;
   const ended = vscode.debug.onDidTerminateDebugSession(() => {
-    terminated = true;
+    terminated++;
   });
   try {
     const started = await vscode.debug.startDebugging(vscode.workspace.workspaceFolders?.[0], {
@@ -84,9 +79,10 @@ async function debugOnce(project: string): Promise<DebugRun> {
       request: "launch",
       name: "Integration: ItConsole",
       project,
+      ...extra,
     });
     assert.ok(started, "the debug session did not start");
-    await waitFor("the debug session to end", 280_000, () => (terminated ? true : undefined));
+    await waitFor("the debug session to end", 280_000, () => (terminated > startsAgain() - before ? true : undefined));
   } finally {
     tracker.dispose();
     ended.dispose();
@@ -122,6 +118,78 @@ test("a second F5 without changes skips the build", 180_000, async () => {
   assert.ok(run.output.includes(MARKER), "program output missing on the second start");
   const after = outputChannelText("C# Debugger").split("Build skipped:").length;
   assert.ok(after > before, "the C# Debugger channel reports no skipped build");
+});
+
+/** A program that needs 8 seconds before it runs .NET, `slowRuns` times; netcoredbg waits for 5. */
+async function debugSlowly(slowRuns: number): Promise<{ run: DebugRun; pids: number[]; startedAgain: number }> {
+  const project = writeConsoleProject();
+  const dir = path.join(process.env.CSE_IT_WORKSPACE ?? "", "artifacts", `slow-${slowRuns}`);
+  mkdirSync(dir, { recursive: true });
+  const [script, log] = [path.join(dir, "slow.sh"), path.join(dir, "pids.txt")];
+  writeFileSync(log, "");
+  // `exec` keeps the process id, so the log names the program itself.
+  writeFileSync(
+    script,
+    `#!/bin/sh\necho $$ >> "${log}"\n[ "$(wc -l < "${log}")" -le ${Number.isFinite(slowRuns) ? slowRuns : 99} ] && sleep 8\nexec dotnet "$@"\n`,
+    { mode: 0o755 },
+  );
+  const before = startsAgain();
+  const run = await debugProject(project, {
+    program: script,
+    args: [path.join(path.dirname(project), "bin", "Debug", "net10.0", "ItConsole.dll")],
+  });
+  return { run, pids: readFileSync(log, "utf8").trim().split("\n").map(Number), startedAgain: startsAgain() - before };
+}
+
+const isRunning = (pid: number): boolean => {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+};
+
+if (process.platform !== "win32") {
+  test("a program that starts too slowly for netcoredbg is ended and started once more", 120_000, async () => {
+    const { run, pids, startedAgain } = await debugSlowly(1);
+    assert.ok(run.output.includes(MARKER), `program output missing; got: ${run.output.slice(-500)}`);
+    // VS Code may still ask for the threads while the program ends, and netcoredbg then answers with an error.
+    assert.deepEqual(run.failures.filter((failure) => !failure.includes("'threads'")), []);
+    assert.equal(startedAgain, 1);
+    assert.equal(pids.length, 2);
+    assert.deepEqual(pids.filter(isRunning), [], "a program was left behind");
+  });
+
+  test("a program that always starts too slowly is explained, and none is left behind", 120_000, async () => {
+    const { run, pids } = await debugSlowly(Infinity);
+    assert.equal(run.failures.length, 1);
+    assert.match(run.failures[0], /more than 5 seconds to start/);
+    assert.equal(pids.length, 2, "it was not started exactly twice");
+    assert.deepEqual(pids.filter(isRunning), [], "a program was left behind");
+  });
+
+  test("a program that ends before .NET runs is not started again", 120_000, async () => {
+    const script = path.join(process.env.CSE_IT_WORKSPACE ?? "", "artifacts", "ends.sh");
+    mkdirSync(path.dirname(script), { recursive: true });
+    writeFileSync(script, "#!/bin/sh\necho no .NET here\nexit 3\n", { mode: 0o755 });
+    const before = startsAgain();
+    const run = await debugProject(writeConsoleProject(), { program: script, args: [] });
+    assert.match(run.output, /no \.NET here/);
+    assert.equal(startsAgain(), before);
+    assert.doesNotMatch(run.failures.join(), /5 seconds/);
+  });
+}
+
+test("the processes a process started are found", 60_000, async () => {
+  const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], {
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
+    stdio: "ignore",
+  });
+  try {
+    assert.ok((await childrenOf(process.pid)).includes(child.pid as number));
+  } finally {
+    child.kill();
+  }
 });
 
 /** Waits for the debugger, then passes everything that could stop it, and ends in an unhandled exception. */

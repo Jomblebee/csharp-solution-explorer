@@ -44,15 +44,15 @@ export function activateDebugger(context: vscode.ExtensionContext): void {
   }
 
   const provider = new NetcoredbgConfigurationProvider(state, output, browser);
-  const toRestart = new Map<string, vscode.DebugConfiguration>();
-  const startAgain = async (session: vscode.DebugSession, config: vscode.DebugConfiguration): Promise<void> => {
+  const toRestart = new Map<string, { config: vscode.DebugConfiguration; slowStart: boolean }>();
+  const startAgain = async (session: vscode.DebugSession, config: vscode.DebugConfiguration, slowStart: boolean): Promise<void> => {
     const { terminalHost, withoutDebugging, noDebug, project, targetFramework } = session.configuration;
     if (config.restartWith === undefined) {
       await startDebuggingInExternalTerminal(state, output, browser, terminalHost as TerminalHost, withoutDebugging === true, project as string);
       return;
     }
     const again = unpackConfig(config.restartWith as string) as vscode.DebugConfiguration;
-    provider.restarted = { name: again.name, project, targetFramework };
+    provider.restarted = { name: again.name, project, targetFramework, slowStart };
     try {
       await vscode.debug.startDebugging(session.workspaceFolder, again, { noDebug });
     } finally {
@@ -65,9 +65,11 @@ export function activateDebugger(context: vscode.ExtensionContext): void {
   context.subscriptions.push(
     vscode.debug.registerDebugAdapterDescriptorFactory(
       DEBUG_TYPE,
-      new NetcoredbgDescriptorFactory(context, state, output, (session, config) => {
-        output.appendLine("Restart requested: the program starts again once it has ended.");
-        toRestart.set(session.id, config);
+      new NetcoredbgDescriptorFactory(context, state, output, (session, config, slowStart = false) => {
+        if (!slowStart) {
+          output.appendLine("Restart requested: the program starts again once it has ended.");
+        }
+        toRestart.set(session.id, { config, slowStart });
       }),
     ),
     // The full provider (resolve hooks + provideDebugConfigurations) is registered for the default
@@ -106,7 +108,7 @@ export function activateDebugger(context: vscode.ExtensionContext): void {
         const again = toRestart.get(session.id);
         if (again) {
           toRestart.delete(session.id);
-          void startAgain(session, again);
+          void startAgain(session, again.config, again.slowStart);
         }
       }
     }),

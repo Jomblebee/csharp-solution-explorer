@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **F5 on a program that needs more than 5 seconds to start** failed in the Debug Console with
+  `Failed command 'configurationDone' : 0x80004005` and left the program behind. It is ended and
+  started once more now; if that takes too long as well, a message says why.
+
 ## [0.21.0] - 2026-12-23
 
 ### Added

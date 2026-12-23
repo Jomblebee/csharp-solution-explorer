@@ -20,6 +20,9 @@
 //  - for every program this extension started (see `ownsRestart`), `restart` is offered and answered here: the session
 //    ends and F5 runs again, with its build. Left to VS Code, a restart would run the old build, and
 //    for the external-terminal flow attach to the process id it has just ended.
+//  - for a program netcoredbg launches itself, a failing `configurationDone` means that it did not start within
+//    netcoredbg's five seconds. netcoredbg leaves it behind, so it is ended here and F5 runs once more
+//    (see `startFailed`).
 //  - for Ctrl+F5 (`externalAttach.withoutDebugging`), whatever still stops the program, such as
 //    `Debugger.Break()` or an unhandled exception, is continued at once and never reaches VS Code.
 // Everything else is forwarded byte-for-byte; this is a pipe, not a protocol implementation.
@@ -27,6 +30,7 @@
 import { ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import * as vscode from "vscode";
 import { onAdapterProcessEnd } from "./adapterProcessEnd.js";
+import { childrenOf } from "./childProcesses.js";
 import { DapMessageParser, encodeDapMessage } from "./dapFraming.js";
 import { startFailureMessage } from "./netcoredbgPackage.js";
 import { CommReader, DapThread, nameThreads, readCommFromProc } from "./threadNames.js";
@@ -34,6 +38,10 @@ import { CommReader, DapThread, nameThreads, readCommFromProc } from "./threadNa
 /** Silent, automatic attempts before the first Retry/Abort prompt. */
 const CONFIGURATION_DONE_AUTO_RETRIES = 5;
 const CONFIGURATION_DONE_RETRY_DELAY_MS = 400;
+
+export const SLOW_START_MESSAGE =
+  "The program needed more than 5 seconds to start, and the debugger does not wait longer. Start it again, or set " +
+  "'csharpSolutionExplorer.debug.f5Console' to a terminal, where F5 waits longer.";
 
 export interface ExternalAttach {
   processId: number;
@@ -82,6 +90,8 @@ export class NetcoredbgProxyAdapter implements vscode.DebugAdapter {
     private readonly externalAttach: ExternalAttach | undefined = undefined,
     /** Starts the program again once this session has ended; absent when that is not ours (see ownsRestart). */
     private readonly onRestart: ((config?: vscode.DebugConfiguration) => void) | undefined = undefined,
+    /** Starts the program again when it started too slowly; absent when it may not, or already did. */
+    private readonly onSlowStart: (() => void) | undefined = undefined,
     private readonly readComm: CommReader = readCommFromProc,
   ) {
     this.child = spawn(command, args, { stdio: "pipe" });
@@ -267,6 +277,16 @@ export class NetcoredbgProxyAdapter implements vscode.DebugAdapter {
     }
 
     if (
+      !this.externalAttach &&
+      candidate.type === "response" &&
+      candidate.command === "configurationDone" &&
+      candidate.success === false
+    ) {
+      void this.startFailed(message as vscode.DebugProtocolMessage);
+      return undefined;
+    }
+
+    if (
       this.pendingLaunchSeq !== undefined &&
       candidate.type === "response" &&
       candidate.command === "attach" &&
@@ -291,6 +311,34 @@ export class NetcoredbgProxyAdapter implements vscode.DebugAdapter {
       ...candidate,
       body: { ...candidate.body, threads: nameThreads(candidate.body.threads as DapThread[], this.readComm) },
     };
+  }
+
+  /**
+   * netcoredbg gives a program five seconds until .NET runs in it. A program that still runs was only
+   * slow, e.g. at its first start after a build; one that ended has said why itself.
+   */
+  private async startFailed(response: vscode.DebugProtocolMessage): Promise<void> {
+    const programs = this.child.pid === undefined ? [] : await childrenOf(this.child.pid);
+    for (const pid of programs) {
+      try {
+        process.kill(pid, "SIGKILL");
+      } catch {
+        // It has just ended by itself.
+      }
+    }
+    if (this.stopped) {
+      return;
+    }
+    if (programs.length === 0) {
+      this.emitter.fire(response);
+    } else if (this.onSlowStart) {
+      this.output.appendLine("The program needed more than 5 seconds to start; starting it once more.");
+      this.onSlowStart();
+      this.terminate();
+    } else {
+      this.output.appendLine(SLOW_START_MESSAGE);
+      this.emitter.fire({ ...response, message: SLOW_START_MESSAGE } as vscode.DebugProtocolMessage);
+    }
   }
 
   private continueProgram(threadId: unknown): void {
