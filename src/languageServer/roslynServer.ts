@@ -51,6 +51,17 @@ export function buildServerLaunch(
 }
 
 /**
+ * The server's environment, which MSBuild reads as properties when it loads the projects. Without
+ * `Configuration` the SDK defaults it only after Directory.Build.props, so conditions there on
+ * `$(Configuration)` would be false, unlike in a build.
+ */
+export function buildServerEnv(base: NodeJS.ProcessEnv, configuration: string): NodeJS.ProcessEnv {
+  // Any other spelling goes: Windows would keep only one of the two, and not necessarily ours.
+  const others = Object.entries(base).filter(([name]) => name.toLowerCase() !== "configuration");
+  return { ...Object.fromEntries(others), Configuration: configuration };
+}
+
+/**
  * Classifies a user-supplied `languageServer.serverPath` into how it must be launched: a `.dll` is
  * run via `dotnet exec`, anything else (a native apphost, with or without `.exe`) is run directly.
  */

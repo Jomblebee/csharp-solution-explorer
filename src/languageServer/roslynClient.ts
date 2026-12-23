@@ -22,7 +22,7 @@ import { msbuildEnv } from "../shared/msbuild.js";
 import { ResolvedServer } from "./roslynDownloader.js";
 import { registerAttachDebuggerHandler, registerRunTestsCommand } from "./runTests.js";
 import { decideHandshake, HandshakeAction, LoadMode } from "./roslynHandshake.js";
-import { buildServerLaunch, RazorLaunch } from "./roslynServer.js";
+import { buildServerEnv, buildServerLaunch, RazorLaunch } from "./roslynServer.js";
 import { ServerStateStore } from "./serverState.js";
 import { toProtocolUri } from "./protocolUri.js";
 import { enableOnAutoInsert } from "./onAutoInsert.js";
@@ -54,13 +54,15 @@ export function createLanguageClient(
   logLevel: string,
   logDir: string,
   outputChannel: vscode.LogOutputChannel,
+  configuration: string,
   razor?: RazorLaunch,
   onCrash?: () => void,
 ): LanguageClient {
   const launch = buildServerLaunch(server, logLevel, logDir, razor);
   // Roslyn's build host runs design-time builds, which start MSBuild worker nodes of their own —
   // same lifetime problem as our `dotnet build`, so the server inherits the same policy.
-  const executable = { command: launch.command, args: launch.args, options: { env: msbuildEnv() } };
+  const env = buildServerEnv(msbuildEnv(), configuration);
+  const executable = { command: launch.command, args: launch.args, options: { env } };
   const serverOptions: ServerOptions = { run: executable, debug: executable };
   const documentSelector = [{ language: "csharp" }];
   const clientOptions: LanguageClientOptions = {

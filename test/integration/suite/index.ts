@@ -15,6 +15,7 @@ import "./testExplorer";
 import "./debugging";
 import "./discovery";
 import "./activeSolutionSwitch";
+import "./buildConfiguration";
 import "./restoreCheck";
 import "./vscode-csharp";
 

@@ -7,6 +7,7 @@ import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { LanguageClient } from "vscode-languageclient/node";
+import { getBuildConfiguration } from "../solutionExplorer/buildConfiguration/buildConfigurationState.js";
 import { CrashTracker } from "./crashPolicy.js";
 import { detectRid } from "./rid.js";
 import {
@@ -54,6 +55,8 @@ export class LanguageServerController {
   private razorEndpoints: vscode.Disposable | undefined;
   /** Bumped for every launched client, so a crash from an already-replaced client is ignored. */
   private generation = 0;
+  /** The build configuration the latest client was launched with. */
+  private launchedConfiguration = "";
   /** Rolling crash history that decides whether a dead server is brought back up. */
   private readonly crashes = new CrashTracker();
   /** Pending backoff before an automatic restart. */
@@ -89,6 +92,15 @@ export class LanguageServerController {
     this.crashes.reset();
     this.state.update({ phase: "restarting", activity: "Restarting…" });
     await this.start();
+  }
+
+  /** Restarts a running server that was launched with another build configuration. */
+  async followBuildConfiguration(): Promise<void> {
+    // A start under way may have read the previous value already.
+    await this.starting;
+    if (this.state.status.phase === "running" && this.launchedConfiguration !== getBuildConfiguration()) {
+      await this.restart();
+    }
   }
 
   /**
@@ -275,8 +287,15 @@ export class LanguageServerController {
     razor: RazorLaunch | undefined,
   ): Promise<LanguageClient> {
     const generation = ++this.generation;
-    const client = createLanguageClient(server, logLevel, logDir, this.output, razor, () =>
-      this.handleCrash(generation),
+    this.launchedConfiguration = getBuildConfiguration();
+    const client = createLanguageClient(
+      server,
+      logLevel,
+      logDir,
+      this.output,
+      this.launchedConfiguration,
+      razor,
+      () => this.handleCrash(generation),
     );
     this.client = client;
     await client.start();

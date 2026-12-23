@@ -26,6 +26,7 @@ import { LanguageClient } from "vscode-languageclient/node";
 import { buildAttachConfig, DEBUG_TYPE } from "../debug/debugConfig.js";
 import { queryProjectOutput } from "../debug/projectOutput.js";
 import { errorText } from "../shared/errorText.js";
+import { getBuildConfiguration } from "../solutionExplorer/buildConfiguration/buildConfigurationState.js";
 import { completedCount, formatSummary, progressIncrement, type TestProgress } from "./runTestsProgress.js";
 
 const RUN_TESTS = "textDocument/runTests";
@@ -189,7 +190,7 @@ async function attachDebugger(processId: number | undefined, log: (message: stri
   }
 }
 
-/** The `Debug` output assembly of the project owning `document`, or undefined when it can't be found. */
+/** The output assembly, in the chosen configuration, of the project owning `document`, or undefined when it can't be found. */
 async function resolveTestAssembly(
   document: vscode.Uri | undefined,
   log: (message: string) => void,
@@ -204,7 +205,7 @@ async function resolveTestAssembly(
   try {
     // No framework is named: a multi-targeted project throws AmbiguousFrameworkError and falls
     // through to a symbol-less attach rather than popping a picker the server is waiting on.
-    return (await queryProjectOutput(project, undefined, "Debug")).program;
+    return (await queryProjectOutput(project, undefined, getBuildConfiguration())).program;
   } catch (err) {
     log(`[dotnet.test.run] Could not resolve the test assembly for ${project}: ${errorText(err)}`);
     return undefined;

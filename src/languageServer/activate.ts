@@ -11,6 +11,7 @@ import { ServerStateStore } from "./serverState.js";
 import { LIVE_SETTINGS } from "./serverConfiguration.js";
 import { FORMATTER_LANGUAGES } from "./formatterContribution.js";
 import { getActiveSolution } from "../solutionExplorer/activeSolution/activeSolution.js";
+import { onDidChangeBuildConfiguration } from "../solutionExplorer/buildConfiguration/buildConfigurationState.js";
 import { fallbackMessage, shouldRegisterFallbackFormatter } from "./formattingFallback.js";
 
 const MS_EXTENSION_ID = "ms-dotnettools.csharp";
@@ -75,6 +76,8 @@ export function activateLanguageServer(context: vscode.ExtensionContext): void {
         void controller.restart();
       }
     }),
+    // Another build configuration: the server has to load the projects again with it.
+    onDidChangeBuildConfiguration(() => void controller.followBuildConfiguration()),
     // Open Solution… / Switch Solution…: reload the server with the new solution. Only once a
     // handshake has run: a server still starting reads the active solution when it gets there.
     { dispose: getActiveSolution().onDidChange(() => {
