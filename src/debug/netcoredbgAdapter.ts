@@ -5,6 +5,7 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 import { exists } from "../shared/httpDownload.js";
 import { detectRid } from "../languageServer/rid.js";
+import { ownsRestart } from "./debugConfig.js";
 import { DebuggerStateStore } from "./debugState.js";
 import { ensureDebuggerDownloaded, pruneDebuggerCache } from "./netcoredbgDownloader.js";
 import {
@@ -25,9 +26,14 @@ export class NetcoredbgDescriptorFactory implements vscode.DebugAdapterDescripto
     private readonly context: vscode.ExtensionContext,
     private readonly state: DebuggerStateStore,
     private readonly output: vscode.OutputChannel,
+    /** Starts the session's program again once the session has ended. */
+    private readonly onRestart: (session: vscode.DebugSession, config: vscode.DebugConfiguration) => void,
   ) {}
 
   async createDebugAdapterDescriptor(session: vscode.DebugSession): Promise<vscode.DebugAdapterDescriptor> {
+    const restart = ownsRestart(session.configuration)
+      ? (config = session.configuration) => this.onRestart(session, config)
+      : undefined;
     const config = vscode.workspace.getConfiguration(CONFIG_SECTION);
     const logging = config.get<boolean>("logging", false);
 
@@ -39,7 +45,7 @@ export class NetcoredbgDescriptorFactory implements vscode.DebugAdapterDescripto
     // so the disguised-as-launch external-terminal flow can be rewritten into a real attach — see
     // externalAttachFrom() and netcoredbgProxy.ts's rewriteOutgoing().
     return new vscode.DebugAdapterInlineImplementation(
-      new NetcoredbgProxyAdapter(command, args, this.output, externalAttachFrom(session.configuration)),
+      new NetcoredbgProxyAdapter(command, args, this.output, externalAttachFrom(session.configuration), restart),
     );
   }
 
@@ -109,6 +115,7 @@ function externalAttachFrom(config: vscode.DebugConfiguration): ExternalAttach |
   return {
     processId: config.processId as number,
     program: config.program as string | undefined,
+    withoutDebugging: config.withoutDebugging === true,
     preSessionLog: Array.isArray(config.preSessionLog) ? (config.preSessionLog as string[]) : undefined,
   };
 }

@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Restart** builds the project first, also when the program runs in the Debug Console.
+
+### Fixed
+
+- **Ctrl+F5 no longer stops** at breakpoints, `Debugger.Break()` or unhandled exceptions; until now it
+  behaved like F5.
+- **F5 and Ctrl+F5 in a dev container** and other remote windows failed with the default settings,
+  because no external terminal can be opened there. They use the integrated terminal now.
+- Text left at the prompt of a reused debug terminal no longer becomes part of the start command.
+- **F5 and Ctrl+F5 with the focus in the integrated terminal** start the program instead of being
+  typed into the shell.
+- **Restart** of a program in an external or integrated terminal failed with `0x80070057`, because
+  current VS Code versions attached to the process that had just ended.
+
 ## [0.20.0] - 2026-12-23
 
 ### Added

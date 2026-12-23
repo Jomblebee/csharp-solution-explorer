@@ -6,6 +6,7 @@ import { projectFromUri, promptForStartupProject, TargetProject } from "../works
 import { getStartupProjectFsPath, NO_PROFILE } from "../launchProfiles/launchProfileState.js";
 import { getBuildConfiguration } from "../buildConfiguration/buildConfigurationState.js";
 import { ProjectTreeItem, SolutionTreeItem } from "../tree/treeItems.js";
+import { isRemoteWindow } from "../../shared/remoteWindow.js";
 import { maxCpuArgs, msbuildNodeEnv } from "../../shared/msbuild.js";
 import { runDotnetInTerminal } from "../buildProblems/buildTerminal.js";
 import { ensureActiveSolution, getActiveSolution } from "../activeSolution/activeSolution.js";
@@ -80,7 +81,8 @@ export async function runProject(item: ProjectTreeItem): Promise<void> {
  * Runs a project in a native OS terminal window (no debugger). Invoked from a project node, or from
  * the status bar / command palette with no argument (the startup project, choosing one if none is
  * set). This is the only way to get a real console for the program — netcoredbg keeps a *debugged*
- * program's output in the Debug Console.
+ * program's output in the Debug Console. A remote window has no OS terminal to open, so there it
+ * runs in the integrated one.
  */
 export async function runProjectInExternalTerminal(item?: unknown): Promise<void> {
   const project = await resolveRunTarget(item);
@@ -88,7 +90,9 @@ export async function runProjectInExternalTerminal(item?: unknown): Promise<void
     return;
   }
   const command = await buildRunCommand(project.uri, project.name, project.rootDir);
-  if (command) {
+  if (command && isRemoteWindow()) {
+    runInTerminal("C# Solution Explorer: Run", command);
+  } else if (command) {
     await runInExternalTerminal(project.rootDir.fsPath, command);
   }
 }

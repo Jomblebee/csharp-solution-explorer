@@ -17,6 +17,7 @@ import { SolutionTreeDragAndDropController } from "./solutionExplorer/tree/dragA
 import {
   disposeLaunchProfileState,
   initLaunchProfileState,
+  setStartupProject,
   setStartupScope,
   getStartupProjectFsPath,
   onDidChangeLaunchProfileState,
@@ -105,6 +106,7 @@ export function activate(context: vscode.ExtensionContext): void {
       projects: (await findWorkspaceProjects()).map((project) => project.name),
       startupProject: getStartupProjectFsPath(),
     })),
+    vscode.commands.registerCommand("csharpSolutionExplorer.internal.setStartupProject", setStartupProject),
     { dispose: disposeLaunchProfileState },
     { dispose: disposeBuildConfiguration },
     // Bring the NuGet manager back with its solution after a window reload, instead of an empty panel.

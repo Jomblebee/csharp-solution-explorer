@@ -28,7 +28,10 @@ const START_WITHOUT_DEBUGGING_COMMAND = "csharpSolutionExplorer.debug.startWitho
  */
 export function registerF5Ownership(
   context: vscode.ExtensionContext,
-  options: { debuggerEnabled: boolean; startInTerminal: (host: "external" | "integrated") => Promise<void> },
+  options: {
+    debuggerEnabled: boolean;
+    startInTerminal: (host: "external" | "integrated", withoutDebugging: boolean) => Promise<void>;
+  },
 ): void {
   const refresh = (): void => {
     const owns = computeOwnsF5({
@@ -82,7 +85,7 @@ export function registerF5Ownership(
  */
 async function startDebugging(
   debuggerEnabled: boolean,
-  startInTerminal: (host: "external" | "integrated") => Promise<void>,
+  startInTerminal: (host: "external" | "integrated", withoutDebugging: boolean) => Promise<void>,
 ): Promise<void> {
   const startup = getStartupProjectFsPath();
   if (!debuggerEnabled || !(await hasSomethingToDebug(startup))) {
@@ -91,11 +94,11 @@ async function startDebugging(
   }
   const consoleMode = readF5ConsoleMode();
   if (consoleMode === "externalTerminal") {
-    await startInTerminal("external");
+    await startInTerminal("external", false);
     return;
   }
   if (consoleMode === "integratedTerminal") {
-    await startInTerminal("integrated");
+    await startInTerminal("integrated", false);
     return;
   }
   await vscode.debug.startDebugging(folderFor(startup), {
@@ -114,13 +117,13 @@ async function startDebugging(
  * anyone whose VS Code has no OS terminal to open, a dev container being the obvious case.
  */
 async function startWithoutDebugging(
-  startInTerminal: (host: "external" | "integrated") => Promise<void>,
+  startInTerminal: (host: "external" | "integrated", withoutDebugging: boolean) => Promise<void>,
 ): Promise<void> {
   if (!(await hasSomethingToDebug(getStartupProjectFsPath()))) {
     await vscode.commands.executeCommand("workbench.action.debug.run");
     return;
   }
-  await startInTerminal(terminalHostFor(readF5ConsoleMode()));
+  await startInTerminal(terminalHostFor(readF5ConsoleMode()), true);
 }
 
 /**

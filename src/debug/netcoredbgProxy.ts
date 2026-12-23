@@ -17,6 +17,11 @@
 //    `retryConfigurationDone`) instead of being forwarded straight through — attach can complete
 //    before the target's CoreCLR debug pipe is actually ready for it, which netcoredbg surfaces as a
 //    `configurationDone` failure carrying a native HRESULT.
+//  - for every program this extension started (see `ownsRestart`), `restart` is offered and answered here: the session
+//    ends and F5 runs again, with its build. Left to VS Code, a restart would run the old build, and
+//    for the external-terminal flow attach to the process id it has just ended.
+//  - for Ctrl+F5 (`externalAttach.withoutDebugging`), whatever still stops the program, such as
+//    `Debugger.Break()` or an unhandled exception, is continued at once and never reaches VS Code.
 // Everything else is forwarded byte-for-byte; this is a pipe, not a protocol implementation.
 
 import { ChildProcessWithoutNullStreams, spawn } from "node:child_process";
@@ -33,8 +38,16 @@ const CONFIGURATION_DONE_RETRY_DELAY_MS = 400;
 export interface ExternalAttach {
   processId: number;
   program?: string;
+  /** Ctrl+F5: attached only so that Stop and Restart work; the program must never stand still. */
+  withoutDebugging?: boolean;
   /** Status lines from before this adapter existed, replayed into the Debug Console once it does. */
   preSessionLog?: string[];
+}
+
+interface RestartRequest {
+  seq: number;
+  /** VS Code sends the configuration, resolved again if launch.json has changed. */
+  arguments?: { arguments?: vscode.DebugConfiguration };
 }
 
 export class NetcoredbgProxyAdapter implements vscode.DebugAdapter {
@@ -54,6 +67,11 @@ export class NetcoredbgProxyAdapter implements vscode.DebugAdapter {
   /** `seq` of the `configurationDone` currently in flight to netcoredbg (the original, or the latest retry). */
   private configurationDonePendingSeq: number | undefined;
   private configurationDoneAttempts = 0;
+  /** `seq` of our own `disconnect` for a restart; VS Code did not send it and must not see the answer. */
+  private restartDisconnectSeq: number | undefined;
+
+  /** `seq` of our own `continue` requests, whose answers VS Code must not see either. */
+  private readonly continueSeqs = new Set<number>();
 
   readonly onDidSendMessage = this.emitter.event;
 
@@ -62,6 +80,8 @@ export class NetcoredbgProxyAdapter implements vscode.DebugAdapter {
     args: string[],
     private readonly output: vscode.OutputChannel,
     private readonly externalAttach: ExternalAttach | undefined = undefined,
+    /** Starts the program again once this session has ended; absent when that is not ours (see ownsRestart). */
+    private readonly onRestart: ((config?: vscode.DebugConfiguration) => void) | undefined = undefined,
     private readonly readComm: CommReader = readCommFromProc,
   ) {
     this.child = spawn(command, args, { stdio: "pipe" });
@@ -105,7 +125,32 @@ export class NetcoredbgProxyAdapter implements vscode.DebugAdapter {
     if (this.stopped) {
       return;
     }
+    if (this.onRestart && (message as { command?: string }).command === "restart") {
+      this.restart(message as RestartRequest, this.onRestart);
+      return;
+    }
     this.child.stdin.write(encodeDapMessage(this.rewriteOutgoing(message)));
+  }
+
+  private restart(request: RestartRequest, onRestart: (config?: vscode.DebugConfiguration) => void): void {
+    this.emitter.fire({
+      seq: ++this.highestSeq,
+      type: "response",
+      request_seq: request.seq,
+      command: "restart",
+      success: true,
+    } as vscode.DebugProtocolMessage);
+    onRestart(request.arguments?.arguments);
+    // Above VS Code's numbers as well, or its own requests could get our answer.
+    this.restartDisconnectSeq = this.highestSeq = Math.max(this.highestSeq, request.seq) + 1_000;
+    this.child.stdin.write(
+      encodeDapMessage({
+        seq: this.restartDisconnectSeq,
+        type: "request",
+        command: "disconnect",
+        arguments: { terminateDebuggee: true },
+      } as vscode.DebugProtocolMessage),
+    );
   }
 
   dispose(): void {
@@ -125,8 +170,8 @@ export class NetcoredbgProxyAdapter implements vscode.DebugAdapter {
     for (const message of messages) {
       this.trackSeq(message);
       const rewritten = this.rewrite(message);
-      // `undefined` means a failing `configurationDone` response was intercepted for a retry — see
-      // `retryConfigurationDone`; VS Code must not see it until that resolves.
+      // `undefined`: not for VS Code, e.g. a failing `configurationDone` response intercepted for a
+      // retry (see `retryConfigurationDone`), which it must not see until that resolves.
       if (rewritten !== undefined) {
         this.emitter.fire(rewritten as vscode.DebugProtocolMessage);
       }
@@ -180,11 +225,31 @@ export class NetcoredbgProxyAdapter implements vscode.DebugAdapter {
     const candidate = message as {
       type?: unknown;
       command?: unknown;
+      event?: unknown;
       request_seq?: unknown;
       success?: unknown;
       message?: unknown;
-      body?: { threads?: unknown };
+      body?: { threads?: unknown; threadId?: unknown };
     };
+
+    if (this.externalAttach?.withoutDebugging) {
+      if (candidate.type === "event" && candidate.event === "stopped") {
+        this.continueProgram(candidate.body?.threadId);
+        return undefined;
+      }
+      if (candidate.type === "response" && this.continueSeqs.delete(candidate.request_seq as number)) {
+        return undefined;
+      }
+    }
+
+    if (candidate.type === "response" && this.onRestart) {
+      if (candidate.command === "initialize") {
+        return { ...candidate, body: { ...candidate.body, supportsRestartRequest: true } };
+      }
+      if (this.restartDisconnectSeq !== undefined && candidate.request_seq === this.restartDisconnectSeq) {
+        return undefined;
+      }
+    }
 
     if (
       this.externalAttach &&
@@ -226,6 +291,14 @@ export class NetcoredbgProxyAdapter implements vscode.DebugAdapter {
       ...candidate,
       body: { ...candidate.body, threads: nameThreads(candidate.body.threads as DapThread[], this.readComm) },
     };
+  }
+
+  private continueProgram(threadId: unknown): void {
+    const seq = ++this.highestSeq;
+    this.continueSeqs.add(seq);
+    this.child.stdin.write(
+      encodeDapMessage({ seq, type: "request", command: "continue", arguments: { threadId } } as vscode.DebugProtocolMessage),
+    );
   }
 
   /** A synthetic DAP `output` event for the Debug Console — see this file's header comment. */

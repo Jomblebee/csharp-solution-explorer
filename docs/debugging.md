@@ -18,7 +18,8 @@ not `never`. This still applies even when the workspace has its own `launch.json
 
 - **Ctrl+F5** (**Cmd+F5** on macOS) runs the startup project in the terminal
   `csharpSolutionExplorer.debug.f5Console` selects — an external OS window by default, the
-  integrated terminal when it is set to `integratedTerminal`. VS Code still holds a session, so the
+  integrated terminal when it is set to `integratedTerminal`. It never stops: not at breakpoints, not
+  at `Debugger.Break()`, not at an unhandled exception. VS Code still holds a session, so the
   Stop and Restart toolbar works on the running program; a plain `dotnet run` could not be driven
   from there. To run the program with nothing attached at all, use **Run in External Terminal** from
   a project's context menu. The integrated terminal is one per project and is reused by the next
@@ -26,6 +27,13 @@ not `never`. This still applies even when the workspace has its own `launch.json
   piling up on every start. An external OS window instead waits for Enter before it closes, since
   closing it would take its output with it. **Restart** respawns the program from scratch (build,
   terminal, new process) rather than re-attaching — the process the session owned is gone by then.
+  In the Debug Console, too, it builds before it starts again.
+- **Dev containers and other remote windows** (SSH, WSL) have no OS terminal to open. F5, Ctrl+F5 and
+  the two external-terminal commands use the integrated terminal there, whatever
+  `csharpSolutionExplorer.debug.f5Console` says; only `internalConsole` keeps F5 in the Debug Console.
+- **F5 in the integrated terminal** starts the program too, instead of being typed into the shell. If
+  you have your own `terminal.integrated.commandsToSkipShell`, VS Code uses only that list; add
+  `csharpSolutionExplorer.debug.start` and `csharpSolutionExplorer.debug.startWithoutDebugging` to it.
 - **Startup project & launch profile**: two status bar items — startup project on the left,
   launch profile on its right — each a single click into its own picker, or use **Set as Startup
   Project** / **Select Launch Profile…** from a project's context menu. Launch profiles come

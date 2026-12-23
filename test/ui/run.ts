@@ -20,10 +20,11 @@ import { projects } from "./areas/projects.js";
 import { solution } from "./areas/solution.js";
 import { nestedFolders } from "./areas/nestedFolders.js";
 import { properties } from "./areas/properties.js";
+import { debugKeys } from "./areas/debugKeys.js";
 import { launch } from "./areas/launch.js";
 import { nuget, nugetCentral } from "./areas/nuget.js";
 
-const AREAS: Area[] = [tree, projects, solution("slnx"), solution("sln"), nestedFolders, properties, launch, nuget, nugetCentral];
+const AREAS: Area[] = [tree, projects, solution("slnx"), solution("sln"), nestedFolders, properties, launch, debugKeys, nuget, nugetCentral];
 
 const failures = path.join(uiRoot, "failures");
 const logs = path.join(uiRoot, "logs");

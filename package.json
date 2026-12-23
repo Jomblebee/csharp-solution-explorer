@@ -354,7 +354,7 @@
               "F5 spawns the program in a real external OS terminal first, then attaches the debugger to it — same mechanism as 'Debug Startup Project in External Terminal'. If the runtime isn't ready for the attach yet, the debugger retries automatically and, if it keeps failing, offers a Retry/Abort notification."
             ],
             "default": "externalTerminal",
-            "description": "Where the program started by F5 or Ctrl+F5 writes its output. netcoredbg cannot show real console output (or accept input) for a program it launches directly, so 'integratedTerminal' and 'externalTerminal' work around that by spawning the program in a real terminal first and attaching instead — the only way interactive input works. Ctrl+F5 always needs a real terminal, so it treats 'internalConsole' as 'externalTerminal'."
+            "description": "Where the program started by F5 or Ctrl+F5 writes its output. netcoredbg cannot show real console output (or accept input) for a program it launches directly, so 'integratedTerminal' and 'externalTerminal' work around that by spawning the program in a real terminal first and attaching instead — the only way interactive input works. Ctrl+F5 always needs a real terminal, so it treats 'internalConsole' as 'externalTerminal'. In a remote window (dev container, SSH, WSL) there is no external terminal to open, so 'externalTerminal' means the integrated terminal there."
           },
           "csharpSolutionExplorer.debug.buildBeforeLaunch": {
             "type": "boolean",
@@ -455,7 +455,11 @@
       "[aspnetcorerazor]": {
         "editor.defaultFormatter": "jomblebee.jomblebee-csharp-solution-explorer",
         "editor.formatOnType": true
-      }
+      },
+      "terminal.integrated.commandsToSkipShell": [
+        "csharpSolutionExplorer.debug.start",
+        "csharpSolutionExplorer.debug.startWithoutDebugging"
+      ]
     },
     "breakpoints": [
       {
