@@ -207,6 +207,7 @@ export class BrowserCoordinator implements vscode.Disposable {
     const { browser, window, replacedByDefault, notScriptable } = await openBrowser(url, this.context.globalStorageUri, {
       needsOwnWindow: debugs,
       prepare,
+      log: (line) => this.output.appendLine(`Browser: ${line}`),
       prepareFirefox: debugs && projectDebugProxy(plan.project) ? (opened) => this.debugInFirefox(run, opened, url) : undefined,
     });
     if (replacedByDefault) {
