@@ -207,6 +207,7 @@ function registerAutoReveal(
     vscode.window.onDidChangeActiveTextEditor((editor) => void revealActive(editor)),
     // Also sync when the view becomes visible, so switching to it lands on the current file.
     treeView.onDidChangeVisibility((e) => {
+      provider.setViewVisible(e.visible);
       if (e.visible) {
         void revealActive(vscode.window.activeTextEditor);
       }

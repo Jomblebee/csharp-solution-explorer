@@ -4,7 +4,7 @@ import * as vscode from "vscode";
 import { applyCursorTemplate, buildNamespace, readRootNamespace } from "../csharpTemplates.js";
 import { basenameWithoutExtension } from "../fsPathUtils.js";
 import { SolutionTreeDataProvider } from "../tree/solutionTreeDataProvider.js";
-import { FileTreeItem, FolderTreeItem, NestedFileTreeItem, ProjectTreeItem, SolutionFolderTreeItem } from "../tree/treeItems.js";
+import { isFileNode, FolderTreeItem, ProjectTreeItem, SolutionFolderTreeItem } from "../tree/treeItems.js";
 import { isNewItemTarget, NewItemTarget, validateNewName } from "../commandUtils.js";
 import { findWorkspaceProjects, projectFromUri } from "../workspaceProjects.js";
 import { getStartupProjectFsPath } from "../launchProfiles/launchProfileState.js";
@@ -280,7 +280,7 @@ async function resolveQuickAddFolder(item: unknown): Promise<vscode.Uri | undefi
   if (isNewItemTarget(item)) {
     return getTargetDirUri(item);
   }
-  if (item instanceof FileTreeItem || item instanceof NestedFileTreeItem) {
+  if (isFileNode(item)) {
     return vscode.Uri.joinPath(item.entry.uri, "..");
   }
   const active = vscode.window.activeTextEditor?.document.uri;

@@ -6,7 +6,8 @@ import { parseTargetFrameworks } from "./parsers/csprojReader.js";
 import {
   DependenciesTreeItem,
   DependencyCategoryTreeItem,
-  FileTreeItem,
+  FileNode,
+  isFileNode,
   FolderTreeItem,
   ProjectTreeItem,
   SolutionFolderTreeItem,
@@ -16,9 +17,13 @@ import {
 /** Nodes a "New …" command can target (a container that owns a directory). */
 export type NewItemTarget = FolderTreeItem | ProjectTreeItem | SolutionFolderTreeItem;
 /** Nodes that can be renamed or deleted. */
-export type ExistingItemTarget = FolderTreeItem | FileTreeItem | ProjectTreeItem | SolutionFolderTreeItem;
+export type ExistingItemTarget =
+  | FolderTreeItem
+  | FileNode
+  | ProjectTreeItem
+  | SolutionFolderTreeItem;
 /** File-system nodes (the only things the clipboard operates on). */
-export type FsItem = FileTreeItem | FolderTreeItem;
+export type FsItem = FileNode | FolderTreeItem;
 /** Nodes that resolve to a directory an integrated terminal can open in. */
 export type TerminalTarget = SolutionTreeItem | ProjectTreeItem | FolderTreeItem;
 
@@ -41,7 +46,7 @@ export function isNewItemTarget(item: unknown): item is NewItemTarget {
 export function isExistingItemTarget(item: unknown): item is ExistingItemTarget {
   return (
     item instanceof FolderTreeItem ||
-    item instanceof FileTreeItem ||
+    isFileNode(item) ||
     item instanceof ProjectTreeItem ||
     item instanceof SolutionFolderTreeItem
   );

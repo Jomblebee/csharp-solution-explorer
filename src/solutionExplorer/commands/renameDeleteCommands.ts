@@ -1,3 +1,4 @@
+import * as fs from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { SolutionTreeDataProvider } from "../tree/solutionTreeDataProvider.js";
@@ -9,7 +10,7 @@ import {
   removeSlnxProjectEntry,
   renameSlnxFolderEntry,
 } from "../parsers/slnxWriter.js";
-import { FileTreeItem, FolderTreeItem, ProjectTreeItem, SolutionFolderTreeItem } from "../tree/treeItems.js";
+import { isFileNode, FolderTreeItem, NestedFileTreeItem, ProjectTreeItem, SolutionFolderTreeItem } from "../tree/treeItems.js";
 import { ProjectInfo, SolutionFolderInfo } from "../types.js";
 import { errorMessage, ExistingItemTarget, isExistingItemTarget, toPosixRelative } from "../commandUtils.js";
 import {
@@ -23,6 +24,7 @@ import {
 import { applyProjectRename, planProjectRename } from "../projectRename.js";
 import { findWorkspaceProjects } from "../workspaceProjects.js";
 import { decodeUtf8KeepingBom } from "../../shared/utf8.js";
+import { companionRenames, deleteAll, nestedDeleteMessage, Transfer, wasDirtyBefore } from "../nestedGroup.js";
 import { findTypeDeclaration, isCsharpTypeName } from "./typeDeclaration.js";
 
 function getEntryUri(item: ExistingItemTarget): vscode.Uri {
@@ -63,11 +65,19 @@ export async function rename(item: unknown, provider: SolutionTreeDataProvider):
   } else {
     const oldUri = getEntryUri(item);
     const finalName =
-      item instanceof FileTreeItem && !newName.includes(".")
+      isFileNode(item) && !newName.includes(".")
         ? `${newName}${path.extname(currentName)}`
         : newName;
     const newUri = vscode.Uri.joinPath(oldUri, "..", finalName);
-    await renameFileOrFolder(oldUri, newUri);
+    // A component's nested files are renamed with it; other nesting parents alone for now.
+    const nested =
+      item instanceof NestedFileTreeItem && [oldUri, newUri].every((uri) => uri.fsPath.toLowerCase().endsWith(".razor"))
+        ? companionRenames(
+            { from: oldUri.fsPath, to: newUri.fsPath },
+            item.companions.map((companion) => companion.uri.fsPath),
+          )
+        : [];
+    await renameFileOrFolder(oldUri, newUri, nested);
   }
 
   provider.refresh();
@@ -82,8 +92,19 @@ function stemOf(uri: vscode.Uri): string {
  * Renames through a WorkspaceEdit, so open editors follow the file and the rename can be undone.
  * Renaming `Foo.cs` to `Bar.cs` when the file declares a type `Foo` first asks — like Visual Studio —
  * whether to rename the type and all its references too, which the C# language server then does.
+ * `nested` are the files that must be renamed with it.
  */
-async function renameFileOrFolder(oldUri: vscode.Uri, newUri: vscode.Uri): Promise<void> {
+async function renameFileOrFolder(oldUri: vscode.Uri, newUri: vscode.Uri, nested: Transfer[]): Promise<void> {
+  const rename = { from: oldUri.fsPath, to: newUri.fsPath };
+  if (nested.length > 0) {
+    // Refused before anything changes, so that no half of the group is renamed.
+    const taken = [rename, ...nested].find(
+      ({ from, to }) => from.toLowerCase() !== to.toLowerCase() && fs.existsSync(to),
+    );
+    if (taken) {
+      throw new Error(`'${path.basename(taken.to)}' already exists.`);
+    }
+  }
   const edit = new vscode.WorkspaceEdit();
   const typeRename = await renameTypeWithFile(oldUri, newUri);
   if (typeRename === "cancelled") {
@@ -95,16 +116,37 @@ async function renameFileOrFolder(oldUri: vscode.Uri, newUri: vscode.Uri): Promi
     }
   }
   edit.renameFile(oldUri, newUri);
+  const dirtyBefore = new Set(vscode.workspace.textDocuments.filter((doc) => doc.isDirty).map((doc) => doc.uri.fsPath));
   if (!(await vscode.workspace.applyEdit(edit))) {
     throw new Error(`Could not rename '${path.basename(oldUri.fsPath)}'.`);
   }
-  if (typeRename) {
-    // A type rename can touch many files; save them rather than leave a pile of unsaved editors.
-    const touched = new Set(typeRename.entries().map(([uri]) => (uri.toString() === oldUri.toString() ? newUri : uri).toString()));
-    await Promise.all(
-      vscode.workspace.textDocuments.filter((doc) => touched.has(doc.uri.toString()) && doc.isDirty).map((doc) => doc.save()),
-    );
+  // The Razor language server renames nested files itself; this is for when it is not running.
+  const left = nested.filter(({ from }) => fs.existsSync(from));
+  if (left.length > 0) {
+    const rest = new vscode.WorkspaceEdit();
+    left.forEach(({ from, to }) => rest.renameFile(vscode.Uri.file(from), vscode.Uri.file(to)));
+    if (!(await vscode.workspace.applyEdit(rest))) {
+      throw new Error(`Could not rename ${left.map(({ from }) => `'${path.basename(from)}'`).join(", ")}.`);
+    }
   }
+  await saveWhatTheRenameChanged(dirtyBefore, rename);
+}
+
+/**
+ * A rename can change many files (the type's or component's usages), some not even open: saved, so
+ * that the next build does not see the old names. A file with unsaved changes of its own stays
+ * unsaved, since saving it would save the user's work in progress too; and with
+ * `files.refactoring.autoSave` off the user wants to review refactorings before saving.
+ */
+async function saveWhatTheRenameChanged(dirtyBefore: ReadonlySet<string>, rename: Transfer): Promise<void> {
+  if (!vscode.workspace.getConfiguration("files").get<boolean>("refactoring.autoSave", true)) {
+    return;
+  }
+  await Promise.all(
+    vscode.workspace.textDocuments
+      .filter((doc) => doc.uri.scheme === "file" && doc.isDirty && !wasDirtyBefore(doc.uri.fsPath, dirtyBefore, rename))
+      .map((doc) => doc.save()),
+  );
 }
 
 /**
@@ -250,6 +292,8 @@ export async function deleteItem(item: unknown, provider: SolutionTreeDataProvid
     message = `Delete '${itemName}'? Projects it contains will also be removed from the solution. This action cannot be undone.`;
   } else if (item instanceof FolderTreeItem) {
     message = folderDeleteMessage(itemName, await checkFolder(item.entry.uri.fsPath, workspaceFolderPaths()));
+  } else if (item instanceof NestedFileTreeItem) {
+    message = nestedDeleteMessage(itemName, item.companions.map((companion) => companion.name));
   } else {
     message = `Delete '${itemName}'? The file will be moved to the trash.`;
   }
@@ -261,6 +305,14 @@ export async function deleteItem(item: unknown, provider: SolutionTreeDataProvid
 
   if (item instanceof SolutionFolderTreeItem) {
     await deleteSolutionFolder(item.info);
+  } else if (item instanceof NestedFileTreeItem) {
+    // The parent goes last: after a failure it is still there with the files that are left.
+    const files = [...item.companions, item.entry].map((entry) => entry.uri.fsPath).filter((file) => fs.existsSync(file));
+    try {
+      await deleteAll(files, async (file) => vscode.workspace.fs.delete(vscode.Uri.file(file), { useTrash: true }));
+    } finally {
+      provider.refresh();
+    }
   } else {
     await vscode.workspace.fs.delete(getEntryUri(item), { recursive: true, useTrash: true });
   }

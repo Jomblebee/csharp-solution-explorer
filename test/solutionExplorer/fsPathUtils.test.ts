@@ -1,7 +1,7 @@
-import { describe, it } from "node:test";
+import { describe, it, test } from "node:test";
 import assert from "node:assert/strict";
 import * as path from "node:path";
-import { isInsideOrEqual, pickOwningProjectPath, resolveCopyDestName } from "../../src/solutionExplorer/fsPathUtils.js";
+import { isInsideOrEqual, pickOwningProjectPath, resolveCopyDestName, contentShapesTree } from "../../src/solutionExplorer/fsPathUtils.js";
 
 const p = (...segments: string[]) => path.join(path.sep, ...segments);
 
@@ -69,4 +69,13 @@ describe("resolveCopyDestName", () => {
   it("does not treat a dotfile's leading dot as an extension", () => {
     assert.equal(resolveCopyDestName(".gitignore", false, taken(".gitignore")), ".gitignore copy");
   });
+});
+
+test("contentShapesTree: files whose content the tree reads", () => {
+  for (const file of ["/a/A.slnx", "C:\\a\\A.csproj", "/a/Directory.Packages.props", "/a/obj/project.assets.json", "/a/.gitignore", "/a/.git/info/exclude"]) {
+    assert.ok(contentShapesTree(file), file);
+  }
+  for (const file of ["/a/Program.cs", "/a/appsettings.json", "/a/Index.razor", "/a/obj/A.dll", "/a/info.md"]) {
+    assert.ok(!contentShapesTree(file), file);
+  }
 });

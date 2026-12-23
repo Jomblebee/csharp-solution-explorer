@@ -1,4 +1,4 @@
-import { describe, it } from "node:test";
+import { describe, it, test } from "node:test";
 import assert from "node:assert/strict";
 import {
   EDITORCONFIG_CUT_PATH_ISSUE,
@@ -6,6 +6,7 @@ import {
   reportInformationAsHint,
   SEVERITY_HINT,
   SEVERITY_INFORMATION,
+  isLibrarySource,
 } from "../../src/languageServer/diagnosticPresentation.js";
 
 describe("reportInformationAsHint", () => {
@@ -48,4 +49,11 @@ describe("editorConfigCutPathMessage", () => {
     assert.match(editorConfigCutPathMessage("C:\\a;b\\App") ?? "", /contains ';'/);
     assert.match(editorConfigCutPathMessage("/x;y/C#/App") ?? "", /contains ';'/);
   });
+});
+
+test("recognises the files the server writes for library definitions", () => {
+  const id = "0123456789abcdef0123456789abcdef";
+  assert.ok(isLibrarySource(`/tmp/MetadataAsSource/${id}/DecompilationMetadataAsSourceFileProvider/x/Console.cs`));
+  assert.ok(isLibrarySource(`C:\\Temp\\MetadataAsSource\\${id}\\x\\Console.cs`));
+  assert.ok(!isLibrarySource("/work/MetadataAsSource/Console.cs"));
 });

@@ -1,4 +1,5 @@
 import * as path from "node:path";
+import { resolveCopyNames } from "./nestedGroup.js";
 
 /** True when `candidate` is `base` itself or a path nested below it. */
 export function isInsideOrEqual(candidate: string, base: string): boolean {
@@ -32,18 +33,6 @@ export function basenameWithoutExtension(fsPath: string): string {
   return base.replace(/\.[^.]+$/, "");
 }
 
-/** Splits a name into stem + extension. Directories (and dotfiles) have no extension. */
-function splitName(name: string, isDirectory: boolean): { stem: string; ext: string } {
-  if (isDirectory) {
-    return { stem: name, ext: "" };
-  }
-  const dot = name.lastIndexOf(".");
-  if (dot <= 0) {
-    return { stem: name, ext: "" };
-  }
-  return { stem: name.slice(0, dot), ext: name.slice(dot) };
-}
-
 /**
  * Resolves the name a copy should get in the target directory. Keeps the original name when it's
  * free; otherwise appends " copy", " copy 2", … before the extension (Visual Studio / Explorer style).
@@ -54,15 +43,14 @@ export function resolveCopyDestName(
   isDirectory: boolean,
   exists: (candidate: string) => boolean,
 ): string {
-  if (!exists(name)) {
-    return name;
-  }
-  const { stem, ext } = splitName(name, isDirectory);
-  for (let i = 1; ; i++) {
-    const suffix = i === 1 ? " copy" : ` copy ${i}`;
-    const candidate = `${stem}${suffix}${ext}`;
-    if (!exists(candidate)) {
-      return candidate;
-    }
-  }
+  return resolveCopyNames([name], isDirectory, exists)[0];
+}
+
+/**
+ * Whether a change of this file's content can change what the Solution Explorer shows: solution and
+ * project files with their imports, restored packages and the ignore rules. Any other file shows up
+ * with its name only, so saving it needs no reload of the tree.
+ */
+export function contentShapesTree(fsPath: string): boolean {
+  return /\.(sln|slnx|slnf|\w*proj|props|targets|projitems)$|(^|[\\/])(\.gitignore|project\.assets\.json|packages\.config|info[\\/]exclude)$/i.test(fsPath);
 }

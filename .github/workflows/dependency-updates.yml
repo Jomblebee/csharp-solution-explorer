@@ -109,6 +109,12 @@ jobs:
 
           Opened by the nightly dependency-updates workflow. Merge it when CI and the integration
           tests on Linux, Windows and macOS are green; close it to skip this version.
+
+          Before merging:
+          - [ ] Read what changed between the two versions.
+          - [ ] Look for new features this extension can offer. For the language server, compare with
+                the feature table in docs/language-server.md and update it.
+          - [ ] Open an issue for each feature worth building.
           BODY
           )")
           echo "url=$url" >> "$GITHUB_OUTPUT"

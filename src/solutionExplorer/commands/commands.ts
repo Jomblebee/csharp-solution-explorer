@@ -67,6 +67,7 @@ import {
   TerminalTarget,
   withErrorHandling,
 } from "../commandUtils.js";
+import { registerNodeCommand } from "./nodeCommand.js";
 import {
   newClass,
   newEnum,
@@ -125,86 +126,87 @@ export function registerSolutionExplorerCommands(
     vscode.commands.registerCommand(OPEN_FILE_COMMAND_ID, (uri: vscode.Uri) =>
       vscode.window.showTextDocument(uri),
     ),
-    vscode.commands.registerCommand(NEW_CLASS_COMMAND_ID, (item: NewItemTarget) =>
+    registerNodeCommand(NEW_CLASS_COMMAND_ID, (item: NewItemTarget) =>
       withErrorHandling(() => newClass(item, provider)),
     ),
-    vscode.commands.registerCommand(NEW_INTERFACE_COMMAND_ID, (item: NewItemTarget) =>
+    registerNodeCommand(NEW_INTERFACE_COMMAND_ID, (item: NewItemTarget) =>
       withErrorHandling(() => newInterface(item, provider)),
     ),
-    vscode.commands.registerCommand(NEW_RECORD_COMMAND_ID, (item: NewItemTarget) =>
+    registerNodeCommand(NEW_RECORD_COMMAND_ID, (item: NewItemTarget) =>
       withErrorHandling(() => newRecord(item, provider)),
     ),
-    vscode.commands.registerCommand(NEW_ENUM_COMMAND_ID, (item: NewItemTarget) =>
+    registerNodeCommand(NEW_ENUM_COMMAND_ID, (item: NewItemTarget) =>
       withErrorHandling(() => newEnum(item, provider)),
     ),
-    vscode.commands.registerCommand(NEW_STRUCT_COMMAND_ID, (item: NewItemTarget) =>
+    registerNodeCommand(NEW_STRUCT_COMMAND_ID, (item: NewItemTarget) =>
       withErrorHandling(() => newStruct(item, provider)),
     ),
-    vscode.commands.registerCommand(NEW_RAZOR_COMMAND_ID, (item: NewItemTarget) =>
+    registerNodeCommand(NEW_RAZOR_COMMAND_ID, (item: NewItemTarget) =>
       withErrorHandling(() => newRazor(item, provider)),
     ),
-    vscode.commands.registerCommand(NEW_FILE_COMMAND_ID, (item: NewItemTarget) =>
+    registerNodeCommand(NEW_FILE_COMMAND_ID, (item: NewItemTarget) =>
       withErrorHandling(() => newFile(item, provider)),
     ),
-    vscode.commands.registerCommand(NEW_FOLDER_COMMAND_ID, (item: NewItemTarget) =>
+    registerNodeCommand(NEW_FOLDER_COMMAND_ID, (item: NewItemTarget) =>
       withErrorHandling(() => newFolder(item, provider)),
     ),
-    vscode.commands.registerCommand(NEW_SOLUTION_FOLDER_COMMAND_ID, (item: NewItemTarget) =>
+    registerNodeCommand(NEW_SOLUTION_FOLDER_COMMAND_ID, (item: NewItemTarget) =>
       withErrorHandling(() => newSolutionFolder(item, provider)),
     ),
+    // Commands of the context menu are registered with registerNodeCommand, see there.
     // From a keybinding (F2, Delete) there is no clicked node: act on the tree's selection.
-    vscode.commands.registerCommand(RENAME_COMMAND_ID, (item?: ExistingItemTarget) =>
+    registerNodeCommand(RENAME_COMMAND_ID, (item?: ExistingItemTarget) =>
       withErrorHandling(() => rename(item ?? treeView.selection[0], provider)),
     ),
-    vscode.commands.registerCommand(DELETE_COMMAND_ID, (item?: ExistingItemTarget) =>
+    registerNodeCommand(DELETE_COMMAND_ID, (item?: ExistingItemTarget) =>
       withErrorHandling(() => deleteItem(item ?? treeView.selection[0], provider)),
     ),
-    vscode.commands.registerCommand(QUICK_ADD_COMMAND_ID, (item?: unknown) =>
+    registerNodeCommand(QUICK_ADD_COMMAND_ID, (item?: unknown) =>
       withErrorHandling(() => quickAdd(item ?? treeView.selection[0], provider)),
     ),
     vscode.commands.registerCommand(BUILD_SOLUTION_COMMAND_ID, () => withErrorHandling(() => buildSolution())),
-    vscode.commands.registerCommand(ADD_EXISTING_PROJECT_COMMAND_ID, (item: unknown) =>
+    registerNodeCommand(ADD_EXISTING_PROJECT_COMMAND_ID, (item: unknown) =>
       withErrorHandling(() => addExistingProject(item, provider)),
     ),
-    vscode.commands.registerCommand(REMOVE_PROJECT_FROM_SOLUTION_COMMAND_ID, (item: ProjectTreeItem) =>
+    registerNodeCommand(REMOVE_PROJECT_FROM_SOLUTION_COMMAND_ID, (item: ProjectTreeItem) =>
       withErrorHandling(() => removeProjectFromSolution(item, provider)),
     ),
-    vscode.commands.registerCommand(ADD_PROJECT_REFERENCE_COMMAND_ID, (item: unknown) =>
+    registerNodeCommand(ADD_PROJECT_REFERENCE_COMMAND_ID, (item: unknown) =>
       withErrorHandling(() => addProjectReference(item, provider)),
     ),
-    vscode.commands.registerCommand(REMOVE_PROJECT_REFERENCE_COMMAND_ID, (item: ProjectReferenceTreeItem) =>
+    registerNodeCommand(REMOVE_PROJECT_REFERENCE_COMMAND_ID, (item: ProjectReferenceTreeItem) =>
       withErrorHandling(() => removeProjectReference(item, provider)),
     ),
-    vscode.commands.registerCommand(ADD_PACKAGE_REFERENCE_COMMAND_ID, (item: unknown) =>
+    registerNodeCommand(ADD_PACKAGE_REFERENCE_COMMAND_ID, (item: unknown) =>
       withErrorHandling(() => addPackageReference(item, provider)),
     ),
-    vscode.commands.registerCommand(REMOVE_PACKAGE_REFERENCE_COMMAND_ID, (item: PackageReferenceTreeItem) =>
+    registerNodeCommand(REMOVE_PACKAGE_REFERENCE_COMMAND_ID, (item: PackageReferenceTreeItem) =>
       withErrorHandling(() => removePackageReference(item, provider)),
     ),
-    vscode.commands.registerCommand(UPDATE_PACKAGE_REFERENCE_COMMAND_ID, (item: PackageReferenceTreeItem) =>
+    registerNodeCommand(UPDATE_PACKAGE_REFERENCE_COMMAND_ID, (item: PackageReferenceTreeItem) =>
       withErrorHandling(() => updatePackageReference(item, provider)),
     ),
-    vscode.commands.registerCommand(UPDATE_PACKAGE_TO_LATEST_COMMAND_ID, (item: PackageReferenceTreeItem) =>
+    registerNodeCommand(UPDATE_PACKAGE_TO_LATEST_COMMAND_ID, (item: PackageReferenceTreeItem) =>
       withErrorHandling(() => updatePackageToLatest(item, provider)),
     ),
     vscode.commands.registerCommand(OPEN_PACKAGE_MANAGER_COMMAND_ID, (item: unknown) =>
       withErrorHandling(() => openPackageManager(item, provider, context)),
     ),
-    vscode.commands.registerCommand(BUILD_PROJECT_COMMAND_ID, (item: ProjectTreeItem | SolutionTreeItem) => buildTarget(item)),
-    vscode.commands.registerCommand(REBUILD_COMMAND_ID, (item: ProjectTreeItem | SolutionTreeItem) => rebuildTarget(item)),
-    vscode.commands.registerCommand(TEST_COMMAND_ID, (item: ProjectTreeItem | SolutionTreeItem) => testTarget(item)),
+    registerNodeCommand(BUILD_PROJECT_COMMAND_ID, (item: ProjectTreeItem | SolutionTreeItem) => buildTarget(item)),
+    registerNodeCommand(REBUILD_COMMAND_ID, (item: ProjectTreeItem | SolutionTreeItem) => rebuildTarget(item)),
+    registerNodeCommand(TEST_COMMAND_ID, (item: ProjectTreeItem | SolutionTreeItem) => testTarget(item)),
     // Now reads the .csproj and launch settings, so failures must surface instead of rejecting.
-    vscode.commands.registerCommand(RUN_PROJECT_COMMAND_ID, (item: ProjectTreeItem) =>
+    registerNodeCommand(RUN_PROJECT_COMMAND_ID, (item: ProjectTreeItem) =>
       withErrorHandling(() => runProject(item)),
     ),
-    vscode.commands.registerCommand(RUN_IN_EXTERNAL_TERMINAL_COMMAND_ID, (item?: unknown) =>
+    registerNodeCommand(RUN_IN_EXTERNAL_TERMINAL_COMMAND_ID, (item?: unknown) =>
       withErrorHandling(() => runProjectInExternalTerminal(item)),
     ),
-    vscode.commands.registerCommand(SET_STARTUP_PROJECT_COMMAND_ID, (item: unknown) =>
+    registerNodeCommand(SET_STARTUP_PROJECT_COMMAND_ID, (item: unknown) =>
       withErrorHandling(() => setStartupProjectCommand(item)),
     ),
     vscode.commands.registerCommand(CLEAR_STARTUP_PROJECT_COMMAND_ID, () => clearStartupProjectCommand()),
-    vscode.commands.registerCommand(SELECT_LAUNCH_PROFILE_COMMAND_ID, (item?: unknown) =>
+    registerNodeCommand(SELECT_LAUNCH_PROFILE_COMMAND_ID, (item?: unknown) =>
       withErrorHandling(() => selectLaunchProfileCommand(item)),
     ),
     vscode.commands.registerCommand(SELECT_BUILD_CONFIGURATION_COMMAND_ID, () =>
@@ -213,43 +215,43 @@ export function registerSolutionExplorerCommands(
     vscode.commands.registerCommand(SELECT_STARTUP_PROJECT_COMMAND_ID, () =>
       withErrorHandling(() => selectStartupProjectCommand()),
     ),
-    vscode.commands.registerCommand(NEW_PROJECT_COMMAND_ID, (item: unknown) =>
+    registerNodeCommand(NEW_PROJECT_COMMAND_ID, (item: unknown) =>
       withErrorHandling(() => newProject(item, provider)),
     ),
-    vscode.commands.registerCommand(RESTORE_COMMAND_ID, (item: ProjectTreeItem | SolutionTreeItem) => restoreTarget(item)),
-    vscode.commands.registerCommand(CLEAN_COMMAND_ID, (item: ProjectTreeItem | SolutionTreeItem) => cleanTarget(item)),
-    vscode.commands.registerCommand(OPEN_SOLUTION_FILE_COMMAND_ID, (item: SolutionTreeItem) =>
+    registerNodeCommand(RESTORE_COMMAND_ID, (item: ProjectTreeItem | SolutionTreeItem) => restoreTarget(item)),
+    registerNodeCommand(CLEAN_COMMAND_ID, (item: ProjectTreeItem | SolutionTreeItem) => cleanTarget(item)),
+    registerNodeCommand(OPEN_SOLUTION_FILE_COMMAND_ID, (item: SolutionTreeItem) =>
       vscode.window.showTextDocument(item.info.uri),
     ),
-    vscode.commands.registerCommand(OPEN_PROJECT_FILE_COMMAND_ID, (item: ProjectTreeItem) =>
+    registerNodeCommand(OPEN_PROJECT_FILE_COMMAND_ID, (item: ProjectTreeItem) =>
       vscode.window.showTextDocument(item.info.uri),
     ),
     vscode.commands.registerCommand(OPEN_SETTINGS_COMMAND_ID, () =>
       vscode.commands.executeCommand("workbench.action.openSettings", "@ext:jomblebee.jomblebee-csharp-solution-explorer"),
     ),
     vscode.commands.registerCommand(OPEN_OPTIONS_COMMAND_ID, () => OptionsPanel.createOrShow(context)),
-    vscode.commands.registerCommand(OPEN_PROJECT_PROPERTIES_COMMAND_ID, (item: unknown) =>
+    registerNodeCommand(OPEN_PROJECT_PROPERTIES_COMMAND_ID, (item: unknown) =>
       withErrorHandling(() => openProjectProperties(item, context)),
     ),
     vscode.commands.registerCommand(REVEAL_IN_TREE_COMMAND_ID, (uri?: vscode.Uri) =>
       withErrorHandling(() => revealInTree(uri, provider, treeView)),
     ),
-    vscode.commands.registerCommand(COPY_COMMAND_ID, (item?: FsItem, items?: FsItem[]) =>
+    registerNodeCommand(COPY_COMMAND_ID, (item?: FsItem, items?: FsItem[]) =>
       copyToClipboard(item, items, "copy", treeView),
     ),
-    vscode.commands.registerCommand(CUT_COMMAND_ID, (item?: FsItem, items?: FsItem[]) =>
+    registerNodeCommand(CUT_COMMAND_ID, (item?: FsItem, items?: FsItem[]) =>
       copyToClipboard(item, items, "cut", treeView),
     ),
-    vscode.commands.registerCommand(PASTE_COMMAND_ID, (item?: ExistingItemTarget) =>
+    registerNodeCommand(PASTE_COMMAND_ID, (item?: ExistingItemTarget) =>
       withErrorHandling(() => paste(item ?? treeView.selection[0], provider)),
     ),
-    vscode.commands.registerCommand(OPEN_IN_TERMINAL_COMMAND_ID, (item: TerminalTarget) => openInTerminal(item)),
+    registerNodeCommand(OPEN_IN_TERMINAL_COMMAND_ID, (item: TerminalTarget) => openInTerminal(item)),
     // Three OS-specific ids share one handler so the menu label matches the platform
     // (Finder / File Explorer / file manager); the built-in command does the actual reveal.
-    vscode.commands.registerCommand(REVEAL_IN_FINDER_COMMAND_ID, (item: unknown) => revealInOS(item)),
-    vscode.commands.registerCommand(REVEAL_IN_EXPLORER_COMMAND_ID, (item: unknown) => revealInOS(item)),
-    vscode.commands.registerCommand(REVEAL_IN_FILE_MANAGER_COMMAND_ID, (item: unknown) => revealInOS(item)),
-    vscode.commands.registerCommand(COPY_PATH_COMMAND_ID, (item: unknown) =>
+    registerNodeCommand(REVEAL_IN_FINDER_COMMAND_ID, (item: unknown) => revealInOS(item)),
+    registerNodeCommand(REVEAL_IN_EXPLORER_COMMAND_ID, (item: unknown) => revealInOS(item)),
+    registerNodeCommand(REVEAL_IN_FILE_MANAGER_COMMAND_ID, (item: unknown) => revealInOS(item)),
+    registerNodeCommand(COPY_PATH_COMMAND_ID, (item: unknown) =>
       withErrorHandling(() => copyPathToClipboard(item ?? treeView.selection[0])),
     ),
   );

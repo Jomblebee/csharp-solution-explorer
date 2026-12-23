@@ -42,3 +42,11 @@ export function editorConfigCutPathMessage(folder: string): string | undefined {
     "folder without '#' and ';' these rules work."
   );
 }
+
+/**
+ * A file the server wrote for Go to Definition into a library (decompiled or taken from the PDB). A
+ * restarted server no longer knows it and reports it as a loose file full of errors.
+ */
+export function isLibrarySource(path: string): boolean {
+  return /[\\/]MetadataAsSource[\\/][0-9a-f]{32}[\\/]/.test(path);
+}

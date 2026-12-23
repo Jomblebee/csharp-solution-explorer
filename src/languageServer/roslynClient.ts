@@ -29,7 +29,8 @@ import { enableOnAutoInsert } from "./onAutoInsert.js";
 import { HoverFeature } from "./hoverFeature.js";
 import { completionComplexEdit } from "./completionComplexEdit.js";
 import { SHOW_CSHARP_LOGS_COMMAND, toastSeverity, type RoslynToast } from "./roslynToast.js";
-import { editorConfigCutPathMessage, reportInformationAsHint } from "./diagnosticPresentation.js";
+import { editorConfigCutPathMessage, isLibrarySource, reportInformationAsHint } from "./diagnosticPresentation.js";
+import { keepRazorInlayHint, resolveServerOption } from "./serverConfiguration.js";
 
 /**
  * Builds the LSP client for the Roslyn server. When `razor` is supplied, the server is launched with
@@ -89,13 +90,25 @@ export function createLanguageClient(
     },
     middleware: {
       // Roslyn pulls its options via workspace/configuration using editorconfig-style section names.
-      // We answer only the background-analysis scope keys (from our diagnosticsScope setting) and let
-      // everything else fall through to the server's own defaults by returning null.
+      // serverConfiguration.ts answers the ones we have settings for; null keeps the server's default.
       workspace: {
-        configuration: (params) => params.items.map((item) => resolveServerConfig(item.section)),
+        configuration: (params) => params.items.map((item) => resolveServerOption(item.section, readSetting)),
+      },
+      provideInlayHints: async (document, range, token, next) => {
+        const hints = await next(document, range, token);
+        if (document.languageId !== "aspnetcorerazor") {
+          return hints;
+        }
+        // VS Code's kinds are LSP's: Type 1, Parameter 2.
+        return hints?.filter((hint) =>
+          keepRazorInlayHint(hint.kind, document.lineAt(hint.position.line).text, hint.position.character, readSetting),
+        );
       },
       // Information as Hint, as Microsoft's client does by default (see diagnosticPresentation.ts).
       provideDiagnostics: async (document, previousResultId, token, next) => {
+        if (isLibrarySource("fsPath" in document ? document.fsPath : document.uri.fsPath)) {
+          return { kind: vsdiag.DocumentDiagnosticReportKind.full, items: [] };
+        }
         const report = await next(document, previousResultId, token);
         presentDiagnostics(report);
         return report;
@@ -121,6 +134,9 @@ export function createLanguageClient(
   return client;
 }
 
+const readSetting = <T>(key: string, fallback: T): T =>
+  vscode.workspace.getConfiguration("csharpSolutionExplorer.languageServer").get<T>(key, fallback);
+
 /**
  * Applies `reportInformationAsHint` to one diagnostic report, in place. A change of the setting
  * restarts the server (activate.ts), which reports everything again.
@@ -135,42 +151,6 @@ function presentDiagnostics(report: vsdiag.DocumentDiagnosticReport | null | und
   if (asHint) {
     reportInformationAsHint(report.items);
   }
-}
-
-/**
- * The two Roslyn option names (editorconfig-style, without the `csharp|`/`visual_basic|` language
- * prefix) that carry the background-analysis scope for analyzer and compiler diagnostics. Both are
- * driven from our single `diagnosticsScope` setting.
- */
-const DIAGNOSTICS_SCOPE_OPTIONS = new Set([
-  "background_analysis.dotnet_analyzer_diagnostics_scope",
-  "background_analysis.dotnet_compiler_diagnostics_scope",
-]);
-
-/**
- * Answers one Roslyn `workspace/configuration` item. Returns the configured background-analysis scope
- * for the analyzer/compiler diagnostics options (C# or unprefixed only), and `null` for everything
- * else so the server keeps its own default. Values (`openFiles` | `fullSolution` | `none`) are what
- * Roslyn expects verbatim.
- */
-function resolveServerConfig(section: string | undefined): string | null {
-  if (!section) {
-    return null;
-  }
-  const pipe = section.indexOf("|");
-  if (pipe >= 0) {
-    // Language-scoped option: only honour C# (VB/other languages fall through to defaults).
-    if (section.slice(0, pipe) !== "csharp") {
-      return null;
-    }
-    section = section.slice(pipe + 1);
-  }
-  if (!DIAGNOSTICS_SCOPE_OPTIONS.has(section)) {
-    return null;
-  }
-  return vscode.workspace
-    .getConfiguration("csharpSolutionExplorer.languageServer")
-    .get<string>("diagnosticsScope", "openFiles");
 }
 
 /**

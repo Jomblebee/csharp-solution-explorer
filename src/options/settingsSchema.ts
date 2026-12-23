@@ -59,6 +59,13 @@ const USER_ONLY_SCOPES = new Set(["machine", "machine-overridable", "application
 const LABEL_OVERRIDES: Record<string, string> = {
   "csharpSolutionExplorer.nuget.checkForUpdates": "Check for NuGet updates",
   "csharpSolutionExplorer.languageServer.razor.enabled": "Razor support",
+  "csharpSolutionExplorer.languageServer.inlayHints.parameterNames": "Inlay hints: parameter names",
+  "csharpSolutionExplorer.languageServer.inlayHints.types": "Inlay hints: types",
+  "csharpSolutionExplorer.languageServer.codeLens.references": "CodeLens: reference counts",
+  "csharpSolutionExplorer.languageServer.codeLens.tests": "CodeLens: run and debug tests",
+  "csharpSolutionExplorer.languageServer.navigation.decompiledSources": "Go to Definition: decompiled code",
+  "csharpSolutionExplorer.languageServer.navigation.sourceLinkAndEmbeddedSources": "Go to Definition: original sources",
+  "csharpSolutionExplorer.languageServer.formatting.sortUsings": "Sort usings on format",
   "csharpSolutionExplorer.debug.handleF5": "Handle F5",
   "csharpSolutionExplorer.debug.f5Console": "F5 console",
   "csharpSolutionExplorer.debug.ignoreLaunchJson": "Ignore launch.json",

@@ -173,7 +173,8 @@ nor Node.js in `.nvmrc`. `npm run deps:check` shows whether any has a new versio
 Microsoft's C# extension pins; netcoredbg: Samsung's latest release; Node.js: the newest LTS major);
 `npm run deps:apply -- <name> <version>` sets the pin and, for Roslyn and netcoredbg, the CHANGELOG
 entry. The nightly workflow does both and opens one pull request per
-new version; merge it when its checks are green. Closing it skips that version (its branch stays
+new version, with a checklist to look for new features worth offering; merge it when its checks
+are green and the list is done. Closing it skips that version (its branch stays
 and marks it as proposed); a newer version closes the open pull request of the older one.
 
 Optional:

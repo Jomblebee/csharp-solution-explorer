@@ -7,7 +7,7 @@ import { outputChannelText, scenarioSetup, test, waitFor } from "./harness";
 const workspace = (): string => process.env.CSE_IT_WORKSPACE ?? "";
 const FORMAT_OPTIONS: vscode.FormattingOptions = { tabSize: 4, insertSpaces: true };
 
-async function openFile(relative: string, text?: string): Promise<vscode.TextDocument> {
+export async function openFile(relative: string, text?: string): Promise<vscode.TextDocument> {
   const file = path.join(workspace(), relative);
   if (text !== undefined) {
     writeFileSync(file, text);
@@ -21,7 +21,7 @@ async function openFile(relative: string, text?: string): Promise<vscode.TextDoc
  * Runs `body` against a scratch file and removes the file afterwards, so later tests (the Test
  * Explorer builds the whole solution) never see a deliberately broken or messy source.
  */
-async function withScratchFile(relative: string, text: string, body: (document: vscode.TextDocument) => Promise<void>): Promise<void> {
+export async function withScratchFile(relative: string, text: string, body: (document: vscode.TextDocument) => Promise<void>): Promise<void> {
   const document = await openFile(relative, text);
   try {
     await body(document);

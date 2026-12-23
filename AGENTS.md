@@ -61,6 +61,11 @@ Integration variables: `CSE_VSCODE_PATH` (an installed VS Code), `CSE_VSCODE_VER
 - **Pins are deliberate.** Roslyn follows the build Microsoft's C# extension pins; never resolve
   "latest" at run time. New Roslyn and netcoredbg versions arrive as pull requests from the nightly
   dependency-updates workflow.
+- **A new version is also a source of features.** With every update of a dependency or tool, read
+  what changed since the old version and look for something users would gain. For the language
+  server this is mandatory: compare what it offers with the feature table in
+  `docs/language-server.md`, update the table, and list new features worth building in the pull
+  request. Build them in a pull request of their own, or open an issue, so the update stays small.
 - **Types match the minimum.** `@types/vscode` equals `engines.vscode`; an API newer than that
   needs a runtime check or a raised minimum, never a cast that hides it.
 - **CHANGELOG.** Every change visible to users gets an entry under `## [Unreleased]`

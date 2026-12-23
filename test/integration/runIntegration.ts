@@ -31,7 +31,7 @@
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { downloadAndUnzipVSCode, runTests } from "@vscode/test-electron";
@@ -130,7 +130,14 @@ function prepareWorkspaces(run: string): Record<Scenario, string> {
   const single = copyWorkspace(run, "single");
   rmSync(path.join(single, "TaskFlow.sln"));
   rmSync(path.join(single, "Nested"), { recursive: true, force: true });
+  // serverOffer.ts reads what the language server says it can do from the protocol trace.
+  mkdirSync(path.join(single, ".vscode"), { recursive: true });
+  writeFileSync(path.join(single, ".vscode", "settings.json"), '{ "csharpSolutionExplorer.languageServer.trace.server": "verbose" }\n');
   const mscsharp = copyMsCSharpWorkspace(run, "mscsharp");
+  // Microsoft's formatting tests start with "organize imports" off, which is their default and not
+  // ours. Written before VS Code starts, so the server never sees another value.
+  mkdirSync(path.join(mscsharp, ".vscode"), { recursive: true });
+  writeFileSync(path.join(mscsharp, ".vscode", "settings.json"), '{ "csharpSolutionExplorer.languageServer.formatting.sortUsings": false }\n');
   return { several, single, mscsharp };
 }
 
@@ -228,6 +235,8 @@ async function main(): Promise<void> {
           "--skip-welcome",
           "--skip-release-notes",
           "--disable-gpu",
+          // Without this level the trace above is not written.
+          ...(scenario === "single" ? ["--log=jomblebee.jomblebee-csharp-solution-explorer:trace"] : []),
           `--user-data-dir=${userDataDir}`,
           `--logsPath=${scenarioLogs}`,
           // The background copy is signed differently, so the real keychain would ask for access.
