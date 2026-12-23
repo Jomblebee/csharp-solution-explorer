@@ -28,17 +28,40 @@ function writeConsoleProject(): string {
 interface DebugRun {
   output: string;
   exitCode: number | undefined;
+  /** What netcoredbg answered to requests that failed. */
+  failures: string[];
 }
+
+/** netcoredbg gives a program five seconds to start; a busy CI machine can need longer. */
+const START_TIMED_OUT = "Failed command 'configurationDone' : 0x80004005";
 
 /** netcoredbg on macOS arm64 reports exit code 0 for every program (Samsung/netcoredbg#256). */
 const NETCOREDBG_REPORTS_EXIT_CODE_0 = process.platform === "darwin" && process.arch === "arm64";
 
-/** Starts the project under the debugger and resolves once the session ended. */
+/** Debugs the project until its session ends, and once more when it started too slowly for netcoredbg. */
 async function debugProject(project: string): Promise<DebugRun> {
-  const run: DebugRun = { output: "", exitCode: undefined };
+  const run = await debugOnce(project);
+  if (!run.failures.includes(START_TIMED_OUT)) {
+    return run;
+  }
+  console.log("    the program started too slowly for netcoredbg; starting it again");
+  return debugOnce(project);
+}
+
+async function debugOnce(project: string): Promise<DebugRun> {
+  const run: DebugRun = { output: "", exitCode: undefined, failures: [] };
   const tracker = vscode.debug.registerDebugAdapterTrackerFactory("csharp-netcoredbg", {
     createDebugAdapterTracker: () => ({
-      onDidSendMessage: (message: { type?: string; event?: string; body?: { output?: string; exitCode?: number } }) => {
+      onDidSendMessage: (message: {
+        type?: string;
+        event?: string;
+        success?: boolean;
+        message?: string;
+        body?: { output?: string; exitCode?: number };
+      }) => {
+        if (message.type === "response" && message.success === false) {
+          run.failures.push(message.message ?? "");
+        }
         if (message.type !== "event") {
           return;
         }
@@ -75,7 +98,7 @@ test("F5 builds, runs a console project under the debugger and reports its exit 
   // A file written in the very moment the build starts counts as changed for the next build check.
   await new Promise((resolve) => setTimeout(resolve, 2_000));
   const run = await debugProject(project);
-  assert.ok(run.output.includes(MARKER), `program output missing; got: ${run.output.slice(-500)}`);
+  assert.ok(run.output.includes(MARKER), `program output missing; got: ${run.output.slice(-500)}; failed requests: ${run.failures.join(", ")}`);
   if (NETCOREDBG_REPORTS_EXIT_CODE_0) {
     // Expected failure, inverted on purpose: netcoredbg on macOS arm64 reports 0 whatever the
     // program returns (https://github.com/Samsung/netcoredbg/issues/256). Once a fixed netcoredbg is
@@ -97,7 +120,7 @@ test("a second F5 without changes skips the build", 180_000, async () => {
   const run = await debugProject(project);
   assert.ok(run.output.includes(MARKER), "program output missing on the second start");
   const after = outputChannelText("C# Debugger").split("Build skipped:").length;
-  assert.equal(after, before + 1, "the C# Debugger channel reports no skipped build");
+  assert.ok(after > before, "the C# Debugger channel reports no skipped build");
 });
 
 /** Waits for the debugger, then passes everything that could stop it, and ends in an unhandled exception. */

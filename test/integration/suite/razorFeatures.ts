@@ -223,7 +223,11 @@ async function renameInTree(component: vscode.Uri): Promise<void> {
   const window = vscode.window as { showInputBox: typeof vscode.window.showInputBox };
   const showInputBox = window.showInputBox;
   let asked = 0;
-  window.showInputBox = () => {
+  window.showInputBox = (options) => {
+    // On a slow machine the tree still has Routes.razor selected: cancelled, or that one is renamed.
+    if (options?.value !== path.basename(component.path)) {
+      return Promise.resolve(undefined);
+    }
     asked++;
     return Promise.resolve(path.basename(component.path, ".razor").replace("Old", "New"));
   };
