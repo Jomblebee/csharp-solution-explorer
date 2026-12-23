@@ -15,6 +15,7 @@
 - [C# Language Server](language-server.md): IntelliSense, diagnostics and formatting for C# and
   Razor from Roslyn, plus projects restored on another machine.
 - [Debugging](debugging.md): F5, the startup project, launch profiles and the external terminal.
+- [Browser](browser.md): which browser F5 opens, and adding your own.
 - [Test Explorer](test-explorer.md): running, debugging and coverage, and the Test Run Dashboard.
 - [Dependencies & NuGet](nuget.md): the Dependencies tree and the NuGet Package Manager.
 - [Error List](error-list.md): errors, warnings and messages as a table, as in Visual Studio.

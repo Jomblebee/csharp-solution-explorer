@@ -11,6 +11,11 @@
 | `csharpSolutionExplorer.solution`                  | *(empty)*     | The solution to open while you have not chosen one in this workspace, relative to the workspace folder or absolute — see [The active solution](solution-explorer.md#the-active-solution). |
 | `csharpSolutionExplorer.solutionDiscovery.exclude` | `[]`         | Globs for files and folders to skip when looking for solutions and projects, on top of the enabled `files.exclude` entries — see [Hiding solutions](solution-explorer.md#hiding-solutions). |
 | `csharpSolutionExplorer.solutionDiscovery.respectGitIgnore` | `true` | Leave out solutions and projects that git ignores — see [Hiding solutions](solution-explorer.md#hiding-solutions). |
+| `csharpSolutionExplorer.browser.default`           | *(empty)*     | The browser F5 opens (`default`, `none`, `chrome`, `edge`, `firefox`, …, `custom:<name>`); empty takes Chrome or Edge when installed — see [Browser](browser.md). |
+| `csharpSolutionExplorer.browser.custom`            | `[]`          | Your own browsers: `{ name, path, args?, family? }`. |
+| `csharpSolutionExplorer.browser.privateWindow`     | `false`       | Open the browser in a private window, where it supports that. |
+| `csharpSolutionExplorer.browser.closeEndsDebugging` | `true`       | Closing the browser window stops the program. |
+| `csharpSolutionExplorer.browser.ownWindow`         | `true`        | A window with a profile of its own, kept between runs. |
 | `csharpSolutionExplorer.debug.enabled`             | `true`        | Provide C# debugging via netcoredbg, downloaded on the first debug session; turn off to use another C# debug extension instead. |
 | `csharpSolutionExplorer.debug.handleF5`            | `true`        | Let F5 start the startup project directly, with no `launch.json` and no debugger picker.            |
 | `csharpSolutionExplorer.debug.ignoreLaunchJson`    | `true`        | Keep F5 on the startup project even when the workspace has its own `launch.json`; turn off to make `launch.json` the escape hatch again. |

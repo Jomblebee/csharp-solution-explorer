@@ -47,7 +47,7 @@ for name in "$@"; do
     # out for its size, and the unit tests on the host run it where there is one.
     unit) step unit env -u CI npm test ;;
     integration)
-      step integration npm run test:integration
+      step integration env CSE_IT_SKIP_BROWSER="the image has no Chrome" npm run test:integration
       cp -R .vscode-test/logs /reports/integration-logs
       ;;
     ui)

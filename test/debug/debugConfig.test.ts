@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { buildAttachConfig, buildExternalAttachConfig, buildLaunchConfig, DEBUG_TYPE, ownsRestart, packConfig, unpackConfig } from "../../src/debug/debugConfig.js";
+import { buildAttachConfig, buildExternalAttachConfig, buildLaunchConfig, DEBUG_TYPE, devServerCommand, ownsRestart, packConfig, unpackConfig } from "../../src/debug/debugConfig.js";
 import type { ProjectOutput } from "../../src/debug/projectOutput.js";
 import type { ResolvedLaunchProfile } from "../../src/solutionExplorer/parsers/launchSettingsReader.js";
 
@@ -160,6 +160,27 @@ describe("buildExternalAttachConfig", () => {
         program: "/repo/src/Web/bin/Debug/net10.0/Web.dll",
       },
     );
+  });
+});
+
+describe("devServerCommand", () => {
+  const project: ProjectOutput = {
+    program: "/s/App/bin/App.dll",
+    args: ["blazor-devserver.dll", "--applicationpath", "/s/App/bin/App.dll"],
+    workingDirectory: "/s/App",
+    outputType: "Exe",
+    targetFramework: "net10.0",
+    runCommand: "dotnet",
+  };
+  const command = (args: string[]) =>
+    devServerCommand(project, { type: DEBUG_TYPE, request: "launch", program: project.program, args, cwd: "/s/App", env: { A: "1" } } as never);
+
+  it("runs the project's own command", () => {
+    assert.deepEqual(command(project.args), { command: "dotnet", args: project.args, cwd: "/s/App", env: { A: "1" } });
+  });
+
+  it("puts the profile's arguments after it", () => {
+    assert.deepEqual(command(["--pathbase=/x"]).args, [...project.args, "--pathbase=/x"]);
   });
 });
 

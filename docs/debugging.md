@@ -34,6 +34,8 @@ not `never`. This still applies even when the workspace has its own `launch.json
 - **F5 in the integrated terminal** starts the program too, instead of being typed into the shell. If
   you have your own `terminal.integrated.commandsToSkipShell`, VS Code uses only that list; add
   `csharpSolutionExplorer.debug.start` and `csharpSolutionExplorer.debug.startWithoutDebugging` to it.
+- **Web projects** open the [browser](browser.md) you chose, when the launch profile has
+  `launchBrowser`; closing it ends the program. **Blazor WebAssembly** stops at C# breakpoints in the browser.
 - **Startup project & launch profile**: two status bar items — startup project on the left,
   launch profile on its right — each a single click into its own picker, or use **Set as Startup
   Project** / **Select Launch Profile…** from a project's context menu. Launch profiles come

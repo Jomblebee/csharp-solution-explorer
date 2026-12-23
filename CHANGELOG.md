@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Choose the browser for F5** with **Select Browser for F5** or the status bar item of a web
+  startup project: Chrome, Edge, Firefox, Brave, Vivaldi, Opera, Chromium, Ladybird, Safari, the
+  default browser or your own program, optionally in a private window; or no browser at all.
+- **The browser belongs to the program**: F5 and Ctrl+F5 open it once the program answers, in every
+  console mode; closing it ends the program, stopping the program closes it, and a restart keeps it.
+  In dev containers and other remote windows this works with Chrome and Edge.
+- **Blazor WebAssembly on F5**: C# breakpoints in the browser, start-up code included, for
+  projects with and without a server, in Chrome and its relatives, Firefox and Ladybird.
+- F5 warns before the start when another program already uses the address of the launch profile.
+
 ### Changed
 
 - **Restart** builds the project first, also when the program runs in the Debug Console.

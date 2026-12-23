@@ -6,6 +6,7 @@ import * as vscode from "vscode";
 import { exists } from "../shared/httpDownload.js";
 import { detectRid } from "../languageServer/rid.js";
 import { ownsRestart } from "./debugConfig.js";
+import { DevServerAdapter, type DevServerCommand } from "./devServerAdapter.js";
 import { DebuggerStateStore } from "./debugState.js";
 import { ensureDebuggerDownloaded, pruneDebuggerCache } from "./netcoredbgDownloader.js";
 import {
@@ -34,6 +35,12 @@ export class NetcoredbgDescriptorFactory implements vscode.DebugAdapterDescripto
     const restart = ownsRestart(session.configuration)
       ? (config = session.configuration) => this.onRestart(session, config)
       : undefined;
+    const devServer = session.configuration.devServer as DevServerCommand | undefined;
+    if (devServer) {
+      this.output.appendLine(`Starting development server: ${devServer.command} ${devServer.args.join(" ")}`);
+      this.state.update({ phase: "debugging", activity: undefined, detail: undefined });
+      return new vscode.DebugAdapterInlineImplementation(new DevServerAdapter(devServer, restart));
+    }
     const config = vscode.workspace.getConfiguration(CONFIG_SECTION);
     const logging = config.get<boolean>("logging", false);
 

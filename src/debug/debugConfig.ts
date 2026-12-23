@@ -3,6 +3,7 @@
 
 import { ResolvedLaunchProfile } from "../solutionExplorer/parsers/launchSettingsReader.js";
 import { resolveWorkingDirectory } from "../solutionExplorer/parsers/launchSettingsReader.js";
+import type { DevServerCommand } from "./devServerAdapter.js";
 import { ProjectOutput } from "./projectOutput.js";
 
 /** The debug type we contribute. Not `coreclr`/`clr`/`dotnet` — those belong to the MS C# extension. */
@@ -115,3 +116,16 @@ export function ownsRestart(config: Record<string, unknown>): boolean {
  */
 export const packConfig = (config: object): string => encodeURIComponent(JSON.stringify(config));
 export const unpackConfig = (packed: string): Record<string, unknown> => JSON.parse(decodeURIComponent(packed)) as Record<string, unknown>;
+
+/**
+ * What `dotnet run` would start for a Blazor WebAssembly project without a server. Unlike a normal
+ * launch, the profile's arguments come on top of the project's own, which name the development server.
+ */
+export function devServerCommand(
+  output: ProjectOutput,
+  launch: NetcoredbgLaunchConfig,
+): DevServerCommand {
+  const own = output.args;
+  const extra = launch.args === own ? [] : launch.args;
+  return { command: output.runCommand ?? "dotnet", args: [...own, ...extra], cwd: launch.cwd, env: launch.env };
+}

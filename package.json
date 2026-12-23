@@ -425,6 +425,78 @@
         }
       },
       {
+        "id": "csharpSolutionExplorer.browser",
+        "title": "Browser",
+        "order": 3.5,
+        "properties": {
+          "csharpSolutionExplorer.browser.default": {
+            "type": "string",
+            "default": "",
+            "scope": "machine-overridable",
+            "markdownDescription": "The browser F5 and Ctrl+F5 open: `default`, `none`, `chrome`, `edge`, `firefox`, `brave`, `vivaldi`, `opera`, `chromium`, `ladybird`, `safari` or `custom:<name>`. Empty takes Chrome or Edge when installed, otherwise another Chromium browser or the system's default. **Select Browser for F5** sets it. `none` opens no browser in any project; to turn it off for one project, set `launchBrowser` to `false` in its launch profile."
+          },
+          "csharpSolutionExplorer.browser.custom": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "name",
+                "path"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "Name shown in the picker."
+                },
+                "path": {
+                  "type": "string",
+                  "description": "The browser program, or on macOS its .app. In a remote window this is a path on your computer."
+                },
+                "args": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Extra arguments. {url} stands for the address; without it the address is appended."
+                },
+                "family": {
+                  "type": "string",
+                  "enum": [
+                    "chromium",
+                    "firefox",
+                    "ladybird",
+                    "other"
+                  ],
+                  "description": "How the browser is controlled. Guessed from the program's name when left out."
+                }
+              }
+            },
+            "default": [],
+            "scope": "machine",
+            "markdownDescription": "Your own browsers for F5, as `{ \"name\", \"path\", \"args\", \"family\" }`. **Add a browser…** in the picker writes them."
+          },
+          "csharpSolutionExplorer.browser.privateWindow": {
+            "type": "boolean",
+            "default": false,
+            "scope": "machine-overridable",
+            "markdownDescription": "Open the browser for F5 in a private window, without saved logins and history, where the browser supports it."
+          },
+          "csharpSolutionExplorer.browser.closeEndsDebugging": {
+            "type": "boolean",
+            "default": true,
+            "scope": "machine-overridable",
+            "markdownDescription": "Stop the program when you close the browser window F5 opened."
+          },
+          "csharpSolutionExplorer.browser.ownWindow": {
+            "type": "boolean",
+            "default": true,
+            "scope": "machine-overridable",
+            "markdownDescription": "Open a window with a profile of its own, kept between runs so logins stay. Only such a window can reliably be closed with the program and noticed when you close it."
+          }
+        }
+      },
+      {
         "id": "csharpSolutionExplorer.build",
         "title": "Build",
         "order": 4,
@@ -470,6 +542,10 @@
       }
     ],
     "debuggers": [
+      {
+        "type": "csharp-firefox",
+        "label": "C# in Firefox or Ladybird (started by F5)"
+      },
       {
         "type": "csharp-netcoredbg",
         "label": "C# (netcoredbg)",
@@ -1723,6 +1799,12 @@
         "command": "csharpSolutionExplorer.selectStartupProject",
         "title": "Select Startup Project...",
         "icon": "$(play-circle)",
+        "category": "C# Solution Explorer"
+      },
+      {
+        "command": "csharpSolutionExplorer.selectBrowser",
+        "title": "Select Browser for F5",
+        "icon": "$(globe)",
         "category": "C# Solution Explorer"
       },
       {

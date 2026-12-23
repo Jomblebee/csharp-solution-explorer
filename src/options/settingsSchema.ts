@@ -17,6 +17,7 @@ export type EditorKind =
   | "multilineString"
   | "number"
   | "stringArray"
+  | "arrayJson"
   | "objectJson"
   | "unsupported";
 
@@ -66,6 +67,9 @@ const LABEL_OVERRIDES: Record<string, string> = {
   "csharpSolutionExplorer.languageServer.navigation.decompiledSources": "Go to Definition: decompiled code",
   "csharpSolutionExplorer.languageServer.navigation.sourceLinkAndEmbeddedSources": "Go to Definition: original sources",
   "csharpSolutionExplorer.languageServer.formatting.sortUsings": "Sort usings on format",
+  "csharpSolutionExplorer.browser.default": "Browser for F5",
+  "csharpSolutionExplorer.browser.custom": "Own browsers",
+  "csharpSolutionExplorer.browser.closeEndsDebugging": "Closing the browser stops the program",
   "csharpSolutionExplorer.debug.handleF5": "Handle F5",
   "csharpSolutionExplorer.debug.f5Console": "F5 console",
   "csharpSolutionExplorer.debug.ignoreLaunchJson": "Ignore launch.json",
@@ -149,7 +153,7 @@ function toDescriptor(key: string, raw: unknown, groupId: string): SettingDescri
   return {
     key,
     label: LABEL_OVERRIDES[key] ?? deriveLabel(key, groupId),
-    editor: toEditorKind(type, enumValues, defaultValue),
+    editor: toEditorKind(type, enumValues, defaultValue, readString(raw.items, "type")),
     description: markdownDescription ?? readString(raw, "description"),
     markdown: markdownDescription !== undefined,
     enumValues,
@@ -163,7 +167,12 @@ function toDescriptor(key: string, raw: unknown, groupId: string): SettingDescri
   };
 }
 
-function toEditorKind(type: string | undefined, enumValues: string[] | undefined, defaultValue: unknown): EditorKind {
+function toEditorKind(
+  type: string | undefined,
+  enumValues: string[] | undefined,
+  defaultValue: unknown,
+  itemType: string | undefined,
+): EditorKind {
   if (enumValues && enumValues.length > 0) {
     return "enum";
   }
@@ -178,7 +187,7 @@ function toEditorKind(type: string | undefined, enumValues: string[] | undefined
       // input would be unusable for them. The default value is the only signal the manifest gives.
       return typeof defaultValue === "string" && defaultValue.includes("\n") ? "multilineString" : "string";
     case "array":
-      return "stringArray";
+      return itemType === "object" ? "arrayJson" : "stringArray";
     case "object":
       return "objectJson";
     default:

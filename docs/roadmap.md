@@ -17,7 +17,8 @@ source.
   and problem markers.
 - [C# and Razor language features](language-server.md) from the Roslyn language server, plus
   [Razor formatting](razor-formatting.md).
-- [F5 debugging](debugging.md) with launch profiles and a startup project.
+- [F5 debugging](debugging.md) with launch profiles and a startup project, C# and Razor alike, and
+  Blazor WebAssembly in the [browser](browser.md) of your choice.
 - [Test Explorer](test-explorer.md) with coverage and a live dashboard.
 - [Dependencies and the NuGet manager](nuget.md).
 - [Error List](error-list.md) and [Project Properties](project-properties.md).
@@ -26,7 +27,6 @@ source.
 
 Roughly in this order, without dates:
 
-- **Razor and Blazor debugging**: breakpoints in `.razor` files.
 - **Hot Reload**: apply code changes to the running app.
 - **Refactorings as in Visual Studio**: sync namespaces with folders, move a type to its own file,
   and similar.

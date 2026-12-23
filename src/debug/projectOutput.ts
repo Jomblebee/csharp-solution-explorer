@@ -9,6 +9,7 @@ import * as path from "node:path";
 import { promisify } from "node:util";
 import { parseCommandLineArgs } from "../solutionExplorer/parsers/launchSettingsReader.js";
 import { msbuildEnv } from "../shared/msbuild.js";
+import type { WebAssemblyKind } from "../browser/window/browserPlan.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -22,6 +23,31 @@ export interface ProjectOutput {
   workingDirectory: string;
   outputType: string;
   targetFramework: string;
+  webAssembly?: WebAssemblyKind;
+  /** For `standalone`: the program `dotnet run` starts, the project's development server. */
+  runCommand?: string;
+}
+
+/** The package a server needs to hand out a Blazor WebAssembly app and to let it be debugged. */
+const WEBASSEMBLY_SERVER_PACKAGE = "microsoft.aspnetcore.components.webassembly.server";
+
+/** Reads `dotnet msbuild -getProperty:… -getItem:PackageReference`. */
+export function webAssemblyKind(stdout: string): WebAssemblyKind | undefined {
+  try {
+    const { Properties: properties, Items: items } = JSON.parse(stdout) as {
+      Properties?: Record<string, string>;
+      Items?: { PackageReference?: { Identity?: string }[] };
+    };
+    if (properties?.UsingMicrosoftNETSdkBlazorWebAssembly?.toLowerCase() === "true") {
+      return "standalone";
+    }
+    const packages = items?.PackageReference ?? [];
+    return packages.some((reference) => reference.Identity?.toLowerCase() === WEBASSEMBLY_SERVER_PACKAGE)
+      ? "hosted"
+      : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Raised when a multi-targeted project was queried without naming a framework. */
@@ -83,6 +109,9 @@ export async function queryProjectOutput(
     "-getProperty:RunWorkingDirectory",
     "-getProperty:OutputType",
     "-getProperty:TargetFramework",
+    "-getProperty:RunCommand",
+    "-getProperty:UsingMicrosoftNETSdkBlazorWebAssembly",
+    "-getItem:PackageReference",
     `-p:Configuration=${configuration}`,
     "-v:q",
     "--nologo",
@@ -113,8 +142,24 @@ export async function queryProjectOutput(
     throw new AmbiguousFrameworkError();
   }
 
+  const webAssembly = webAssemblyKind(stdout);
+  if (webAssembly === "standalone") {
+    // SDKs that have this target set the command of `dotnet run` only in it; older ones do not know it.
+    const computed = await execFileAsync("dotnet", [...args, "-t:ComputeRunArguments"], {
+      windowsHide: true,
+      maxBuffer: MAX_BUFFER,
+      env: msbuildEnv(),
+    }).then(
+      (result) => parseGetPropertyOutput(result.stdout),
+      () => undefined,
+    );
+    Object.assign(props, computed);
+  }
+
   return {
     program,
+    webAssembly,
+    runCommand: props.RunCommand?.trim() || "dotnet",
     args: parseCommandLineArgs(props.RunArguments),
     // RunWorkingDirectory is commonly empty; the project directory is what `dotnet run` uses then.
     workingDirectory: props.RunWorkingDirectory?.trim() || path.dirname(projectFsPath),
