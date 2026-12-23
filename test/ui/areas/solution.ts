@@ -260,7 +260,8 @@ export function solution(format: Format): Area {
                 await t.ui.menu([], "New Project...");
                 await t.ui.pick("Class Library");
                 await t.ui.input("Project name", "Newlib");
-                await t.files.changed(t.before, SOLUTION, 60_000);
+                // `dotnet new` also restores: usually seconds, once a whole minute on a Windows runner.
+                await t.files.changed(t.before, SOLUTION, 180_000);
                 assert.strictEqual(t.files.read(SOLUTION), edit(text, (lines) => before(lines, "</Solution>", `  <Project Path="Newlib/Newlib.csproj" />`)));
                 assert.ok(t.files.exists("Newlib/Class1.cs"));
                 assert.deepStrictEqual(all(t), [...projects, "Newlib/Newlib.csproj"].sort());

@@ -1,6 +1,6 @@
 import * as assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -8,6 +8,7 @@ import * as vscode from "vscode";
 import { hostEnv } from "../../../src/browser/browserSettings";
 import { findBrowsers } from "../../../src/browser/catalog";
 import { outputChannelText, skippedScenarioTest, test, waitFor } from "./harness";
+import { rmSync, writeFileSync } from "../../shared/lockedFiles";
 
 // F5 with a browser. runIntegration.ts makes the browser start without a window.
 

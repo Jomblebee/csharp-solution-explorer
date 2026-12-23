@@ -2,11 +2,12 @@
 // and updating usages when a `.razor` file is renamed. Each test works on scratch files.
 
 import * as assert from "node:assert/strict";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { test, waitFor } from "./harness";
 import { openFile, withScratchFile } from "./languageServer";
+import { rmSync, writeFileSync } from "../../shared/lockedFiles";
 
 const COMPONENTS = "src/TaskFlow.Web/Components";
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -223,7 +224,11 @@ async function renameInTree(component: vscode.Uri): Promise<void> {
   const window = vscode.window as { showInputBox: typeof vscode.window.showInputBox };
   const showInputBox = window.showInputBox;
   let asked = 0;
-  window.showInputBox = () => {
+  window.showInputBox = (options) => {
+    // On a slow machine the tree still has Routes.razor selected: cancelled, or that one is renamed.
+    if (options?.value !== path.basename(component.path)) {
+      return Promise.resolve(undefined);
+    }
     asked++;
     return Promise.resolve(path.basename(component.path, ".razor").replace("Old", "New"));
   };
