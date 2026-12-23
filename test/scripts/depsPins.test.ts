@@ -75,6 +75,7 @@ describe("checkedVersion", () => {
     assert.equal(checkedVersion(pin("roslyn"), "5.16.0-2.26701.3"), "5.16.0-2.26701.3");
     assert.equal(checkedVersion(pin("netcoredbg"), "3.2.1-1100"), "3.2.1-1100");
     assert.equal(checkedVersion(pin("node"), "26"), "26");
+    assert.equal(checkedVersion(pin("codeql"), "2.27.7"), "2.27.7");
   });
 
   it("refuses anything that could reach a branch name or a file", () => {

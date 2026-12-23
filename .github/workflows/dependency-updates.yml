@@ -1,10 +1,10 @@
 name: Dependency updates
 
 # Every night: is there a new Roslyn language server (the build Microsoft's C# extension pins), a
-# new netcoredbg release or a newer Node.js LTS (.nvmrc)? Dependabot cannot see any of them. For
-# each new version this opens one pull request that sets the pin and, for what users notice, the
-# CHANGELOG entry
-# (npm run deps:apply); the CI and integration tests on it, on all three systems, decide whether
+# new netcoredbg release, a newer Node.js LTS (.nvmrc) or a new CodeQL (for npm run pr:check)?
+# Dependabot cannot see any of them. For each new version this opens one pull request that sets the
+# pin and, for what users notice, the CHANGELOG entry (npm run deps:apply); the CI and integration
+# tests on it, on all three systems, decide whether
 # it is merged. A version that already has a branch is not proposed again, so closing a pull
 # request without merging skips that version. A newer version closes the open pull request of an
 # older one ("superseded"), as Dependabot does, so there is at most one per dependency.

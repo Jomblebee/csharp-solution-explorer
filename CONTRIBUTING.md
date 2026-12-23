@@ -39,6 +39,42 @@ not silence a rule repo-wide to get past it; either fix the code or add a target
 Anything user-visible also needs a pass in the Extension Development Host — the tree view, context
 menus and commands are not covered by the unit tests.
 
+### Everything GitHub checks, before the pull request
+
+```bash
+npm run pr:check                       # all of it, 15 to 20 minutes
+npm run pr:check -- codeql             # one part; also quick, local, linux, linux:ui, ...
+npm run pr:check -- linux:ui --ui "tree: Copy" --cpus 1   # a few UI checks on a slow Linux
+```
+
+runs the four checks above side by side, then one after the other CodeQL, the integration and UI
+tests on your system, and the unit, integration and UI tests again in a Linux container. It ends with
+one line per part; the full logs are in `.vscode-test/pr-check/`. Exit code 0 means everything
+passed, 1 that something failed, 2 that a part could not run, for example without Docker.
+`-- --help` lists the options.
+
+- **CodeQL** scans the working tree, including uncommitted changes, with the queries of GitHub's
+  default setup, and lists only what is new since the branch left `main` (`git fetch` first if yours
+  is old). `✘` marks alerts that fail the check on GitHub (security "high" and above, other rules
+  "error"), `!` those it only shows. Languages without a changed file are left out.
+- **CodeQL's licence.** The queries are open source, the tool is not. Its
+  [terms](https://github.com/github/codeql-cli-binaries/blob/main/LICENSE.md) allow analysing code
+  under an open-source licence, such as this repository and public forks of it, but not a private
+  copy with code of your own that is not open source. It is therefore optional, never a dependency,
+  and downloaded from GitHub (about 880 MB on macOS, 3 GB unpacked) only after you agree, or with
+  `--download`, into your user cache folder (macOS: `~/Library/Caches/csharp-solution-explorer`).
+- **Linux** needs Docker with about 2.5 GB of free space for the image, which is built on first use after
+  the same question, and 6 GB of memory. The container gets a copy of the working tree, works in
+  memory and is removed afterwards. It gets two CPUs, which on an Apple M chip makes the UI tests about
+  as slow as on GitHub, so that tests that depend on speed show up; repeat a suspicious one with
+  `linux:ui --ui <text>`, also with `--cpus 1`. It has your machine's processor architecture, GitHub's
+  runner is x64.
+- **Not covered:** Windows, and the dependency review. To run the tests on all three systems before
+  the pull request, push the branch and start `gh workflow run integration.yml --ref <branch>`.
+
+To run the quick part before every push, add a `.git/hooks/pre-push` with `npm run pr:check -- quick`;
+the repository does not install one.
+
 ### Integration tests in a real VS Code
 
 ```bash
@@ -145,6 +181,7 @@ appears where it would go stale:
 | Node.js for development and CI | `.nvmrc` | every workflow (`node-version-file`); the nightly dependency updates |
 | Roslyn language server | `ROSLYN_LS_VERSION` | the nightly dependency updates |
 | netcoredbg | `NETCOREDBG_VERSION` | the nightly dependency updates |
+| CodeQL of `npm run pr:check` | `CODEQL_VERSION` | the nightly dependency updates |
 
 netcoredbg has a second, fixed version for Linux systems with an older glibc,
 `NETCOREDBG_OLDER_GLIBC_VERSION` in `src/debug/netcoredbgPackage.ts`. CI runs on a new system and
@@ -152,7 +189,8 @@ does not notice when a netcoredbg update needs a newer glibc: check `NETCOREDBG_
 (`objdump -T netcoredbg` of the Linux asset) before merging one.
 
 npm packages and GitHub Actions are kept in step by Dependabot; the .NET SDK for the tests is named
-once, in `integration.yml`.
+once, in `integration.yml`. The Linux image of `npm run pr:check` reads it and `.nvmrc`; its Ubuntu
+release is in `scripts/prCheck/linux/Dockerfile` and follows `ubuntu-latest` by hand.
 
 ### What runs when on GitHub
 
@@ -161,7 +199,7 @@ once, in `integration.yml`.
 | CI (`ci.yml`): unit tests, types, lint, licenses, dependency review | ✅ | ✅ (no dependency review) | – | ✅ |
 | Integration (`integration.yml`) on Linux, Windows, macOS, VS Code stable | ✅ | ✅ | – | ✅ |
 | Integration against VS Code insiders, the minimum (`engines.vscode`) and the latest VSCodium | – | – | ✅ | – |
-| Dependency updates (`dependency-updates.yml`): new Roslyn, netcoredbg or Node.js LTS → pull request | – | – | ✅ | – |
+| Dependency updates (`dependency-updates.yml`): new Roslyn, netcoredbg, Node.js LTS or CodeQL → pull request | – | – | ✅ | – |
 | CodeQL (default setup) | ✅ | ✅ | weekly | ✅ |
 | Release (`release.yml`) | – | ✅ for a new version | – | – |
 
@@ -169,8 +207,9 @@ A branch without a pull request runs nothing by itself; start a workflow on it b
 `gh workflow run integration.yml --ref <branch>`. A failed nightly run is mailed by GitHub.
 
 Dependabot cannot see the Roslyn language server and netcoredbg, which are downloaded at run time,
-nor Node.js in `.nvmrc`. `npm run deps:check` shows whether any has a new version (Roslyn: the build
-Microsoft's C# extension pins; netcoredbg: Samsung's latest release; Node.js: the newest LTS major);
+nor Node.js in `.nvmrc`, nor the CodeQL of `npm run pr:check`. `npm run deps:check` shows whether any
+has a new version (Roslyn: the build Microsoft's C# extension pins; netcoredbg: Samsung's latest
+release; Node.js: the newest LTS major; CodeQL: the latest bundle of `github/codeql-action`);
 `npm run deps:apply -- <name> <version>` sets the pin and, for Roslyn and netcoredbg, the CHANGELOG
 entry. The nightly workflow does both and opens one pull request per
 new version, with a checklist to look for new features worth offering; merge it when its checks

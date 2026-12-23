@@ -1,11 +1,11 @@
 // The versions this repository pins but Dependabot cannot see: the Roslyn language server and the
-// netcoredbg debugger are downloaded at run time, not npm packages, and Node.js for development and
-// CI is a plain .nvmrc. Pure: no IO, unit-tested; the
+// netcoredbg debugger are downloaded at run time, not npm packages, CodeQL is downloaded by a script
+// for developers, and Node.js for development and CI is a plain .nvmrc. Pure: no IO, unit-tested; the
 // network and git side lives in update.ts.
 
 export interface Pin {
   /** Short name, also the branch prefix (deps/<name>-<version>). */
-  name: "roslyn" | "netcoredbg" | "node";
+  name: "roslyn" | "netcoredbg" | "node" | "codeql";
   /** What it is, for the changelog and the pull request. */
   title: string;
   /** File, relative to the repository root, that holds the version. */
@@ -47,6 +47,15 @@ export const PINS: readonly Pin[] = [
     changelog: false,
     format: /^\d+$/,
     source: "the newest LTS major version (nodejs.org/dist/index.json); the extension itself runs in VS Code's own Node",
+  },
+  {
+    name: "codeql",
+    title: "CodeQL for the local pull request check",
+    file: "scripts/prCheck/codeqlBundle.ts",
+    constant: "CODEQL_VERSION",
+    changelog: false,
+    format: /^\d+\.\d+\.\d+$/,
+    source: "the latest bundle of github/codeql-action, which GitHub's own scan uses",
   },
 ];
 
