@@ -3,7 +3,7 @@
 // the active editor, as the keyboard shortcuts do.
 
 import * as assert from "node:assert/strict";
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync } from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { SolutionTreeDragAndDropController } from "../../../src/solutionExplorer/tree/dragAndDropController";
@@ -12,6 +12,7 @@ import { NestedFileTreeItem } from "../../../src/solutionExplorer/tree/treeItems
 import { test, waitFor } from "./harness";
 import { openFile } from "./languageServer";
 import { chooseSolution } from "./razorFeatures";
+import { rmSync, writeFileSync } from "../../shared/lockedFiles";
 
 const PROJECT = "src/TaskFlow.Web";
 const SCRATCH = `${PROJECT}/CseScratch`;

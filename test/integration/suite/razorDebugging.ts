@@ -1,8 +1,9 @@
 import * as assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { test, waitFor } from "./harness";
+import { writeFileSync } from "../../shared/lockedFiles";
 
 const FILES: Record<string, string> = {
   "ItRazor.csproj": `<Project Sdk="Microsoft.NET.Sdk.Web">
@@ -69,6 +70,7 @@ test("F5 stops at breakpoints in .razor and .cshtml files", 300_000, async () =>
   const port = 5600 + Math.floor(Math.random() * 300);
   let output = "";
   let stops = 0;
+  let expected = 0;
   let last: Message["body"];
   const seen: string[] = [];
   const tracker = vscode.debug.registerDebugAdapterTrackerFactory("csharp-netcoredbg", {
@@ -90,7 +92,8 @@ test("F5 stops at breakpoints in .razor and .cshtml files", 300_000, async () =>
     vscode.debug.addBreakpoints([new vscode.SourceBreakpoint(new vscode.Location(document.uri, new vscode.Position(line, 0)))]);
   };
   const stopAt = async (name: string, line: string, watch: string, value: string): Promise<void> => {
-    const wanted = stops + 1;
+    // Counted here, not from `stops`: the next stop can arrive before the answer to `continue`.
+    const wanted = ++expected;
     await waitFor(`stop ${wanted}`, 60_000, () => (stops >= wanted ? true : undefined)).catch((e: unknown) => assert.fail(`${String(e)}\n${output.slice(-800)}`));
     const session = vscode.debug.activeDebugSession;
     assert.ok(session);

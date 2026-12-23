@@ -1,10 +1,10 @@
 // The language server loads the projects with the chosen build configuration: a condition on it in
 // Directory.Build.props, which MSBuild reads before the SDK defaults the property, holds as in a build.
 
-import { rmSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { scenarioTest, waitFor } from "./harness";
+import { rmSync, writeFileSync } from "../../shared/lockedFiles";
 
 const workspace = (): string => process.env.CSE_IT_WORKSPACE ?? "";
 

@@ -1,10 +1,11 @@
 import * as assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync } from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { findWorkspaceFiles } from "../../../src/solutionExplorer/solutionDiscovery";
 import { test } from "./harness";
+import { rmSync, writeFileSync } from "../../shared/lockedFiles";
 
 // Runs discovery the way the tree, the language server and the NuGet manager do, inside the real
 // VS Code, against a workspace that is its own git repository with a git-ignored copy of the solution

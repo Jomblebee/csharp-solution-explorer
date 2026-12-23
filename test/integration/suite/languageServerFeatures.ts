@@ -301,7 +301,8 @@ test("formatting with sorted `using` lines is stable and keeps CRLF and BOM", 18
     await applyFormat(document, (text) => usingsOf(text) === SORTED_USINGS);
     // The server answers for this file now, so no edits means nothing to change.
     assert.deepEqual(await formatEdits(document), [], "a second format changes the file again");
-    assert.ok(await document.save());
+    // `save` answers false while another program holds the file, which happens on Windows.
+    await waitFor("the document to be saved", 10_000, async () => ((await document.save()) ? true : undefined));
     const saved = readFileSync(document.fileName, "utf8");
     assert.ok(saved.startsWith("\uFEFFusing System;\r\n"), "the BOM or the sorted first line is gone");
     assert.doesNotMatch(saved, /(^|[^\r])\n/, "a line ending became LF");

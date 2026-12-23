@@ -4,11 +4,12 @@
 
 import * as assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { outputChannelText, scenarioTest, waitFor } from "./harness";
+import { writeFileSync } from "../../shared/lockedFiles";
 
 const workspace = (): string => process.env.CSE_IT_WORKSPACE ?? "";
 
