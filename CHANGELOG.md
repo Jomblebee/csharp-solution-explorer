@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-23
+
 ### Added
 
 - **Choose the browser for F5** with **Select Browser for F5** or the status bar item of a web
