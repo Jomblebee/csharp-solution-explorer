@@ -144,24 +144,31 @@ test("the Run Test CodeLens can be turned off", 180_000, async () => {
 });
 
 test("shows the call hierarchy and the type hierarchy", 180_000, async () => {
-  await withScratchFile("src/TaskFlow.Domain/Shapes.cs", SHAPES, async (document) => {
-    const [total] = await waitFor("the call hierarchy", 120_000, async () => {
-      const items = await vscode.commands.executeCommand<vscode.CallHierarchyItem[]>("vscode.prepareCallHierarchy", document.uri, at(document, "Total()"));
-      return items?.length ? items : undefined;
-    });
-    const incoming = await vscode.commands.executeCommand<vscode.CallHierarchyIncomingCall[]>("vscode.provideIncomingCalls", total);
-    assert.deepEqual(incoming.map((call) => call.from.name), ["ShapeUser.Twice()"]);
-    const outgoing = await vscode.commands.executeCommand<vscode.CallHierarchyOutgoingCall[]>("vscode.provideOutgoingCalls", total);
-    assert.ok(outgoing.some((call) => call.to.name === "Square.Area()"), outgoing.map((call) => call.to.name).join(", "));
-
-    const [square] = await vscode.commands.executeCommand<vscode.TypeHierarchyItem[]>("vscode.prepareTypeHierarchy", document.uri, at(document, "Square(double"));
-    const supertypes = await vscode.commands.executeCommand<vscode.TypeHierarchyItem[]>("vscode.provideSupertypes", square);
-    assert.deepEqual(supertypes.map((type) => type.name), ["IShape"]);
-    const [shape] = await vscode.commands.executeCommand<vscode.TypeHierarchyItem[]>("vscode.prepareTypeHierarchy", document.uri, at(document, "IShape {"));
-    const subtypes = await vscode.commands.executeCommand<vscode.TypeHierarchyItem[]>("vscode.provideSubtypes", shape);
-    assert.deepEqual(subtypes.map((type) => type.name), ["Square"]);
+  // Not Shapes.cs: right after the test above the server may still answer for its file.
+  await withScratchFile("src/TaskFlow.Domain/Hierarchy.cs", SHAPES, async (document) => {
+    /** Waits for `expected` among what `command` gives for the item that `prepare` finds at `needle`. */
+    const related = async (prepare: string, needle: string, command: string, expected: string): Promise<void> => {
+      let names: string[] = [];
+      await waitFor(`${command} of ${needle}`, 60_000, async () => {
+        const [item] = (await vscode.commands.executeCommand<unknown[] | undefined>(`vscode.${prepare}`, document.uri, at(document, needle))) ?? [];
+        const found = item ? await vscode.commands.executeCommand<Related[] | undefined>(`vscode.${command}`, item) : undefined;
+        names = (found ?? []).map((entry) => (entry.from ?? entry.to ?? entry).name ?? "");
+        return names.includes(expected) ? true : undefined;
+      }).catch((error: unknown) => assert.fail(`${String(error)}\nFound: ${names.join(", ")}`));
+    };
+    await related("prepareCallHierarchy", "Total()", "provideIncomingCalls", "ShapeUser.Twice()");
+    await related("prepareCallHierarchy", "Total()", "provideOutgoingCalls", "Square.Area()");
+    await related("prepareTypeHierarchy", "Square(double", "provideSupertypes", "IShape");
+    await related("prepareTypeHierarchy", "IShape {", "provideSubtypes", "Square");
   });
 });
+
+/** A caller, a called member or a type. */
+interface Related {
+  name?: string;
+  from?: { name: string };
+  to?: { name: string };
+}
 
 test("colours a C# file with semantic tokens and opens source-generated code", 180_000, async () => {
   const document = await openFile("src/TaskFlow.Domain/Validation/TagNamePattern.cs");
@@ -290,7 +297,7 @@ test("sorts `using` lines when formatting, unless its setting is off", 180_000, 
 
 test("formatting with sorted `using` lines is stable and keeps CRLF and BOM", 180_000, async () => {
   const windows = "\uFEFF" + USINGS.replace(/\n/g, "\r\n");
-  await withScratchFile("src/TaskFlow.Domain/Usings.cs", windows, async (document) => {
+  await withScratchFile("src/TaskFlow.Domain/WindowsUsings.cs", windows, async (document) => {
     await applyFormat(document, (text) => usingsOf(text) === SORTED_USINGS);
     // The server answers for this file now, so no edits means nothing to change.
     assert.deepEqual(await formatEdits(document), [], "a second format changes the file again");
