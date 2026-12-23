@@ -12,7 +12,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
 import { knownBugsSeen, Workbench, type Area } from "./area.js";
-import { Window } from "./cdp.js";
+import { waitFor, Window } from "./cdp.js";
 import { Workspace } from "./files.js";
 import { buildExtension, root, saveLogs, start, stop, testExecutable, uiRoot } from "./vscode.js";
 import { tree } from "./areas/tree.js";
@@ -86,7 +86,11 @@ async function runArea(area: Area, filters: string[], result: Result): Promise<v
         // Once more if it fails: a file that opens late takes the focus away from the command palette.
         await ui.reset().catch(() => ui.reset());
         if (Object.keys(files.changes(pristine)).length > 0) {
-          files.restore(pristine);
+          // On Windows another program can hold a file for a moment.
+          await waitFor("the files to be restored", () => {
+            files.restore(pristine);
+            return Promise.resolve(true);
+          });
           await ui.command("C# Solution Explorer: Refresh");
         }
       } catch (error) {
