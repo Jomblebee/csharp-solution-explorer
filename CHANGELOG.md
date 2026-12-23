@@ -30,6 +30,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   a folder selected, **Delete** on a file could offer to delete that folder; **Cut**, **Copy** and
   **Paste** did nothing. Such a click now does nothing and says so, and saving a file no longer
   reloads the tree.
+- **The Solution Explorer no longer stays partly empty** after switching to it. When files had changed
+  while another view was shown, a solution, folder or project could come up empty, the open file was
+  not selected, and **Rename** and **Delete** did nothing until the tree was reloaded.
 - A paste that took a while to move its files no longer empties what was cut or copied meanwhile.
 - **A file with nested files is one unit**, such as a `.razor` with its `.razor.cs`. Rename, Delete,
   Copy, Cut, Paste and drag and drop did nothing on it; now they take the nested files along. Delete

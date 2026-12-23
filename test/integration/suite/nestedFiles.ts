@@ -189,3 +189,26 @@ test("Nested files: Rename without the language server renames the group, or not
     }
   });
 });
+
+test("the tree selects the editor's file when it is shown again after a change", 60_000, async () => {
+  await chooseSolution();
+  const files = ["Routes.razor", "App.razor"];
+  await withDialogs(undefined, async (shown) => {
+    // Loading the shown tree and revealing the file must not get in each other's way; often enough to see it.
+    for (let round = 0; round < 10; round++) {
+      const name = files[round % 2];
+      await vscode.commands.executeCommand("workbench.view.explorer");
+      await openFile(`${PROJECT}/Components/${name}`);
+      await sleep(300);
+      await command("refresh");
+      await sleep(300);
+      await command("view.focus");
+      shown.length = 0;
+      await waitFor(`${name} to be selected in round ${round}`, 5_000, async () => {
+        await command("delete");
+        return shown.some((message) => message.startsWith(`Delete '${name}'`)) ? true : undefined;
+      });
+    }
+  });
+  await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+});

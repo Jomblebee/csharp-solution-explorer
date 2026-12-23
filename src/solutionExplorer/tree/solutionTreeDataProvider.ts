@@ -80,6 +80,10 @@ export class SolutionTreeDataProvider implements vscode.TreeDataProvider<Solutio
   /** Whether a change outside bin/obj/.git/.vs arrived since the last debounced refresh. */
   private sourceChanged = false;
 
+  private viewVisible = false;
+  /** Whether to reload the tree when the view is shown; also true for the first time. */
+  private reloadWhenShown = true;
+
   constructor() {
     this.watcher = vscode.workspace.createFileSystemWatcher("**/*");
     this.watcher.onDidCreate((uri) => this.scheduleRefresh(uri));
@@ -128,9 +132,29 @@ export class SolutionTreeDataProvider implements vscode.TreeDataProvider<Solutio
       void this.runSearch(this.searchQuery);
       return;
     }
-    this._onDidChangeTreeData.fire();
+    this.reloadView();
   }
 
+  /**
+   * Tells VS Code to load the tree again, but not before the view is shown. A hidden view would load
+   * it on showing, without `TreeView.reveal` waiting for that. When both then ask for the same
+   * children, VS Code drops the view's request: that node stays empty, and nothing below it can be
+   * revealed or selected until the next reload.
+   */
+  private reloadView(): void {
+    this.reloadWhenShown = !this.viewVisible;
+    if (this.viewVisible) {
+      this._onDidChangeTreeData.fire();
+    }
+  }
+
+  /** Must be called before anything is revealed in a view that was just shown. */
+  setViewVisible(visible: boolean): void {
+    this.viewVisible = visible;
+    if (visible && this.reloadWhenShown) {
+      this.reloadView();
+    }
+  }
 
   getTreeItem(element: SolutionExplorerTreeItem): vscode.TreeItem {
     return this.searchQuery && this.searchResult ? this.searchTreeItem(element, this.searchResult) : element;
@@ -188,7 +212,7 @@ export class SolutionTreeDataProvider implements vscode.TreeDataProvider<Solutio
       this.searchIndex = undefined;
       this.searchResult = undefined;
       this._onDidChangeSearchStatus.fire({ query: "", state: "cleared", matchCount: 0 });
-      this._onDidChangeTreeData.fire();
+      this.reloadView();
       return;
     }
     void this.runSearch(query);
@@ -214,7 +238,7 @@ export class SolutionTreeDataProvider implements vscode.TreeDataProvider<Solutio
           isFileNode(item) && matchesFileName(query, item.entry.name),
       );
       this._onDidChangeSearchStatus.fire({ query, state: "ready", matchCount: this.searchResult.matches.length });
-      this._onDidChangeTreeData.fire();
+      this.reloadView();
     } catch {
       if (runId !== this.searchRunId) {
         return;

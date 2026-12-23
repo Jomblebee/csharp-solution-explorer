@@ -56,6 +56,19 @@ export function activeEditorUri(): vscode.Uri | undefined {
   return undefined;
 }
 
+/** Shows the view and waits until it is: it was not reloaded while hidden (see `setViewVisible`). */
+async function showView(treeView: vscode.TreeView<SolutionExplorerTreeItem>): Promise<void> {
+  let listener: vscode.Disposable | undefined;
+  const shown = new Promise<void>((resolve) => {
+    listener = treeView.onDidChangeVisibility(() => resolve());
+  });
+  await vscode.commands.executeCommand("csharpSolutionExplorer.view.focus", { preserveFocus: true });
+  await Promise.race([shown, new Promise((resolve) => setTimeout(resolve, SHOW_VIEW_TIMEOUT_MS))]);
+  listener?.dispose();
+}
+
+const SHOW_VIEW_TIMEOUT_MS = 2000;
+
 /** How long to wait before the one retry when the tree changed under a reveal. */
 const REVEAL_RETRY_DELAY_MS = 300;
 
@@ -72,6 +85,9 @@ export async function revealInTree(
   if (!target || target.scheme !== "file") {
     void vscode.window.showInformationMessage("C# Solution Explorer: no file is open to show.");
     return;
+  }
+  if (!treeView.visible) {
+    await showView(treeView);
   }
   const reveal = async (): Promise<boolean> => {
     const item = await provider.findTreeItem(target);
