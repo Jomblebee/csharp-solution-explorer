@@ -153,7 +153,8 @@ if (process.platform !== "win32") {
   test("a program that starts too slowly for netcoredbg is ended and started once more", 120_000, async () => {
     const { run, pids, startedAgain } = await debugSlowly(1);
     assert.ok(run.output.includes(MARKER), `program output missing; got: ${run.output.slice(-500)}`);
-    assert.deepEqual(run.failures, []);
+    // VS Code may still ask for the threads while the program ends, and netcoredbg then answers with an error.
+    assert.deepEqual(run.failures.filter((failure) => !failure.includes("'threads'")), []);
     assert.equal(startedAgain, 1);
     assert.equal(pids.length, 2);
     assert.deepEqual(pids.filter(isRunning), [], "a program was left behind");
