@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { parseGetPropertyOutput } from "../../src/debug/projectOutput.js";
+import { parseGetPropertyOutput, webAssemblyKind } from "../../src/debug/projectOutput.js";
 
 const jsonOutput = (props: Record<string, unknown>) => JSON.stringify({ Properties: props }, null, 2);
 
@@ -50,5 +50,22 @@ describe("parseGetPropertyOutput", () => {
     assert.deepEqual(parseGetPropertyOutput(jsonOutput({ TargetPath: "/a.dll", Weird: 42, Nested: {} })), {
       TargetPath: "/a.dll",
     });
+  });
+});
+
+describe("webAssemblyKind", () => {
+  const kind = (sdk: string, packages: string[]) =>
+    webAssemblyKind(
+      JSON.stringify({
+        Properties: { UsingMicrosoftNETSdkBlazorWebAssembly: sdk },
+        Items: { PackageReference: packages.map((Identity) => ({ Identity })) },
+      }),
+    );
+
+  it("tells a project of its own, a server that hosts one, and everything else apart", () => {
+    assert.equal(kind("true", ["Microsoft.AspNetCore.Components.WebAssembly"]), "standalone");
+    assert.equal(kind("", ["Serilog", "Microsoft.AspNetCore.Components.WebAssembly.Server"]), "hosted");
+    assert.equal(kind("", ["Serilog"]), undefined);
+    assert.equal(webAssemblyKind("not json"), undefined);
   });
 });

@@ -2,6 +2,7 @@
 // below), and the debug-related commands. Mirrors `languageServer/activate.ts`.
 
 import * as vscode from "vscode";
+import { BrowserCoordinator } from "../browser/browserCoordinator.js";
 import { clearDebuggerCache } from "./netcoredbgDownloader.js";
 import { DEBUG_TYPE, unpackConfig } from "./debugConfig.js";
 import { NetcoredbgConfigurationProvider, setAsDefaultDebugger } from "./debugConfigurationProvider.js";
@@ -20,25 +21,34 @@ export function activateDebugger(context: vscode.ExtensionContext): void {
   // itself — `startDebugging` below never calls it when `enabled` is false.
   const state = new DebuggerStateStore();
   const output = vscode.window.createOutputChannel("C# Debugger");
-  context.subscriptions.push(state, output);
+  const browser = new BrowserCoordinator(context, output, DEBUG_TYPE);
+  context.subscriptions.push(
+    state,
+    output,
+    browser,
+    // The browser windows F5 opened, for the integration tests (hidden from the palette).
+    vscode.commands.registerCommand("csharpSolutionExplorer.internal.browserWindows", (action?: "closePages") =>
+      browser.testAccess(action),
+    ),
+  );
 
   // Wired up even when the debugger is off: it reads `enabled` as a snapshot and simply never claims
   // F5, while its commands stay in the palette and defer to VS Code's own actions.
   registerF5Ownership(context, {
     debuggerEnabled: enabled,
     startInTerminal: (host, withoutDebugging) =>
-      startDebuggingInExternalTerminal(state, output, host, withoutDebugging),
+      startDebuggingInExternalTerminal(state, output, browser, host, withoutDebugging),
   });
   if (!enabled) {
     return;
   }
 
-  const provider = new NetcoredbgConfigurationProvider(state, output);
+  const provider = new NetcoredbgConfigurationProvider(state, output, browser);
   const toRestart = new Map<string, vscode.DebugConfiguration>();
   const startAgain = async (session: vscode.DebugSession, config: vscode.DebugConfiguration): Promise<void> => {
     const { terminalHost, withoutDebugging, noDebug, project, targetFramework } = session.configuration;
     if (config.restartWith === undefined) {
-      await startDebuggingInExternalTerminal(state, output, terminalHost as TerminalHost, withoutDebugging === true, project as string);
+      await startDebuggingInExternalTerminal(state, output, browser, terminalHost as TerminalHost, withoutDebugging === true, project as string);
       return;
     }
     const again = unpackConfig(config.restartWith as string) as vscode.DebugConfiguration;
@@ -47,6 +57,8 @@ export function activateDebugger(context: vscode.ExtensionContext): void {
       await vscode.debug.startDebugging(session.workspaceFolder, again, { noDebug });
     } finally {
       provider.restarted = undefined;
+      // Does nothing when the new run has taken the window.
+      browser.restartFailed(project as string);
     }
   };
 
@@ -77,7 +89,7 @@ export function activateDebugger(context: vscode.ExtensionContext): void {
     ),
     vscode.commands.registerCommand("csharpSolutionExplorer.debug.setAsDefault", () => setAsDefaultDebugger()),
     vscode.commands.registerCommand("csharpSolutionExplorer.debug.startInExternalTerminal", () =>
-      startDebuggingInExternalTerminal(state, output),
+      startDebuggingInExternalTerminal(state, output, browser),
     ),
     vscode.commands.registerCommand("csharpSolutionExplorer.debug.showLogs", () => output.show(true)),
     vscode.commands.registerCommand("csharpSolutionExplorer.debug.clearCache", async () => {

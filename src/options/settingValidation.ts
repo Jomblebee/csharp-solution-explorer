@@ -56,6 +56,11 @@ export function validateSettingValue(descriptor: SettingDescriptor, value: unkno
         ? { ok: true, value }
         : fail(descriptor, "a JSON object");
 
+    case "arrayJson":
+      return Array.isArray(value) && value.every((entry) => typeof entry === "object" && entry !== null && !Array.isArray(entry))
+        ? { ok: true, value }
+        : fail(descriptor, "a JSON list of objects");
+
     case "unsupported":
       return { ok: false, message: `${descriptor.key} can only be edited in settings.json.` };
   }

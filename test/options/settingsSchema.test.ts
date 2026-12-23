@@ -102,6 +102,7 @@ describe("buildSettingsSchema — editor mapping", () => {
   it("maps array and object", () => {
     assert.equal(editorOf("csharpSolutionExplorer.a", { type: "array" }), "stringArray");
     assert.equal(editorOf("csharpSolutionExplorer.a", { type: "object" }), "objectJson");
+    assert.equal(editorOf("csharpSolutionExplorer.a", { type: "array", items: { type: "object" } }), "arrayJson");
   });
 
   it("falls back to unsupported for a missing or union type", () => {

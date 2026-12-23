@@ -20,12 +20,14 @@ import { getStartupProjectFsPath } from "../solutionExplorer/launchProfiles/laun
 import { getBuildConfiguration } from "../solutionExplorer/buildConfiguration/buildConfigurationState.js";
 import { showErrorListOrProblems } from "../errorList/errorListView.js";
 import { makeReporter } from "../shared/httpDownload.js";
-import { buildLaunchConfig, DEBUG_TYPE, NetcoredbgLaunchConfig, packConfig } from "./debugConfig.js";
+import { buildLaunchConfig, DEBUG_TYPE, devServerCommand, NetcoredbgLaunchConfig, packConfig } from "./debugConfig.js";
 import { CONFIG_SECTION, shouldOfferConfigurations } from "./debugSettings.js";
 import { DebuggerStateStore } from "./debugState.js";
 import { AmbiguousFrameworkError, queryProjectOutput } from "./projectOutput.js";
 import { canSkipBuild, outputMissing, recordingBuild } from "./buildSkip.js";
 import { errorText } from "../shared/errorText.js";
+import type { BrowserCoordinator } from "../browser/browserCoordinator.js";
+import { prepareBrowserLaunch } from "../browser/prepareLaunch.js";
 
 /** The subset of a `launch.json` entry we read before filling the rest in. */
 interface PartialConfig extends vscode.DebugConfiguration {
@@ -70,6 +72,7 @@ export class NetcoredbgConfigurationProvider implements vscode.DebugConfiguratio
   constructor(
     private readonly state: DebuggerStateStore,
     private readonly output: vscode.OutputChannel,
+    private readonly browser: BrowserCoordinator,
   ) {}
 
   /**
@@ -193,7 +196,7 @@ export class NetcoredbgConfigurationProvider implements vscode.DebugConfiguratio
       if (shouldBuild && !skipped) {
         const ok = await this.buildProject(project, partial.targetFramework, configuration);
         if (!ok) {
-          return undefined;
+          return this.giveUp(partial);
         }
       }
 
@@ -202,7 +205,7 @@ export class NetcoredbgConfigurationProvider implements vscode.DebugConfiguratio
       if (skipped && outputMissing(output.program)) {
         log(`Building after all: ${output.program} is missing.`);
         if (!(await this.buildProject(project, partial.targetFramework, configuration))) {
-          return undefined;
+          return this.giveUp(partial);
         }
         output = await queryProjectOutput(project.uri.fsPath, partial.targetFramework, configuration);
       }
@@ -226,9 +229,8 @@ export class NetcoredbgConfigurationProvider implements vscode.DebugConfiguratio
         },
       });
       this.output.appendLine(`Launching ${launch.program} (cwd ${launch.cwd})`);
-      // Spread `partial` first so VS Code's own launch.json fields survive — `serverReadyAction`
-      // (open the browser when Kestrel logs "Now listening on…"), `presentation`, `sourceFileMap`,
-      // etc. `launch` then wins for the resolved netcoredbg body (program/args/cwd/env), so our
+      // Spread `partial` first so VS Code's own launch.json fields survive — `serverReadyAction`,
+      // `presentation`, `sourceFileMap`, etc. `launch` then wins for the resolved netcoredbg body (program/args/cwd/env), so our
       // MSBuild/profile resolution takes precedence over any raw user values.
       // netcoredbg reports the program's stdout/stderr as DAP output events, which land in the Debug
       // Console — so reveal it on launch (overridable per launch.json, e.g. "neverOpen").
@@ -238,10 +240,22 @@ export class NetcoredbgConfigurationProvider implements vscode.DebugConfiguratio
         internalConsoleOptions: partial.internalConsoleOptions ?? "openOnSessionStart",
       };
 
-      // "launch browser" comes from the profile alone (Visual Studio's model). netcoredbg has no
-      // browser support, so we open it via VS Code's serverReadyAction — unless launch.json sets one.
-      if ((profile?.launchBrowser ?? false) && resolved.serverReadyAction === undefined) {
-        resolved.serverReadyAction = browserServerReadyAction(profile?.launchUrl);
+      // Both are always ours, so a launch.json cannot set them. A serverReadyAction written there wins
+      // over our browser window.
+      resolved.devServer = output.webAssembly === "standalone" ? devServerCommand(output, launch) : undefined;
+      resolved.browserLaunch = undefined;
+      if (resolved.serverReadyAction === undefined) {
+        const plan = await prepareBrowserLaunch({
+          project: project.uri.fsPath,
+          profile,
+          env: launch.env,
+          webAssembly: output.webAssembly,
+          running: this.browser.isRunning(project.uri.fsPath),
+        });
+        if (plan === "cancelled") {
+          return this.giveUp(partial);
+        }
+        resolved.browserLaunch = plan;
       }
       return resolved;
     } catch (err) {
@@ -249,8 +263,16 @@ export class NetcoredbgConfigurationProvider implements vscode.DebugConfiguratio
       this.state.set({ phase: "failed", detail: message });
       this.abort(`Failed to start debugging: ${message}`);
       vscode.window.showErrorMessage(`C# Solution Explorer: ${message}`);
-      return undefined;
+      return this.giveUp(partial);
     }
+  }
+
+  /** The program does not start; a browser window kept for its restart has nothing to show any more. */
+  private giveUp(partial: PartialConfig): undefined {
+    if (partial.project) {
+      this.browser.restartFailed(partial.project);
+    }
+    return undefined;
   }
 
   /**
@@ -362,20 +384,4 @@ export async function setAsDefaultDebugger(): Promise<void> {
   const rest = existing.filter((c) => !(c.type === DEBUG_TYPE && c.project === project.uri.fsPath));
   await launchConfig.update("configurations", [entry, ...rest], vscode.ConfigurationTarget.WorkspaceFolder);
   vscode.window.showInformationMessage(`F5 now debugs ${project.name} with the C# Solution Explorer debugger.`);
-}
-
-/**
- * A `serverReadyAction` that opens the browser once Kestrel logs its URL. netcoredbg emits that line
- * as a DAP output event, which is what VS Code watches. A relative `launchUrl` (e.g. "swagger") is
- * appended to the reported URL via `uriFormat`; an absolute or empty one opens the reported URL.
- */
-function browserServerReadyAction(launchUrl: string | undefined): Record<string, string> {
-  const action: Record<string, string> = {
-    action: "openExternally",
-    pattern: "\\bNow listening on:\\s+(https?://\\S+)",
-  };
-  if (launchUrl && !/^https?:\/\//i.test(launchUrl)) {
-    action.uriFormat = `%s/${launchUrl.replace(/^\/+/, "")}`;
-  }
-  return action;
 }

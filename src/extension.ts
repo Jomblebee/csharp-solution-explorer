@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { registerBrowserSelection } from "./browser/browserStatusBar.js";
 import { initBuildProblems } from "./solutionExplorer/buildProblems/buildProblems.js";
 import { activateDebugger } from "./debug/activate.js";
 import { activateLanguageServer } from "./languageServer/activate.js";
@@ -75,6 +76,7 @@ export function activate(context: vscode.ExtensionContext): void {
   registerSolutionExplorerCommands(context, provider, treeView);
   registerRunControls(context, provider, treeView);
   registerAutoReveal(context, provider, treeView);
+  registerBrowserSelection(context);
 
   context.subscriptions.push(
     provider,

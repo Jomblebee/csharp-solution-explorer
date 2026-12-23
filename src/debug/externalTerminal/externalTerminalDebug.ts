@@ -22,7 +22,7 @@ import { getStartupProjectFsPath } from "../../solutionExplorer/launchProfiles/l
 import { getBuildConfiguration } from "../../solutionExplorer/buildConfiguration/buildConfigurationState.js";
 import { spawnForAttach, TerminalHost } from "./attachTerminal.js";
 import { releaseDebugTerminal } from "./integratedTerminal.js";
-import { buildExternalAttachConfig, buildLaunchConfig } from "../debugConfig.js";
+import { buildExternalAttachConfig, buildLaunchConfig, DEBUG_TYPE } from "../debugConfig.js";
 import { CONFIG_SECTION } from "../debugSettings.js";
 import { usableTerminalHost } from "../f5Policy.js";
 import { isRemoteWindow } from "../../shared/remoteWindow.js";
@@ -30,10 +30,13 @@ import { canSkipBuild, outputMissing, recordingBuild } from "../buildSkip.js";
 import { DebuggerStateStore } from "../debugState.js";
 import { AmbiguousFrameworkError, queryProjectOutput } from "../projectOutput.js";
 import { errorText } from "../../shared/errorText.js";
+import type { BrowserCoordinator } from "../../browser/browserCoordinator.js";
+import { prepareBrowserLaunch } from "../../browser/prepareLaunch.js";
 
 export async function startDebuggingInExternalTerminal(
   state: DebuggerStateStore,
   output: vscode.OutputChannel,
+  browser: BrowserCoordinator,
   wantedHost: TerminalHost = "external",
   withoutDebugging = false,
   /** For a restart: the session's own project, whatever the startup project is by now. */
@@ -44,6 +47,20 @@ export async function startDebuggingInExternalTerminal(
     return;
   }
   const host = usableTerminalHost(wantedHost, isRemoteWindow());
+  if (!(await start(project, state, output, browser, host, withoutDebugging))) {
+    browser.restartFailed(project.uri.fsPath);
+  }
+}
+
+/** False when the program did not start. */
+async function start(
+  project: TargetProject,
+  state: DebuggerStateStore,
+  output: vscode.OutputChannel,
+  browser: BrowserCoordinator,
+  host: TerminalHost,
+  withoutDebugging: boolean,
+): Promise<boolean> {
   const terminalLabel = host === "integrated" ? "integrated terminal" : "external terminal";
   // Named per project so each project keeps its own console, and so a repeat run reuses that same
   // terminal instead of adding another one — see integratedTerminal.ts. Only the integrated host has
@@ -52,7 +69,7 @@ export async function startDebuggingInExternalTerminal(
 
   const framework = await resolveRunFramework(project.uri, project.name);
   if (framework === CANCELLED) {
-    return;
+    return false;
   }
 
   // Short status lines, replayed into the session's own Debug Console once it exists (see
@@ -116,7 +133,7 @@ export async function startDebuggingInExternalTerminal(
     const shouldBuild = vscode.workspace.getConfiguration(CONFIG_SECTION).get<boolean>("buildBeforeLaunch", true);
     const skipped = shouldBuild && (await canSkipBuild(project.uri.fsPath, configuration, framework, note));
     if (shouldBuild && !skipped && !(await buildFirst())) {
-      return;
+      return false;
     }
 
     state.update({ phase: "debugging", activity: `Resolving ${project.name}…` });
@@ -124,9 +141,23 @@ export async function startDebuggingInExternalTerminal(
     if (skipped && outputMissing(projectOutput.program)) {
       note(`Building after all: ${projectOutput.program} is missing.`);
       if (!(await buildFirst())) {
-        return;
+        return false;
       }
       projectOutput = await queryProjectOutput(project.uri.fsPath, framework, configuration);
+    }
+    if (projectOutput.webAssembly === "standalone") {
+      // Nothing here runs in a terminal: the program is in the browser, its server in the Debug Console.
+      return await vscode.debug.startDebugging(
+        folderFor(project),
+        {
+          type: DEBUG_TYPE,
+          request: "launch",
+          name: `C#: ${project.name}`,
+          project: project.uri.fsPath,
+          targetFramework: framework,
+        },
+        { noDebug: withoutDebugging },
+      );
     }
     const profile = await resolveActiveProfile(project);
     const launch = buildLaunchConfig({
@@ -135,6 +166,18 @@ export async function startDebuggingInExternalTerminal(
       profile,
       projectRootDir: project.rootDir.fsPath,
     });
+
+    const browserLaunch = await prepareBrowserLaunch({
+      project: project.uri.fsPath,
+      profile,
+      env: launch.env,
+      webAssembly: projectOutput.webAssembly,
+      running: browser.isRunning(project.uri.fsPath),
+    });
+    if (browserLaunch === "cancelled") {
+      state.set({ phase: "idle" });
+      return false;
+    }
 
     state.update({ activity: `Starting ${project.name} in an ${terminalLabel}…` });
     note(`Starting ${project.name} in an ${terminalLabel}…`);
@@ -166,6 +209,7 @@ export async function startDebuggingInExternalTerminal(
         project: project.uri.fsPath,
         terminalHost: host,
         withoutDebugging,
+        browserLaunch,
       },
       // VS Code keeps the breakpoints to itself then; the proxy answers whatever still stops the program.
       { noDebug: withoutDebugging },
@@ -176,12 +220,14 @@ export async function startDebuggingInExternalTerminal(
       releaseDebugTerminal(terminalName);
       state.set({ phase: "failed", detail: "netcoredbg could not attach to the external process." });
     }
+    return started;
   } catch (err) {
     // Same reason as the `!started` branch — this also covers spawnForAttach's pidfile timeout.
     releaseDebugTerminal(terminalName);
     const message = err instanceof AmbiguousFrameworkError ? err.message : errorText(err);
     state.set({ phase: "failed", detail: message });
     vscode.window.showErrorMessage(`C# Solution Explorer: ${message}`);
+    return false;
   }
 }
 

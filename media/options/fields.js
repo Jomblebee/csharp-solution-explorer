@@ -198,6 +198,7 @@
         };
       }
 
+      case "arrayJson":
       case "objectJson": {
         // Validated on blur rather than per keystroke: half-typed JSON is invalid by definition, and
         // an invalid value is never posted.
@@ -216,7 +217,7 @@
         });
         return {
           element: textarea,
-          setValue: (value) => setIfUnfocused(textarea, JSON.stringify(value ?? {}, null, 2)),
+          setValue: (value) => setIfUnfocused(textarea, JSON.stringify(value ?? (descriptor.editor === "arrayJson" ? [] : {}), null, 2)),
         };
       }
 

@@ -13,6 +13,8 @@ import "./serverOffer";
 import "./workspaceDiagnostics";
 import "./testExplorer";
 import "./debugging";
+import "./razorDebugging";
+import "./browserLaunch";
 import "./discovery";
 import "./activeSolutionSwitch";
 import "./buildConfiguration";

@@ -25,6 +25,9 @@
 //   CSE_IT_GREP       Only run the tests whose name contains this text (setup tests always run).
 //   CSE_IT_SCENARIOS  Comma-separated scenarios to run, e.g. "single"; unset runs all of them.
 //
+//   CSE_IT_SKIP_BROWSER  Skip the tests that open a Chromium browser; the value is the reason shown.
+//                     On CI (CI is set) they otherwise fail when there is no such browser.
+//
 // The profile under .vscode-test/user-data (see userDataDir) is kept between runs, so the downloaded Roslyn server
 // and debugger stay cached; the workspace and the logs are fresh every time. Each run copies the
 // workspace to a new path, so VS Code remembers nothing from an earlier run for it.
@@ -226,6 +229,9 @@ async function main(): Promise<void> {
           CSE_IT_LOGS: scenarioLogs,
           CSE_IT_GREP: process.env.CSE_IT_GREP ?? "",
           CSE_IT_SCENARIO: scenario,
+          // F5 opens a browser in some tests: without a window, and without the user's keychain. The
+          // container of `npm run pr:check` allows no sandbox.
+          CSE_BROWSER_ARGS: ["--headless=new", "--use-mock-keychain", ...(process.platform === "linux" ? ["--no-sandbox"] : [])].join(" "),
           // English dotnet output, whatever the machine's locale: the tests match on it.
           DOTNET_CLI_UI_LANGUAGE: "en",
         },

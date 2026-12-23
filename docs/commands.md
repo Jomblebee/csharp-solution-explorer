@@ -48,6 +48,7 @@
 | Switch Solution…         | Solution, view title bar               |
 | Refresh                  | View title bar                         |
 | Options...               | View title bar, Command Palette        |
+| Select Browser for F5    | Status bar (web startup project), Command Palette |
 | Settings                 | View title bar, Command Palette        |
 | Show Test Run Dashboard  | Command Palette                        |
 
