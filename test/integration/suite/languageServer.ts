@@ -1,8 +1,8 @@
 import * as assert from "node:assert/strict";
-import { rmSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { outputChannelText, scenarioSetup, test, waitFor } from "./harness";
+import { rmSync, writeFileSync } from "../../shared/lockedFiles";
 
 const workspace = (): string => process.env.CSE_IT_WORKSPACE ?? "";
 const FORMAT_OPTIONS: vscode.FormattingOptions = { tabSize: 4, insertSpaces: true };

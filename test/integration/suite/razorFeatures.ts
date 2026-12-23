@@ -2,11 +2,12 @@
 // and updating usages when a `.razor` file is renamed. Each test works on scratch files.
 
 import * as assert from "node:assert/strict";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { test, waitFor } from "./harness";
 import { openFile, withScratchFile } from "./languageServer";
+import { rmSync, writeFileSync } from "../../shared/lockedFiles";
 
 const COMPONENTS = "src/TaskFlow.Web/Components";
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));

@@ -1,8 +1,8 @@
 import * as assert from "node:assert/strict";
-import { rmSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { outputChannelText, test, waitFor } from "./harness";
+import { rmSync, writeFileSync } from "../../shared/lockedFiles";
 
 // Full-solution diagnostics (the default `diagnosticsScope`) must keep arriving for files nobody
 // opened, minutes after the start. The sample's TaskFlow.Domain has a [GeneratedRegex]: its

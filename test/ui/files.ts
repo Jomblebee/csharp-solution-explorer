@@ -2,9 +2,10 @@
 // Every path is checked to lie in the workspace, and the workspace to be a copy below .vscode-test/ui/.
 
 import assert from "node:assert";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import * as path from "node:path";
 import { waitFor } from "./cdp.js";
+import { rmSync, writeFileSync } from "../shared/lockedFiles.js";
 
 /** Relative path (with "/") to content; a folder ends in "/" and has no content. */
 export type Snapshot = Map<string, string>;

@@ -1,8 +1,9 @@
 import * as assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { test, waitFor } from "./harness";
+import { writeFileSync } from "../../shared/lockedFiles";
 
 const FILES: Record<string, string> = {
   "ItRazor.csproj": `<Project Sdk="Microsoft.NET.Sdk.Web">

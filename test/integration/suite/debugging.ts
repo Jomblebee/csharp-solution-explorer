@@ -1,8 +1,9 @@
 import * as assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { outputChannelText, test, waitFor } from "./harness";
+import { writeFileSync } from "../../shared/lockedFiles";
 
 const MARKER = "integration-run-ok";
 
