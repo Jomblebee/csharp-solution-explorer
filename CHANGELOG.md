@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [0.21.1] - 2026-12-26
+
 ### Fixed
 
 - **F5 on a program that needs more than 5 seconds to start** failed in the Debug Console with
