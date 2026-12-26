@@ -195,7 +195,19 @@ export class BrowserCoordinator implements vscode.Disposable {
     };
     if (run.window) {
       if (run.window instanceof ChromiumWindow) {
-        await prepare(run.window);
+        const { window } = run;
+        try {
+          if (debugs) {
+            await window.leavePage();
+            await prepare(window);
+          }
+        } finally {
+          // A program that ended meanwhile leaves the empty page to the next restart.
+          if (!signal.aborted) {
+            await window.returnToPage(url);
+          }
+        }
+        return;
       }
       // Debugging loads the page itself; what cannot be reloaded otherwise the user reloads.
       if (!(run.window instanceof ProcessWindow && debugs && (await this.debugInFirefox(run, run.window, url)))) {
