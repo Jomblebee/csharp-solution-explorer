@@ -6,6 +6,9 @@ import { RelayServer } from "./relayServer.js";
 
 /** A sign-in popup or a page moving to another site may leave no page for a moment. */
 const CLOSED_AFTER_MS = 1_000;
+const EMPTY_PAGE = "about:blank";
+/** Leaving a page may take the user's answer to "Leave site?"; the restart does not wait for it for good. */
+const LEAVE_TIMEOUT_MS = 5_000;
 
 export interface DebugEndpoint {
   port: number;
@@ -24,6 +27,8 @@ export class ChromiumWindow implements BrowserWindow {
   private closing = false;
   private closeTimer: NodeJS.Timeout | undefined;
   private relay: RelayServer | undefined;
+  /** The page `leavePage` left. Kept until it is shown again, over a second restart too. */
+  private leftUrl: string | undefined;
 
   constructor(
     transport: CdpTransport,
@@ -70,6 +75,30 @@ export class ChromiumWindow implements BrowserWindow {
     await this.inFirstPage("Page.reload");
   }
 
+  /**
+   * Shows an empty page until `returnToPage`. The .NET debug proxy ends when a page with a running
+   * program is replaced while it is connecting, and the breakpoints are gone without a word.
+   */
+  async leavePage(timeoutMs = LEAVE_TIMEOUT_MS): Promise<void> {
+    const [url] = this.pages.urls;
+    if (url === undefined || url === EMPTY_PAGE) {
+      return;
+    }
+    this.leftUrl = url;
+    await this.replacePage(url, EMPTY_PAGE, timeoutMs);
+  }
+
+  /** Loads the page again: the one `leavePage` left, or `fallback` when the window has shown none yet. */
+  async returnToPage(fallback: string, timeoutMs = LEAVE_TIMEOUT_MS): Promise<void> {
+    const url = this.leftUrl ?? fallback;
+    this.leftUrl = undefined;
+    if (this.pages.urls[0] === EMPTY_PAGE) {
+      await this.replacePage(EMPTY_PAGE, url, timeoutMs);
+    } else {
+      await this.reload();
+    }
+  }
+
   /** Where a debugger attaches. Stays the same for this window: the .NET proxy remembers the first one. */
   async debugEndpoint(): Promise<DebugEndpoint> {
     if (!this.relay) {
@@ -93,6 +122,26 @@ export class ChromiumWindow implements BrowserWindow {
 
   get urls(): string[] {
     return this.pages.urls;
+  }
+
+  /**
+   * Unlike `Page.navigate` this adds nothing to what the Back button goes through. The page is asked
+   * for anew, as a reload does; that ends with our connection, so it stays until the page has changed.
+   */
+  private async replacePage(from: string, to: string, timeoutMs: number): Promise<void> {
+    const [page] = this.pages.ids;
+    if (page === undefined) {
+      return;
+    }
+    await this.hub.inPage(page, async (command) => {
+      await command("Network.enable");
+      await command("Network.setCacheDisabled", { cacheDisabled: true });
+      await command("Runtime.evaluate", { expression: `location.replace(${JSON.stringify(to)})` });
+      const deadline = Date.now() + timeoutMs;
+      while (this.pages.urls[0] === from && Date.now() < deadline) {
+        await wait(20);
+      }
+    });
   }
 
   private async inFirstPage(method: string, params: object = {}): Promise<void> {

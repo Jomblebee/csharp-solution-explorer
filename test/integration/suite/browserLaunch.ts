@@ -6,6 +6,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { hostEnv } from "../../../src/browser/browserSettings";
+import { answers as portAnswers } from "../../../src/browser/window/readiness";
 import { findBrowsers } from "../../../src/browser/catalog";
 import { outputChannelText, skippedScenarioTest, test, waitFor } from "./harness";
 import { rmSync, writeFileSync } from "../../shared/lockedFiles";
@@ -41,9 +42,18 @@ function browserTest(name: string, packages: string[], body: () => Promise<void>
   });
 }
 
+/**
+ * A port nothing answers at: F5 asks before it uses a taken one, and no one is there to say yes. Below
+ * the ports systems hand out themselves, so that none is lost while a program restarts.
+ */
 const freePort = (() => {
-  let next = 5900 + Math.floor(Math.random() * 60) * 10;
-  return () => next++;
+  let next = 20_000 + Math.floor(Math.random() * 1_000) * 10;
+  return async (): Promise<number> => {
+    while (await portAnswers({ url: "", host: "localhost", port: next })) {
+      next++;
+    }
+    return next++;
+  };
 })();
 
 function launchSettings(port: number, launchUrl?: string): string {
@@ -134,7 +144,7 @@ function start(projectPath: string, noDebug = false): Thenable<boolean> {
 }
 
 browserTest("F5 opens the browser; closing its window ends the program", [], async () => {
-  const port = freePort();
+  const port = await freePort();
   const url = `http://localhost:${port}`;
   try {
     assert.ok(await start(writeWebProject("ItBrowserClose", port)));
@@ -159,7 +169,7 @@ async function restart(url: string, times = 1): Promise<void> {
 }
 
 browserTest("Ctrl+F5 opens the browser; a restart keeps the window and stopping closes it", [], async () => {
-  const port = freePort();
+  const port = await freePort();
   const url = `http://localhost:${port}`;
   try {
     assert.ok(await start(writeWebProject("ItBrowserStop", port), true));
@@ -181,7 +191,7 @@ async function pressF5(projectPath: string, console: string, command = "start"):
 }
 
 browserTest("F5 in a terminal opens the browser, over a restart too; closing it ends the program", [], async () => {
-  const port = freePort();
+  const port = await freePort();
   const url = `http://localhost:${port}`;
   try {
     // The external terminal, the default, goes the same way but would open a window on the desktop.
@@ -319,7 +329,7 @@ const STOP = { file: "Probe.razor", line: 'title = "Probe in " + where;' };
 const inBrowser: Stop = { type: "pwa-chrome", ...STOP, value: "'browser'" };
 
 browserTest("F5 on Blazor WebAssembly stops in the first page, again after a restart; closing ends it", [WASM_CLIENT, DEV_SERVER], async () => {
-  const port = freePort();
+  const port = await freePort();
   const url = `http://localhost:${port}`;
   const recorded = recordStops("where");
   try {
@@ -347,7 +357,7 @@ browserTest("F5 on Blazor WebAssembly stops in the first page, again after a res
 });
 
 browserTest("F5 on a mixed Blazor app stops on the server and in the browser; stopping ends both", [WASM_CLIENT, WASM_SERVER], async () => {
-  const port = freePort();
+  const port = await freePort();
   const recorded = recordStops("where");
   try {
     const projectPath = writeMixed("ItBrowserMixed", port, true);
@@ -366,7 +376,7 @@ browserTest("F5 on a mixed Blazor app stops on the server and in the browser; st
 });
 
 browserTest("without the .NET debug proxy the browser opens all the same", [WASM_CLIENT, WASM_SERVER], async () => {
-  const port = freePort();
+  const port = await freePort();
   const url = `http://localhost:${port}`;
   try {
     assert.ok(await start(writeMixed("ItBrowserNoProxy", port, false)));
@@ -380,7 +390,7 @@ browserTest("without the .NET debug proxy the browser opens all the same", [WASM
 // In a dev container the browser is on the user's computer, reached through VS Code's companion
 // extension. Here both are the same machine, but the way is the same.
 browserTest("through the companion of a remote window: breakpoints, restart and closing", [WASM_CLIENT, DEV_SERVER], async () => {
-  const port = freePort();
+  const port = await freePort();
   const url = `http://localhost:${port}`;
   const recorded = recordStops("where");
   process.env.CSE_BROWSER_COMPANION = "1";
@@ -402,7 +412,7 @@ browserTest("through the companion of a remote window: breakpoints, restart and 
 });
 
 browserTest("with closeEndsDebugging off, closing the browser leaves both debug sessions' program running", [WASM_CLIENT, DEV_SERVER], async () => {
-  const port = freePort();
+  const port = await freePort();
   const url = `http://localhost:${port}`;
   const browser = vscode.workspace.getConfiguration("csharpSolutionExplorer.browser");
   try {
@@ -442,7 +452,7 @@ async function occupy(port: number): Promise<{ close: () => void }> {
 }
 
 browserTest("an address already in use is reported before the program starts", [], async () => {
-  const port = freePort();
+  const port = await freePort();
   const other = await occupy(port);
   const answered = answerWarnings(undefined);
   try {
@@ -459,7 +469,7 @@ browserTest("an address already in use is reported before the program starts", [
 });
 
 browserTest("Start Anyway opens the browser where the program says it is", [], async () => {
-  const [port, own] = [freePort(), freePort()];
+  const [port, own] = [await freePort(), await freePort()];
   const other = await occupy(port);
   const answered = answerWarnings("Start Anyway");
   try {
@@ -477,7 +487,7 @@ browserTest("Start Anyway opens the browser where the program says it is", [], a
 });
 
 browserTest("a project from launch.json restarts again and again without asking about its address", [], async () => {
-  const port = freePort();
+  const port = await freePort();
   const url = `http://localhost:${port}/hello`;
   const folder = vscode.workspace.workspaceFolders?.[0];
   const launchJson = path.join(folder?.uri.fsPath ?? "", ".vscode", "launch.json");
@@ -513,13 +523,13 @@ browserTest("a project from launch.json restarts again and again without asking 
 
 for (const console of ["internalConsole", "integratedTerminal"]) {
   browserTest(`a restart keeps the session's project when the startup project has changed (${console})`, [], async () => {
-    const port = freePort();
+    const port = await freePort();
     const url = `http://localhost:${port}/hello`;
     const name = `ItBrowserFirst${console}`;
     try {
       await pressF5(writeWebProject(name, port), console);
       await waitForPage(url);
-      const other = writeWebProject(`ItBrowserSecond${console}`, freePort());
+      const other = writeWebProject(`ItBrowserSecond${console}`, await freePort());
       await vscode.commands.executeCommand("csharpSolutionExplorer.internal.setStartupProject", other);
       await restart(url);
       assert.ok([...programs].every((session) => path.basename(session.configuration.project as string) === `${name}.csproj`));
@@ -534,7 +544,7 @@ browserTest("a browser without a profile of ours is started but never ended", []
     console.log("    skipped: the stand-in for the browser is a shell script");
     return;
   }
-  const port = freePort();
+  const port = await freePort();
   const config = vscode.workspace.getConfiguration("csharpSolutionExplorer.browser");
   const script = path.join(process.env.CSE_IT_WORKSPACE ?? "", "arc.sh");
   const pidFile = `${script}.pid`;
@@ -562,7 +572,7 @@ browserTest("a browser without a profile of ours is started but never ended", []
 });
 
 browserTest("C# breakpoints in the browser work over https", [WASM_CLIENT, WASM_SERVER], async () => {
-  const port = freePort();
+  const port = await freePort();
   const recorded = recordStops("where");
   const headless = process.env.CSE_BROWSER_ARGS;
   try {
@@ -606,7 +616,7 @@ var app = builder.Build();`,
 });
 
 browserTest("Ctrl+F5 on Blazor WebAssembly opens the browser without a debugger", [WASM_CLIENT, DEV_SERVER], async () => {
-  const port = freePort();
+  const port = await freePort();
   const url = `http://localhost:${port}`;
   const recorded = recordStops("where");
   try {
@@ -625,7 +635,7 @@ browserTest("Ctrl+F5 on Blazor WebAssembly opens the browser without a debugger"
 });
 
 browserTest("F5 on a server that fails at its start opens no browser", [], async () => {
-  const port = freePort();
+  const port = await freePort();
   const projectPath = writeWebProject("ItBrowserCrash", port);
   writeFileSync(path.join(path.dirname(projectPath), "Program.cs"), 'Console.Error.WriteLine("no database");\nreturn 3;\n');
   const ended = new Promise<void>((resolve) => {
@@ -646,7 +656,7 @@ browserTest("F5 on a server that fails at its start opens no browser", [], async
 });
 
 browserTest("through the companion, a second program does not wait for the browser of the first", [], async () => {
-  const [first, second] = [freePort(), freePort()];
+  const [first, second] = [await freePort(), await freePort()];
   const answered = answerWarnings(undefined);
   const env = vscode.env as { openExternal: unknown };
   const original = env.openExternal;
@@ -673,7 +683,7 @@ browserTest("through the companion, a second program does not wait for the brows
 });
 
 browserTest("a program that never answers is explained once, and the browser stays closed", [], async () => {
-  const port = freePort();
+  const port = await freePort();
   const window = vscode.window as { showInformationMessage: unknown };
   const original = window.showInformationMessage;
   const messages: string[] = [];

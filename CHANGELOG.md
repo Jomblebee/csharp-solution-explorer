@@ -13,6 +13,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   started once more now; if that takes too long as well, a message says why.
 - **A Chromium browser that ends right after its start** is started a third time after a short pause, and
   the **C# Debugger** output says how it ended.
+- **Breakpoints in Blazor WebAssembly after a restart** were sometimes ignored in Chrome and its
+  relatives, mostly on slow machines: the page was reloaded while the debugger was still reading the old
+  one, which ended it. An empty page is shown until the debugger is there.
 
 ## [0.21.0] - 2026-12-23
 

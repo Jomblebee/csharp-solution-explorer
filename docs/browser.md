@@ -36,7 +36,7 @@ which the whole team shares.
   stopping the program closes the window. Pop-ups, reloads and further tabs do not count as closing.
 - **Restart** builds and starts the program again and keeps the window. Chrome and its relatives
   reload the page, and so do Firefox and Ladybird when they debug WebAssembly; otherwise reload it there
-  yourself.
+  yourself. When debugging WebAssembly an empty page shows for a moment, until the debugger is there.
 - The window has a profile of its own per workspace, kept between runs, so you stay signed in to your
   app and your everyday browser is not touched. With `browser.ownWindow` off the page opens in your everyday
   profile instead, and then neither side notices the other. Debugging WebAssembly always uses the own window.
