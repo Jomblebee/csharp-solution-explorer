@@ -111,6 +111,7 @@ export function solution(format: Format): Area {
         name: "Delete solution folder removes it with its projects from the solution, not from disk",
         run: async (t) => {
           const text = t.files.read(SOLUTION);
+          const projects = all(t);
           await t.ui.menu(["tests"], "Delete");
           await t.ui.dialog("Delete 'tests'?", "Cancel");
           await t.files.expectChanges(t.before, {});
@@ -138,7 +139,7 @@ export function solution(format: Format): Area {
                 return keep;
               });
             }),
-            all(t).filter((project) => !project.startsWith("tests/")),
+            projects.filter((project) => !project.startsWith("tests/")),
           );
         },
       },
