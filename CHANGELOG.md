@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **The Solution Explorer could stay empty**, or empty below one node, until its next refresh when a file
+  changed at the moment the open file was being selected in the tree. When you open two files right after
+  each other, the second one is selected reliably now.
+
 ## [0.21.1] - 2026-12-26
 
 ### Fixed

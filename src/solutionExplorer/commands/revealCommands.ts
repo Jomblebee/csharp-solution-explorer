@@ -94,7 +94,7 @@ export async function revealInTree(
     if (!item) {
       return false;
     }
-    await treeView.reveal(item, { select: true, focus: false, expand: true });
+    await provider.reveal(treeView, item, { select: true, focus: false, expand: true });
     return true;
   };
   let found: boolean;
