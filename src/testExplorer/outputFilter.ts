@@ -36,7 +36,8 @@ export const QUIET_ENV: NodeJS.ProcessEnv = {
  * CSI and OSC escape sequences. MSBuild's terminal logger emits cursor moves and colour codes that
  * the run terminal renders as garbage, since it replays text rather than driving a real terminal.
  */
-const ANSI_PATTERN = /\u001b\[[0-9;?]*[ -\/]*[@-~]|\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)?/g;
+// oxlint-disable-next-line no-control-regex -- escape sequences start with a control character
+const ANSI_PATTERN = /\u001b\[[0-9;?]*[ -/]*[@-~]|\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)?/g;
 
 /** Compiler/MSBuild diagnostics — kept at every level, they are the reason a run failed to build. */
 const DIAGNOSTIC_PATTERN = /\b(?:error|warning)\s+[A-Z]{2,}\d+\b|\bMSB\d{4}\b/;

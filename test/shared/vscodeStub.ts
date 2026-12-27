@@ -6,7 +6,7 @@
 import Module from "node:module";
 
 /** Anything: a namespace, a function, or a class to extend or construct. */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+// oxlint-disable-next-line typescript/no-explicit-any
 function anything(overrides: Record<string, unknown> = {}): any {
   const known = new Map<PropertyKey, unknown>(Object.entries(overrides));
   return new Proxy(function () {}, {
@@ -40,7 +40,7 @@ const NAMES = [
   "DiagnosticSeverity", "TaskScope", "QuickPickItemKind", "QuickInputButtons", "ExtensionMode", "FileSystemError",
 ];
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+// oxlint-disable-next-line typescript/no-explicit-any
 export const vscode: Record<string, any> = Object.fromEntries(NAMES.map((name) => [name, anything()]));
 
 const loader = Module as unknown as { _load: (request: string, ...rest: unknown[]) => unknown };

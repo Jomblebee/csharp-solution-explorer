@@ -2611,7 +2611,7 @@
     "notices": "node scripts/generate-third-party-notices.mjs",
     "notices:check": "node scripts/generate-third-party-notices.mjs --check",
     "check-types": "tsc --noEmit",
-    "lint": "eslint src test --max-warnings 0",
+    "lint": "oxlint src test --deny-warnings",
     "test": "node --import tsx --test \"test/**/*.test.ts\"",
     "test:coverage": "node --import tsx --test --experimental-test-coverage \"test/**/*.test.ts\"",
     "test:integration": "node --import tsx test/integration/runIntegration.ts",
@@ -2642,15 +2642,13 @@
     "@types/node": "^20.0.0",
     "@types/vscode": "1.98.0",
     "@types/yauzl": "^3.4.0",
-    "@typescript-eslint/eslint-plugin": "^8.77.0",
-    "@typescript-eslint/parser": "^8.76.0",
     "@vscode/test-electron": "^4.0.0",
     "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.2",
-    "eslint": "^10.17.0",
     "ovsx": "1.5.0",
+    "oxlint": "^1.99.0",
     "tsx": "^4.23.16",
-    "typescript": "^5.6.0"
+    "typescript": "^7.1.2"
   },
   "overrides": {
     "@vscode/vsce": {

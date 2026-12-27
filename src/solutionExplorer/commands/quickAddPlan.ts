@@ -24,6 +24,7 @@ export type QuickAddPlan =
     }
   | { ok: false; error: string };
 
+// oxlint-disable-next-line no-control-regex -- control characters are not allowed in file names
 const INVALID_CHARS = /[<>:"|?*\u0000-\u001f]/;
 const CSHARP_IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
 

@@ -9,7 +9,7 @@ samples/**
 test/**
 src/**
 scripts/**
-eslint.config.mjs
+.oxlintrc.json
 esbuild.js
 tsconfig.json
 **/*.ts

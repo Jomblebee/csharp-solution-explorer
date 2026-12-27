@@ -33,7 +33,9 @@ test("pauses are reported by the thread, and evaluations name the stopped frame 
 test("an evaluation that throws still has a result", () => {
   const { forward } = new LadybirdTranslator().toBrowser(evaluate);
   assert.equal(forward?.options, undefined);
+  // oxlint-disable-next-line no-eval -- runs our own generated expression
   assert.equal((0, eval)(String(forward?.text)), undefined);
+  // oxlint-disable-next-line no-eval -- runs our own generated expression
   assert.equal((0, eval)(String(new LadybirdTranslator().toBrowser({ ...evaluate, text: "1 + 1 //# sourceURL=y" }).forward?.text)), 2);
 });
 
