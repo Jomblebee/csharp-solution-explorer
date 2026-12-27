@@ -89,7 +89,7 @@ export function registerRazorEndpoints(
     run: (doc: HtmlDocument, request: TReq) => Promise<TRes>,
   ): void => {
     disposables.push(
-      client.onRequest(method, async (params: Forwarded<TReq>) => {
+      client.onRequest(method, async (params: Forwarded<TReq>): Promise<unknown> => {
         try {
           const doc = await manager.getDocument(vscode.Uri.parse(params.textDocument.uri), params.checksum);
           if (!doc) {

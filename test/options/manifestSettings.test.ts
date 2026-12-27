@@ -21,7 +21,7 @@ describe("the real manifest", () => {
   });
 
   it("covers every contributed key", () => {
-    const declared = (manifest.contributes?.configuration as { properties?: Record<string, unknown> }[])
+    const declared = ((manifest.contributes?.configuration ?? []) as { properties?: Record<string, unknown> }[])
       .flatMap((group) => Object.keys(group.properties ?? {}))
       .sort();
     assert.deepEqual(settings.map((setting) => setting.key).sort(), declared);

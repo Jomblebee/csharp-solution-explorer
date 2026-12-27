@@ -32,9 +32,9 @@ npm test
 npm run notices:check
 ```
 
-`npm run lint` runs with `--max-warnings 0`, so a warning fails the build just like an error. Do
+`npm run lint` runs Oxlint with `--deny-warnings`, so a warning fails the build just like an error. Do
 not silence a rule repo-wide to get past it; either fix the code or add a targeted
-`// eslint-disable-next-line` with a one-line reason.
+`// oxlint-disable-next-line` with a one-line reason.
 
 Anything user-visible also needs a pass in the Extension Development Host — the tree view, context
 menus and commands are not covered by the unit tests.
