@@ -27,6 +27,8 @@ import {
 } from "./treeItems.js";
 
 const REFRESH_DEBOUNCE_MS = 300;
+/** A reload waits this long for a running reveal; one that never ends must not leave the tree outdated. */
+const REVEAL_TIMEOUT_MS = 5_000;
 /**
  * Up to this many matches the filtered tree opens fully expanded. Beyond it the containers stay
  * collapsed: rendering thousands of expanded rows for a one-letter filter would stall the view.
@@ -83,6 +85,10 @@ export class SolutionTreeDataProvider implements vscode.TreeDataProvider<Solutio
   private viewVisible = false;
   /** Whether to reload the tree when the view is shown; also true for the first time. */
   private reloadWhenShown = true;
+  private runningReveals = 0;
+  private lastReveal: Promise<void> = Promise.resolve();
+  /** Set while a reload waits for the running reveals. */
+  private waitingReload: NodeJS.Timeout | undefined;
 
   constructor() {
     this.watcher = vscode.workspace.createFileSystemWatcher("**/*");
@@ -139,12 +145,45 @@ export class SolutionTreeDataProvider implements vscode.TreeDataProvider<Solutio
    * Tells VS Code to load the tree again, but not before the view is shown. A hidden view would load
    * it on showing, without `TreeView.reveal` waiting for that. When both then ask for the same
    * children, VS Code drops the view's request: that node stays empty, and nothing below it can be
-   * revealed or selected until the next reload.
+   * revealed or selected until the next reload. For the same reason a reload waits for a running reveal;
+   * a reveal that starts after the reload waits for it in VS Code.
    */
   private reloadView(): void {
+    if (this.runningReveals > 0) {
+      this.waitingReload ??= setTimeout(() => this.reloadNow(), REVEAL_TIMEOUT_MS);
+      return;
+    }
+    this.reloadNow();
+  }
+
+  private reloadNow(): void {
+    clearTimeout(this.waitingReload);
+    this.waitingReload = undefined;
     this.reloadWhenShown = !this.viewVisible;
     if (this.viewVisible) {
       this._onDidChangeTreeData.fire();
+    }
+  }
+
+  /**
+   * `TreeView.reveal` for this tree. Use it instead of the original, so no reload gets in its way, nor
+   * another reveal: of two at once, VS Code drops one.
+   */
+  async reveal(
+    treeView: vscode.TreeView<SolutionExplorerTreeItem>,
+    item: SolutionExplorerTreeItem,
+    options: Parameters<typeof treeView.reveal>[1],
+  ): Promise<void> {
+    this.runningReveals++;
+    const reveal = this.lastReveal.then(() => treeView.reveal(item, options));
+    this.lastReveal = reveal.catch(() => undefined);
+    try {
+      await reveal;
+    } finally {
+      this.runningReveals--;
+      if (this.runningReveals === 0 && this.waitingReload) {
+        this.reloadNow();
+      }
     }
   }
 
@@ -353,6 +392,8 @@ export class SolutionTreeDataProvider implements vscode.TreeDataProvider<Solutio
     if (this.refreshTimeout) {
       clearTimeout(this.refreshTimeout);
     }
+    clearTimeout(this.waitingReload);
+    this.waitingReload = undefined;
     this.watcher.dispose();
     this.workspaceFoldersListener.dispose();
     this.configurationListener.dispose();
