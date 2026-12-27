@@ -113,6 +113,20 @@ npm run test:integration
 profile, so the first run downloads the Roslyn server and netcoredbg once more. `CSE_VSCODE_PATH`
 wins over `CSE_VSCODE_VERSION`; unset it to go back to VS Code.
 
+### Finding tests that fail now and then
+
+```bash
+npm run test:night                            # the oldest supported VS Code and VSCodium, three rounds each
+npm run test:night -- minimum --rounds 10 --grep "Nested files"
+```
+
+runs the integration tests again and again and says at the end which test failed how often. On macOS it
+uses the slow cores only, because most such failures need a slow machine, as GitHub's are, and it keeps the
+Mac awake. It takes hours, so leave it running overnight; the report so far is in
+`.vscode-test/night-run/report.txt`, next to the output of every round. It needs no window of yours, but
+the tests measure time: do not run it beside other heavy work. It does not replace the nightly run on
+GitHub, which also covers Windows, Linux and VS Code insiders.
+
 ### UI tests over the DevTools protocol
 
 The integration tests call the extension's API; the UI tests in `test/ui/` operate the window like a
