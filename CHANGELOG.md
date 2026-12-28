@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-28
+
 ### Added
 
 - **Run with Hot Reload**: save a file, and the running program has the change, without a restart. Start it with
