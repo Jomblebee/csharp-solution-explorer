@@ -1,4 +1,5 @@
 import * as assert from "node:assert/strict";
+import * as path from "node:path";
 import * as vscode from "vscode";
 import { EXTENSION_ID } from "./activation";
 import { outputChannelText, test, waitFor } from "./harness";
@@ -26,18 +27,27 @@ test("Test Explorer runs all test projects without build errors", 600_000, async
   // until the first build starts; on its own this test can run seconds after VS Code opened.
   const extension = vscode.extensions.getExtension(EXTENSION_ID);
   await waitFor("the extension to activate", 60_000, () => (extension?.isActive ? true : undefined));
+  // Run on its own, no test before it has chosen one of the workspace's solutions.
+  await vscode.commands.executeCommand("csharpSolutionExplorer.switchSolution", path.join(process.env.CSE_IT_WORKSPACE ?? "", "TaskFlow.sln"));
   let lastRunAll = 0;
-  await waitFor("Run All to start a build", 120_000, async () => {
+  let running = false;
+  await waitFor("Run All to start a build", 120_000, () => {
     if (outputChannelText("C# Tests").includes("Building ")) {
       return true;
     }
-    if (Date.now() - lastRunAll > 15_000) {
+    if (!running && Date.now() - lastRunAll > 15_000) {
       lastRunAll = Date.now();
-      await vscode.commands.executeCommand("testing.runAll");
+      running = true;
+      // Not awaited: the command returns only once all tests have run, which may take longer than this waits.
+      void vscode.commands.executeCommand("testing.runAll").then(
+        () => (running = false),
+        () => (running = false),
+      );
     }
     return undefined;
   });
-  const text = await settledTestOutput(400_000, 30_000);
+  await waitFor("Run All to end", 400_000, () => (running ? undefined : true));
+  const text = await settledTestOutput(60_000, 10_000);
   // The classic VSTest project goes through the same build queue before `dotnet test --no-build`.
   for (const project of [...MTP_PROJECTS, "TaskFlow.Tests"]) {
     assert.ok(text.includes(`Building ${project}…`), `${project} was not built`);
