@@ -29,6 +29,8 @@ test("no command of the context menu acts on the selection when the clicked node
       return [{}];
     },
   };
+  const { registerHotReload } = await import("../../../src/hotReload/hotReload.js");
+  registerHotReload({ subscriptions: [] } as never, {} as never);
   registerSolutionExplorerCommands({ subscriptions: [] } as never, {} as never, treeView as never);
 
   assert.ok(NODE_COMMANDS.length > 30);

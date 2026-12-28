@@ -26,7 +26,7 @@ const hasPackage = (name: string): boolean => existsSync(path.join(nugetPackages
  * where the packages are downloaded, a missing browser is a failure unless CSE_IT_SKIP_BROWSER gives
  * the reason for doing without these tests.
  */
-function browserTest(name: string, packages: string[], body: () => Promise<void>): void {
+export function browserTest(name: string, packages: string[], body: () => Promise<void>): void {
   const missing = process.env.CI ? [] : packages.filter((one) => !hasPackage(one));
   const reason =
     process.env.CSE_IT_SKIP_BROWSER ||
@@ -46,7 +46,7 @@ function browserTest(name: string, packages: string[], body: () => Promise<void>
  * A port nothing answers at: F5 asks before it uses a taken one, and no one is there to say yes. Below
  * the ports systems hand out themselves, so that none is lost while a program restarts.
  */
-const freePort = (() => {
+export const freePort = (() => {
   let next = 20_000 + Math.floor(Math.random() * 1_000) * 10;
   return async (): Promise<number> => {
     while (await portAnswers({ url: "", host: "localhost", port: next })) {
@@ -56,10 +56,10 @@ const freePort = (() => {
   };
 })();
 
-function launchSettings(port: number, launchUrl?: string): string {
+export function launchSettings(port: number, launchUrl?: string, launchBrowser = true): string {
   const profile = {
     commandName: "Project",
-    launchBrowser: true,
+    launchBrowser,
     launchUrl,
     applicationUrl: `http://localhost:${port}`,
     environmentVariables: { ASPNETCORE_ENVIRONMENT: "Development" },
@@ -68,7 +68,7 @@ function launchSettings(port: number, launchUrl?: string): string {
 }
 
 /** Writes a project into the scratch workspace and returns the path of `main`. */
-function writeProject(files: Record<string, string>, main: string): string {
+export function writeProject(files: Record<string, string>, main: string): string {
   const root = path.join(process.env.CSE_IT_WORKSPACE ?? "", "src");
   for (const [name, text] of Object.entries(files)) {
     mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
@@ -77,7 +77,7 @@ function writeProject(files: Record<string, string>, main: string): string {
   return path.join(root, main);
 }
 
-const project = (sdk: string, items: string): string => `<Project Sdk="${sdk}">
+export const project = (sdk: string, items: string): string => `<Project Sdk="${sdk}">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -102,10 +102,10 @@ function writeWebProject(name: string, port: number): string {
   );
 }
 
-const windows = (action?: "closePages"): Thenable<{ windows: number; urls: string[] }> =>
+export const windows = (action?: "closePages"): Thenable<{ windows: number; urls: string[] }> =>
   vscode.commands.executeCommand("csharpSolutionExplorer.internal.browserWindows", action);
 
-const answers = (url: string): Promise<boolean> =>
+export const answers = (url: string): Promise<boolean> =>
   fetch(url).then(
     () => true,
     () => false,
@@ -115,7 +115,7 @@ const programs = new Set<vscode.DebugSession>();
 vscode.debug.onDidStartDebugSession((session) => programs.add(session));
 vscode.debug.onDidTerminateDebugSession((session) => programs.delete(session));
 
-const waitForPage = (url: string): Promise<true> => {
+export const waitForPage = (url: string): Promise<true> => {
   // As the browser writes it: with a slash for the start page.
   const { href } = new URL(url);
   return waitFor(`the page ${href}`, 120_000, async () => ((await windows()).urls.includes(href) ? true : undefined));
@@ -157,7 +157,7 @@ browserTest("F5 opens the browser; closing its window ends the program", [], asy
 });
 
 /** How often the log says the browser was opened or reloaded at `url`. */
-const logged = (what: "opening" | "reloading", url: string): number =>
+export const logged = (what: "opening" | "reloading", url: string): number =>
   outputChannelText("C# Debugger").split(`Browser: ${what} ${url}`).length - 1;
 
 /** Restarts the running program, for the `times`th time, and checks that it got the window it had. */

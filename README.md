@@ -26,6 +26,7 @@ with no Microsoft-only extension required.
 - **[F5 debugging](docs/debugging.md)** with startup project, launch profiles and an external
   terminal, using the open-source netcoredbg debugger. Web projects open in the
   [browser you choose](docs/browser.md), Blazor WebAssembly breakpoints included.
+- **[Hot Reload](docs/debugging.md#hot-reload)**: save, and the running app has the change.
 - **[Test Explorer](docs/test-explorer.md)** for MSTest, xUnit, NUnit and TUnit, with coverage and a
   live dashboard.
 - **[NuGet](docs/nuget.md)**: browse, install, update and consolidate packages for the whole
@@ -60,8 +61,8 @@ offline use and moving over from the Microsoft C# extension:
 ## Where it's going
 
 The goal is everything Visual Studio offers for .NET, inside VS Code. It should be better where VS
-Code allows it, not a copy, with Razor and Blazor on par with C#. Hot Reload is
-next; see the [roadmap](docs/roadmap.md).
+Code allows it, not a copy, with Razor and Blazor on par with C#. See the
+[roadmap](docs/roadmap.md) for what is next.
 
 ## Contributing and license
 

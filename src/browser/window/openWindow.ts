@@ -6,7 +6,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { errorText } from "../../shared/errorText.js";
-import { freePort } from "../firefoxDebugging/firefoxSession.js";
+import { freePort } from "../../shared/freePort.js";
 import { getSelectedBrowser, isPrivateWindow, useOwnWindow } from "../browserSettings.js";
 import { isRemoteWindow } from "../../shared/remoteWindow.js";
 import { SAFARI_ID } from "../catalog.js";

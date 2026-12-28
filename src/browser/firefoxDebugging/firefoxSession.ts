@@ -1,7 +1,6 @@
 // VS Code's debug session for C# in a Firefox or Ladybird window, and the programs it needs.
 
 import { existsSync } from "node:fs";
-import * as net from "node:net";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { getAssetsFilePath } from "../../solutionExplorer/parsers/projectAssetsReader.js";
@@ -107,16 +106,4 @@ export async function attachFirefoxDebugger(options: {
   } finally {
     debuggers.delete(marker);
   }
-}
-
-/** A port nobody uses right now. */
-export async function freePort(): Promise<number> {
-  const server = net.createServer();
-  await new Promise<void>((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", resolve);
-  });
-  const { port } = server.address() as net.AddressInfo;
-  await new Promise((resolve) => server.close(resolve));
-  return port;
 }

@@ -1767,6 +1767,12 @@
         "category": "C# Solution Explorer"
       },
       {
+        "command": "csharpSolutionExplorer.runWithHotReload",
+        "title": "Run with Hot Reload",
+        "icon": "$(flame)",
+        "category": "C# Solution Explorer"
+      },
+      {
         "command": "csharpSolutionExplorer.setStartupProject",
         "title": "Set as Startup Project",
         "icon": "$(play-circle)",
@@ -2249,6 +2255,11 @@
         },
         {
           "command": "csharpSolutionExplorer.runProject",
+          "when": "view == csharpSolutionExplorer.view && viewItem =~ /^csharpSolutionExplorer\\.project(\\.nested)?$/",
+          "group": "2_build@5"
+        },
+        {
+          "command": "csharpSolutionExplorer.runWithHotReload",
           "when": "view == csharpSolutionExplorer.view && viewItem =~ /^csharpSolutionExplorer\\.project(\\.nested)?$/",
           "group": "2_build@5"
         },

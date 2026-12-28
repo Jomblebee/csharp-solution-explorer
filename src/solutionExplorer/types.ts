@@ -32,6 +32,7 @@ export const REBUILD_COMMAND_ID = "csharpSolutionExplorer.rebuild";
 export const TEST_COMMAND_ID = "csharpSolutionExplorer.test";
 export const RUN_PROJECT_COMMAND_ID = "csharpSolutionExplorer.runProject";
 export const RUN_IN_EXTERNAL_TERMINAL_COMMAND_ID = "csharpSolutionExplorer.runInExternalTerminal";
+export const RUN_WITH_HOT_RELOAD_COMMAND_ID = "csharpSolutionExplorer.runWithHotReload";
 export const SET_STARTUP_PROJECT_COMMAND_ID = "csharpSolutionExplorer.setStartupProject";
 export const CLEAR_STARTUP_PROJECT_COMMAND_ID = "csharpSolutionExplorer.clearStartupProject";
 export const SELECT_LAUNCH_PROFILE_COMMAND_ID = "csharpSolutionExplorer.selectLaunchProfile";

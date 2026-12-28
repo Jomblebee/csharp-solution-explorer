@@ -3,6 +3,7 @@
 
 import * as vscode from "vscode";
 import { BrowserCoordinator } from "../browser/browserCoordinator.js";
+import { registerHotReload } from "../hotReload/hotReload.js";
 import { clearDebuggerCache } from "./netcoredbgDownloader.js";
 import { DEBUG_TYPE, unpackConfig } from "./debugConfig.js";
 import { NetcoredbgConfigurationProvider, setAsDefaultDebugger } from "./debugConfigurationProvider.js";
@@ -40,6 +41,7 @@ export function activateDebugger(context: vscode.ExtensionContext): void {
     startInTerminal: (host, withoutDebugging) =>
       startDebuggingInExternalTerminal(state, output, browser, startupHook, host, withoutDebugging),
   });
+  registerHotReload(context, browser);
   if (!enabled) {
     return;
   }

@@ -30,7 +30,10 @@ const SLOW_START_MS = 30_000;
 const SHOWN_HINTS_KEY = "csharpSolutionExplorer.browser.shownHints";
 
 interface Run {
-  session: vscode.DebugSession;
+  /** Absent for a program without one, which runs with Hot Reload. */
+  session?: vscode.DebugSession;
+  /** Ends the program. */
+  stop: () => void;
   plan: BrowserPlan;
   ended: AbortController;
   announced?: AppAddress;
@@ -72,12 +75,20 @@ export class BrowserCoordinator implements vscode.Disposable {
           createDebugAdapterTracker: (session) => this.trackBrowser(session),
         }),
       ),
-      vscode.debug.onDidTerminateDebugSession((session) => this.end(session)),
+      vscode.debug.onDidTerminateDebugSession((session) => this.end(session.id)),
     ];
   }
 
+  /** Whether a debug session runs the project, which a restart may be about to end. */
   isRunning(project: string): boolean {
-    return [...this.runs.values()].some((run) => run.plan.project === project);
+    return [...this.runs.values()].some((run) => run.session && run.plan.project === project);
+  }
+
+  /** The browser for a program without a debug session. Call what it returns once the program has ended. */
+  accompany(plan: BrowserPlan, stop: () => void): () => void {
+    const id = `hot-reload:${plan.project}`;
+    this.begin(id, { stop, plan, ended: new AbortController(), paused: false, restarting: false });
+    return () => this.end(id);
   }
 
   /** Closes the window kept for a restart that failed, e.g. because the build did. */
@@ -116,14 +127,15 @@ export class BrowserCoordinator implements vscode.Disposable {
       return undefined;
     }
     // A restart may use the same session again, so this and not the session's id is one run.
-    const run: Run = { session, plan, ended: new AbortController(), paused: false, restarting: false };
-    this.runs.set(session.id, run);
-    void this.start(run).catch((err: unknown) => {
-      if (!run.ended.signal.aborted) {
-        this.output.appendLine(`Browser: ${errorText(err)}`);
-        void vscode.window.showErrorMessage(`The browser could not be opened: ${errorText(err)}`);
-      }
-    });
+    const run: Run = {
+      session,
+      stop: () => void vscode.debug.stopDebugging(session),
+      plan,
+      ended: new AbortController(),
+      paused: false,
+      restarting: false,
+    };
+    this.begin(session.id, run);
     return {
       onWillReceiveMessage: (message: AdapterMessage) => {
         if (message.type === "request") {
@@ -139,6 +151,16 @@ export class BrowserCoordinator implements vscode.Disposable {
         }
       },
     };
+  }
+
+  private begin(id: string, run: Run): void {
+    this.runs.set(id, run);
+    void this.start(run).catch((err: unknown) => {
+      if (!run.ended.signal.aborted) {
+        this.output.appendLine(`Browser: ${errorText(err)}`);
+        void vscode.window.showErrorMessage(`The browser could not be opened: ${errorText(err)}`);
+      }
+    });
   }
 
   /** VS Code restarts the session in focus; the browser's would only reload the page, with the old program. */
@@ -161,7 +183,7 @@ export class BrowserCoordinator implements vscode.Disposable {
   }
 
   private async start(run: Run): Promise<void> {
-    const { plan, ended } = run;
+    const { plan, ended, session } = run;
     const { signal } = ended;
     const kept = this.kept.get(plan.project);
     if (kept) {
@@ -172,7 +194,8 @@ export class BrowserCoordinator implements vscode.Disposable {
 
     const opensForeignPage = plan.addresses.length === 0 && plan.launchUrl !== undefined && /^https?:/i.test(plan.launchUrl);
     const slow = setInterval(() => {
-      if (!run.paused) {
+      // `dotnet watch` builds first, and its terminal says how far it is.
+      if (!run.paused && session) {
         clearInterval(slow);
         this.explainNoAnswer(plan);
       }
@@ -187,7 +210,8 @@ export class BrowserCoordinator implements vscode.Disposable {
     const url = browserUrl(address?.url ?? "", plan.launchUrl);
     this.output.appendLine(`Browser: ${kept ? "reloading" : "opening"} ${url}`);
 
-    const debugs = plan.webAssembly !== undefined && run.session.configuration.noDebug !== true && !run.session.configuration.withoutDebugging;
+    const debugs =
+      plan.webAssembly !== undefined && session !== undefined && session.configuration.noDebug !== true && !session.configuration.withoutDebugging;
     const prepare = async (window: ChromiumWindow): Promise<void> => {
       if (debugs && address) {
         await this.debugInBrowser(run, window, address);
@@ -280,18 +304,18 @@ export class BrowserCoordinator implements vscode.Disposable {
         run.window = undefined;
         if (closeEndsDebugging()) {
           this.output.appendLine("Browser: the window was closed, ending the program.");
-          void vscode.debug.stopDebugging(run.session);
+          run.stop();
         }
       }
     }
   }
 
-  private end(session: vscode.DebugSession): void {
-    const run = this.runs.get(session.id);
+  private end(id: string): void {
+    const run = this.runs.get(id);
     if (!run) {
       return;
     }
-    this.runs.delete(session.id);
+    this.runs.delete(id);
     run.ended.abort();
     if (run.browserSession) {
       void vscode.debug.stopDebugging(run.browserSession);
@@ -317,6 +341,10 @@ export class BrowserCoordinator implements vscode.Disposable {
 
   private async debugInBrowser(run: Run, window: ChromiumWindow, address: AppAddress): Promise<void> {
     const { signal } = run.ended;
+    const { session } = run;
+    if (!session) {
+      return;
+    }
     const endpoint = await window.debugEndpoint();
     const proxy = await hasDebugProxy(address, endpoint, signal).catch((err: unknown) => {
       this.output.appendLine(`Browser: asking for the .NET debug proxy failed: ${errorText(err)}`);
@@ -329,7 +357,7 @@ export class BrowserCoordinator implements vscode.Disposable {
       this.explainMissingProxy(run.plan);
       return;
     }
-    run.browserSession = await attachBrowserDebugger({ program: run.session, project: run.plan.project, address, endpoint });
+    run.browserSession = await attachBrowserDebugger({ program: session, project: run.plan.project, address, endpoint });
     if (signal.aborted && run.browserSession) {
       await vscode.debug.stopDebugging(run.browserSession);
     }
@@ -338,7 +366,7 @@ export class BrowserCoordinator implements vscode.Disposable {
   /** Whether the page is being loaded with the debugger attached. */
   private async debugInFirefox(run: Run, window: ProcessWindow, url: string): Promise<boolean> {
     const proxyHost = projectDebugProxy(run.plan.project);
-    if (!window.debugging || !proxyHost) {
+    if (!window.debugging || !proxyHost || !run.session) {
       return false;
     }
     try {
