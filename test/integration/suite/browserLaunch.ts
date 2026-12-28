@@ -328,6 +328,9 @@ const debugProxies = (): string[] =>
 const STOP = { file: "Probe.razor", line: 'title = "Probe in " + where;' };
 const inBrowser: Stop = { type: "pwa-chrome", ...STOP, value: "'browser'" };
 
+// On slow cores a stop in the browser takes 10 s, but now and then over 80 s; at full speed 3 s.
+const STOP_TIMEOUT_MS = 120_000;
+
 browserTest("F5 on Blazor WebAssembly stops in the first page, again after a restart; closing ends it", [WASM_CLIENT, DEV_SERVER], async () => {
   const port = await freePort();
   const url = `http://localhost:${port}`;
@@ -339,11 +342,11 @@ browserTest("F5 on Blazor WebAssembly stops in the first page, again after a res
     await breakAt(path.join(path.dirname(projectPath), "Probe.razor"), "title = \"Probe");
     // The default mode, where nothing of this kind of project runs in a terminal.
     await pressF5(projectPath, "externalTerminal");
-    await waitFor("the stop in the browser", 120_000, () => recorded.stops[0]).catch((err: unknown) => assert.fail(`${String(err)}\n${recorded.output().slice(-1500)}`));
+    await waitFor("the stop in the browser", STOP_TIMEOUT_MS, () => recorded.stops[0]).catch((err: unknown) => assert.fail(`${String(err)}\n${recorded.output().slice(-1500)}`));
     assert.deepEqual(recorded.stops[0], inBrowser);
     assert.match(recorded.output(), /Now listening on/);
     await restart(url);
-    await waitFor("the stop after the restart", 60_000, () => recorded.stops[1]);
+    await waitFor("the stop after the restart", STOP_TIMEOUT_MS, () => recorded.stops[1]);
     assert.deepEqual(recorded.stops[1], inBrowser);
     await waitForPage(url);
     assert.ok(process.platform === "win32" || newProxies().length > 0);
@@ -398,10 +401,10 @@ browserTest("through the companion of a remote window: breakpoints, restart and 
     const projectPath = writeStandalone("ItBrowserRemote", port);
     await breakAt(path.join(path.dirname(projectPath), "Probe.razor"), 'title = "Probe');
     assert.ok(await start(projectPath));
-    await waitFor("the stop in the browser", 120_000, () => recorded.stops[0]);
+    await waitFor("the stop in the browser", STOP_TIMEOUT_MS, () => recorded.stops[0]);
     assert.deepEqual(recorded.stops[0], inBrowser);
     await restart(url);
-    await waitFor("the stop after the restart", 60_000, () => recorded.stops[1]);
+    await waitFor("the stop after the restart", STOP_TIMEOUT_MS, () => recorded.stops[1]);
     await windows("closePages");
     await waitForEnd(url);
   } finally {
@@ -605,7 +608,7 @@ var app = builder.Build();`,
     process.env.CSE_BROWSER_ARGS = `${headless ?? ""} --ignore-certificate-errors`;
     await breakAt(path.join(folder, "../ItBrowserHttps.Client/Probe.razor"), 'title = "Probe');
     assert.ok(await start(projectPath));
-    await waitFor("the stop in the browser", 120_000, () => recorded.stops.find((stop) => stop.type === "pwa-chrome")).catch(
+    await waitFor("the stop in the browser", STOP_TIMEOUT_MS, () => recorded.stops.find((stop) => stop.type === "pwa-chrome")).catch(
       (err: unknown) => assert.fail(`${String(err)}\n${recorded.output().slice(-1500)}`),
     );
   } finally {
