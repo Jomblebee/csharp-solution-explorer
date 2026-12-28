@@ -1,4 +1,5 @@
 import * as assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { writeFileSync } from "../../shared/lockedFiles";
@@ -105,6 +106,20 @@ async function cleanUp(name: string): Promise<void> {
   terminals(name).forEach((terminal) => terminal.dispose());
 }
 
+/** What `dotnet watch` says about its start when asked for every detail. */
+async function watchLog(projectPath: string): Promise<string> {
+  const env = { ...process.env, DOTNET_CLI_CONTEXT_VERBOSE: "true", DOTNET_WATCH_BROWSER_PATH: "true" };
+  const watch = spawn("dotnet", ["watch", "--non-interactive", "--project", projectPath, "run"], { env });
+  let output = "";
+  for (const stream of [watch.stdout, watch.stderr]) {
+    stream.on("data", (chunk: Buffer) => (output += chunk.toString()));
+  }
+  await new Promise((resolve) => setTimeout(resolve, 25_000));
+  watch.kill();
+  const variables = Object.keys(process.env).filter((one) => /^(DOTNET|ASPNET|MSBUILD)/i.test(one));
+  return `Variables: ${variables.map((one) => `${one}=${process.env[one]}`).join(" ")}\n${output.slice(0, 12_000)}`;
+}
+
 browserTest("Hot Reload changes the running program and the open page; closing the browser ends both", [], async () => {
   const name = "ItHotReloadPage";
   const port = await freePort();
@@ -133,6 +148,9 @@ browserTest("Hot Reload changes the running program and the open page; closing t
     const watch = await terminals(name)[0].processId;
     await windows("closePages");
     await waitForEnd(name, url, [watch!, restarted]);
+  } catch (err) {
+    await cleanUp(name);
+    throw new Error(`${String(err)}\n${await watchLog(projectPath)}`, { cause: err });
   } finally {
     await cleanUp(name);
   }
