@@ -88,8 +88,41 @@ test("where another program answered before, ours gets time to say where it is",
   let said = false;
   setTimeout(() => (said = true), 100);
   assert.equal(await waitForAddress({ ...occupied, announced: () => (said ? other : undefined) }), other);
-  // In a terminal nothing is announced; the browser opens all the same.
+  // A program that never says it gets its page all the same.
   assert.equal(await waitForAddress({ ...occupied, announced: () => undefined, occupiedGraceMs: 300 }), http);
+});
+
+test("a slow program is waited for, but not when its output goes to a terminal", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"] });
+  const [other] = parseAddresses("http://localhost:6000");
+  const run = async (options: { unreadable?: boolean; saidAfter?: number; pausedUntil?: number }): Promise<{ url?: string; after: number }> => {
+    const begin = Date.now();
+    const time = (): number => Date.now() - begin;
+    let result: { url?: string; after: number } | undefined;
+    void waitForAddress({
+      expected: [http],
+      occupied: true,
+      unreadable: options.unreadable,
+      announced: () => (time() >= (options.saidAfter ?? Infinity) ? other : undefined),
+      paused: () => time() < (options.pausedUntil ?? 0),
+      signal: never,
+      probe: () => Promise.resolve(true),
+    }).then((found) => (result = { url: found?.url, after: time() }));
+    while (!result && time() < 200_000) {
+      await new Promise((resolve) => setImmediate(resolve));
+      t.mock.timers.tick(250);
+    }
+    assert.ok(result);
+    return result;
+  };
+  assert.equal((await run({ saidAfter: 20_000 })).url, other.url);
+  assert.equal((await run({ saidAfter: 100_000, pausedUntil: 90_000 })).url, other.url);
+  const silent = await run({});
+  assert.equal(silent.url, http.url);
+  assert.ok(silent.after >= 30_000);
+  const terminal = await run({ unreadable: true });
+  assert.equal(terminal.url, http.url);
+  assert.ok(terminal.after < 10_000);
 });
 
 test("Kestrel's default address is marked as a guess", () => {
