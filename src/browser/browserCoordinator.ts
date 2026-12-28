@@ -202,7 +202,14 @@ export class BrowserCoordinator implements vscode.Disposable {
     }, SLOW_START_MS);
     const address = opensForeignPage
       ? undefined
-      : await waitForAddress({ expected: plan.addresses, announced: () => run.announced, occupied: plan.occupied, signal });
+      : await waitForAddress({
+          expected: plan.addresses,
+          announced: () => run.announced,
+          occupied: plan.occupied,
+          unreadable: !session || session.configuration.terminalHost !== undefined,
+          paused: () => run.paused,
+          signal,
+        });
     clearInterval(slow);
     if (signal.aborted) {
       return;

@@ -478,7 +478,8 @@ browserTest("Start Anyway opens the browser where the program says it is", [], a
   try {
     const projectPath = writeWebProject("ItBrowserAnyway", port);
     const program = path.join(path.dirname(projectPath), "Program.cs");
-    writeFileSync(program, readFileSync(program, "utf8").replace("app.Run()", `app.Run("http://localhost:${own}")`));
+    // Slow, as on a busy machine: the other program's page must not be opened meanwhile.
+    writeFileSync(program, readFileSync(program, "utf8").replace("app.Run()", `Thread.Sleep(7000); app.Run("http://localhost:${own}")`));
     assert.ok(await start(projectPath));
     await waitForPage(`http://localhost:${own}/hello`);
     assert.equal(answered.warnings.length, 1);

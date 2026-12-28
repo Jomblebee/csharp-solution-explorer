@@ -5,7 +5,9 @@ const POLL_MS = 250;
 /** Kestrel opens its addresses one after another; the first one of the profile is the one to show. */
 const PREFERRED_GRACE_MS = 1_500;
 /** For an address another program held before: time for ours to say where it is, or to fail and end. */
-const OCCUPIED_GRACE_MS = 5_000;
+const OCCUPIED_GRACE_MS = 30_000;
+/** The same where its output goes to a terminal, so that it cannot tell us; only failing takes time. */
+const OCCUPIED_UNREADABLE_GRACE_MS = 5_000;
 const CONNECT_TIMEOUT_MS = 2_000;
 
 export type Probe = (address: AppAddress) => Promise<boolean>;
@@ -40,11 +42,16 @@ export async function waitForAddress(options: {
   announced: () => AppAddress | undefined;
   /** Something answered there before the program started. */
   occupied?: boolean;
+  /** The program's output goes to a terminal, where `announced` never finds anything. */
+  unreadable?: boolean;
+  /** Held at a breakpoint, the program cannot say anything; that time does not count. */
+  paused?: () => boolean;
   signal: AbortSignal;
   probe?: Probe;
   occupiedGraceMs?: number;
 }): Promise<AppAddress | undefined> {
-  const { expected, announced, occupied = false, signal, probe = answers, occupiedGraceMs = OCCUPIED_GRACE_MS } = options;
+  const { expected, announced, occupied = false, unreadable = false, paused, signal, probe = answers } = options;
+  const occupiedGraceMs = options.occupiedGraceMs ?? (unreadable ? OCCUPIED_UNREADABLE_GRACE_MS : OCCUPIED_GRACE_MS);
   let firstAnswer: number | undefined;
   while (!signal.aborted) {
     const up = await Promise.all(expected.map(probe));
@@ -56,7 +63,9 @@ export async function waitForAddress(options: {
     if (said && (index === -1 || occupied)) {
       return said;
     }
-    if (index >= 0) {
+    if (occupied && paused?.()) {
+      firstAnswer = undefined;
+    } else if (index >= 0) {
       const grace = occupied ? occupiedGraceMs : index === 0 ? 0 : PREFERRED_GRACE_MS;
       firstAnswer ??= Date.now();
       if (Date.now() - firstAnswer >= grace) {
