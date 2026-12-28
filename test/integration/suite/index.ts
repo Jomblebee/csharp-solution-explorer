@@ -13,6 +13,7 @@ import "./serverOffer";
 import "./workspaceDiagnostics";
 import "./testExplorer";
 import "./debugging";
+import "./debugValues";
 import "./razorDebugging";
 import "./browserLaunch";
 import "./discovery";

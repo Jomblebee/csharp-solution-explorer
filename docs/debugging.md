@@ -67,6 +67,36 @@ not `never`. This still applies even when the workspace has its own `launch.json
   Windows show `Thread <id>` instead, since reading them natively would mean a per-platform native
   dependency for a label.
 
+## Logpoints and hit counts
+
+netcoredbg has neither, so the extension adds them: the program stops for a moment, the message is
+written or the hit counted, and it goes on. That takes about 3 ms for each hit.
+
+- **Logpoints** (right-click next to a line, **Add Logpoint…**) write to the Debug Console. `{expression}`
+  is replaced by its value, `\{` and `\}` are plain braces. An expression that fails shows its error in the
+  message.
+- **Hit counts**: `5` or `==5` stops at the fifth hit only, `>5`, `>=5`, `<5` and `<=5` at the hits they name,
+  `%5` at every fifth. With a condition, only hits that meet it count. Anything else makes the
+  breakpoint grey, with the reason when you point at it. Function breakpoints have them, too.
+- A count goes on when you change other breakpoints, and starts anew when you change the breakpoint itself
+  or restart the program.
+- **Stepping** over a call with a logpoint in it works. It ends at the logpoint, with a note in the Debug
+  Console, when another thread meets the logpoint while the one you step in waits, for example for a lock:
+  netcoredbg cannot continue the step there.
+
+## Values
+
+- **Collections**: `List`, `Dictionary`, `HashSet`, `Queue` and `Stack` show `Count = 3` and their items;
+  **Raw View** has the fields. Items of large ones and of arrays come in groups of a hundred. Items can
+  be changed, except those of a `HashSet`. Classes derived from these types and other collections show their fields.
+- **Dates and Guids**: `DateTime`, `DateOnly`, `TimeOnly`, `TimeSpan` and `Guid` show their value. Records and
+  `DateTimeOffset` do not; add `.ToString()` in the watch window.
+- None of this runs code of your program. Expanding an object of your own does: netcoredbg reads its properties.
+- **`.Length`** of strings and arrays works in the watch window, the Debug Console, on hover and in the
+  conditions of breakpoints, but not in an expression that also calls a method.
+- **Hover** evaluates names such as `person.Name.Length` or `numbers[1]`. Like in Visual Studio, that reads the
+  property you point at; methods are never called.
+
 ## Skipping the build when nothing changed
 
 `dotnet build` only recompiles what changed, but finding that out still costs a full MSBuild run:
@@ -113,14 +143,11 @@ Alpine, have no working published build: build netcoredbg there and set
 
 ## Known limits of netcoredbg
 
-netcoredbg is not on par with the proprietary `vsdbg`: expression
-evaluation is weak — simple locals and arithmetic work, but property access such as `text.Length`,
-calling a lambda, and LINQ queries fail in the watch window; hovering a variable while stopped shows
-no value; there are no logpoints or hit-count breakpoints; collections show their internal fields
-rather than a friendly element view; and async call stacks show raw state-machine frames. There is
-no Just My Code, Hot Reload, Source Link or dump debugging. Breakpoints (including conditional
-ones), stepping, the call stack and the locals view are solid. Verified against .NET 10 on Linux x64
-and macOS arm64, for console and ASP.NET Core apps.
+netcoredbg is not on par with the proprietary `vsdbg`. Expression evaluation is weak: locals, arithmetic,
+properties, indexers and method calls work, but lambdas and LINQ queries with them, casts, `new`, `?.Length`
+and `$""` fail in the watch window. Async call stacks show raw state-machine frames. There is no Just My
+Code, Hot Reload, Source Link or dump debugging. Breakpoints, stepping, the call stack and the locals view
+are solid. Verified against .NET 10 on Linux x64 and macOS arm64, for console and ASP.NET Core apps.
 
 netcoredbg gives a program 5 seconds to start. In the Debug Console, F5 starts a slower one once more by
 itself; the first start after a build is often the slow one. If that does not help, start it in a terminal

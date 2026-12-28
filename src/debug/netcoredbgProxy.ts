@@ -27,21 +27,28 @@
 //    `Debugger.Break()` or an unhandled exception, is continued at once and never reaches VS Code.
 //  - when Stop or a restart brings no end within `STOP_TIMEOUT_MS`, the program and netcoredbg are ended
 //    here: netcoredbg waits for the program's end without a limit, and so does VS Code for netcoredbg.
+//  - logpoints and hit counts, which netcoredbg lacks (see `breakpoints/handledBreakpoints.ts`);
+//  - requests for values, answered here with readable collections and dates (see `values/readableValues.ts`).
 // Everything else is forwarded byte-for-byte; this is a pipe, not a protocol implementation.
 
 import { ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import * as vscode from "vscode";
 import { onAdapterProcessEnd } from "./adapterProcessEnd.js";
+import { HandledBreakpoints } from "./breakpoints/handledBreakpoints.js";
 import { childrenOf } from "./childProcesses.js";
 import { DapMessageParser, encodeDapMessage } from "./dapFraming.js";
+import { OwnRequests, type DapAnswer } from "./dapRequests.js";
 import { startFailureMessage } from "./netcoredbgPackage.js";
 import { CommReader, DapThread, nameThreads, readCommFromProc } from "./threadNames.js";
+import { ReadableValues } from "./values/readableValues.js";
 
 /** Silent, automatic attempts before the first Retry/Abort prompt. */
 const CONFIGURATION_DONE_AUTO_RETRIES = 5;
 const CONFIGURATION_DONE_RETRY_DELAY_MS = 400;
 /** How long netcoredbg may take to end the program and itself; usually it needs well under a second. */
 const STOP_TIMEOUT_MS = 3_000;
+
+const STEPS = new Set<string | undefined>(["next", "stepIn", "stepOut"]);
 
 export const SLOW_START_MESSAGE =
   "The program needed more than 5 seconds to start, and the debugger does not wait longer. Start it again, or set " +
@@ -59,7 +66,7 @@ export interface ExternalAttach {
 interface Request {
   seq: number;
   command?: string;
-  arguments?: { terminateDebuggee?: boolean };
+  arguments?: { terminateDebuggee?: boolean; requestId?: number };
 }
 
 interface RestartRequest {
@@ -85,11 +92,16 @@ export class NetcoredbgProxyAdapter implements vscode.DebugAdapter {
   /** `seq` of the `configurationDone` currently in flight to netcoredbg (the original, or the latest retry). */
   private configurationDonePendingSeq: number | undefined;
   private configurationDoneAttempts = 0;
-  /** `seq` of our own `disconnect` for a restart; VS Code did not send it and must not see the answer. */
-  private restartDisconnectSeq: number | undefined;
-
-  /** `seq` of our own `continue` requests, whose answers VS Code must not see either. */
-  private readonly continueSeqs = new Set<number>();
+  private readonly own = new OwnRequests((message) => this.write(message));
+  private readonly values = new ReadableValues(this.own.request);
+  /** VS Code's requests for values that have no answer yet, by `seq`. */
+  private readonly openValues = new Set<number>();
+  private readonly breakpoints = new HandledBreakpoints({
+    request: this.own.request,
+    evaluate: (args) => this.values.evaluate(args),
+    send: (message) => this.emitter.fire({ ...message, seq: ++this.highestSeq } as vscode.DebugProtocolMessage),
+    log: (text, category, { source, line }) => this.emitter.fire(this.outputEvent(text, { category, source, line })),
+  });
 
   /** The program this session started, once it is known. */
   private programPid: number | undefined;
@@ -172,14 +184,36 @@ export class NetcoredbgProxyAdapter implements vscode.DebugAdapter {
       this.restart(message as RestartRequest, this.onRestart);
       return;
     }
-    const outgoing = this.rewriteOutgoing(message);
+    const outgoing = this.breakpoints.outgoing(this.rewriteOutgoing(message));
     const { seq, command, arguments: args } = outgoing as Request;
+    if (command === "cancel" && this.openValues.has(args?.requestId as number)) {
+      this.answer(seq, command); // netcoredbg does not know that request; its answer is on the way.
+      return;
+    }
+    const value = this.values.answer(command, args);
+    if (value) {
+      this.openValues.add(seq);
+      void value.then((answer) => {
+        this.openValues.delete(seq);
+        this.answer(seq, command as string, answer);
+      });
+      return;
+    }
     this.foreignProgram ||= command === "attach" && !this.externalAttach;
     if (command === "terminate" || command === "disconnect") {
       this.openStops.set(seq, command);
       this.expectEnd(args?.terminateDebuggee !== false);
     }
-    this.child.stdin.write(encodeDapMessage(outgoing));
+    const ready = STEPS.has(command) ? this.breakpoints.stepReady : undefined;
+    if (ready) {
+      void ready.then(() => this.write(outgoing));
+    } else {
+      this.write(outgoing);
+    }
+  }
+
+  private write(message: object): void {
+    this.child.stdin.write(encodeDapMessage(message));
   }
 
   /** From now on netcoredbg has `STOP_TIMEOUT_MS` to end. */
@@ -209,13 +243,13 @@ export class NetcoredbgProxyAdapter implements vscode.DebugAdapter {
     }
   }
 
-  private answer(seq: number, command: string): void {
+  private answer(seq: number, command: string, answer: DapAnswer = { success: true }): void {
     this.emitter.fire({
+      ...answer,
       seq: ++this.highestSeq,
       type: "response",
       request_seq: seq,
       command,
-      success: true,
     } as vscode.DebugProtocolMessage);
   }
 
@@ -223,20 +257,13 @@ export class NetcoredbgProxyAdapter implements vscode.DebugAdapter {
     this.answer(request.seq, "restart");
     onRestart(request.arguments?.arguments);
     this.expectEnd(true);
-    // Above VS Code's numbers as well, or its own requests could get our answer.
-    this.restartDisconnectSeq = this.highestSeq = Math.max(this.highestSeq, request.seq) + 1_000;
-    this.child.stdin.write(
-      encodeDapMessage({
-        seq: this.restartDisconnectSeq,
-        type: "request",
-        command: "disconnect",
-        arguments: { terminateDebuggee: true },
-      } as vscode.DebugProtocolMessage),
-    );
+    this.breakpoints.end();
+    void this.own.request("disconnect", { terminateDebuggee: true });
   }
 
   dispose(): void {
     this.stopped = true;
+    this.own.end();
     if (this.child.exitCode === null && this.child.signalCode === null) {
       this.child.kill();
     }
@@ -252,7 +279,10 @@ export class NetcoredbgProxyAdapter implements vscode.DebugAdapter {
     for (const message of messages) {
       this.trackSeq(message);
       this.trackProgram(message);
-      const rewritten = this.rewrite(message);
+      if (this.own.take(message)) {
+        continue;
+      }
+      const rewritten = this.rewrite(this.breakpoints.incoming(message));
       // `undefined`: not for VS Code, e.g. a failing `configurationDone` response intercepted for a
       // retry (see `retryConfigurationDone`), which it must not see until that resolves.
       if (rewritten !== undefined) {
@@ -317,21 +347,14 @@ export class NetcoredbgProxyAdapter implements vscode.DebugAdapter {
 
     if (this.externalAttach?.withoutDebugging) {
       if (candidate.type === "event" && candidate.event === "stopped") {
-        this.continueProgram(candidate.body?.threadId);
-        return undefined;
-      }
-      if (candidate.type === "response" && this.continueSeqs.delete(candidate.request_seq as number)) {
+        void this.own.request("continue", { threadId: candidate.body?.threadId });
         return undefined;
       }
     }
 
-    if (candidate.type === "response" && this.onRestart) {
-      if (candidate.command === "initialize") {
-        return { ...candidate, body: { ...candidate.body, supportsRestartRequest: true } };
-      }
-      if (this.restartDisconnectSeq !== undefined && candidate.request_seq === this.restartDisconnectSeq) {
-        return undefined;
-      }
+    if (candidate.type === "response" && candidate.command === "initialize") {
+      const added = { supportsLogPoints: true, supportsHitConditionalBreakpoints: true, supportsEvaluateForHovers: true };
+      return { ...candidate, body: { ...candidate.body, ...added, ...(this.onRestart && { supportsRestartRequest: true }) } };
     }
 
     if (
@@ -414,21 +437,13 @@ export class NetcoredbgProxyAdapter implements vscode.DebugAdapter {
     }
   }
 
-  private continueProgram(threadId: unknown): void {
-    const seq = ++this.highestSeq;
-    this.continueSeqs.add(seq);
-    this.child.stdin.write(
-      encodeDapMessage({ seq, type: "request", command: "continue", arguments: { threadId } } as vscode.DebugProtocolMessage),
-    );
-  }
-
   /** A synthetic DAP `output` event for the Debug Console — see this file's header comment. */
-  private outputEvent(text: string): vscode.DebugProtocolMessage {
+  private outputEvent(text: string, details: object = {}): vscode.DebugProtocolMessage {
     return {
       seq: ++this.highestSeq,
       type: "event",
       event: "output",
-      body: { category: "console", output: text.endsWith("\n") ? text : `${text}\n` },
+      body: { category: "console", output: text.endsWith("\n") ? text : `${text}\n`, ...details },
     } as vscode.DebugProtocolMessage;
   }
 
@@ -497,6 +512,8 @@ export class NetcoredbgProxyAdapter implements vscode.DebugAdapter {
       this.programPid ??= body?.systemProcessId;
     } else if (event === "exited") {
       this.programEnded = true;
+    } else if (event === "stopped") {
+      this.values.reset();
     }
   }
 
@@ -512,6 +529,7 @@ export class NetcoredbgProxyAdapter implements vscode.DebugAdapter {
       return;
     }
     this.stopped = true;
+    this.own.end();
     this.openStops.forEach((command, seq) => this.answer(seq, command));
     this.emitter.fire({ seq: ++this.highestSeq, type: "event", event: "terminated" } as vscode.DebugProtocolMessage);
   }
