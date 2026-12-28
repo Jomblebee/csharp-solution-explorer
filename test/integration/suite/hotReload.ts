@@ -18,6 +18,11 @@ const PAGE = `<html><body><h1>{{Text.Value()}}</h1><script>
 const note = (what) => fetch("/note/" + encodeURIComponent(what));
 note("loaded in " + navigator.userAgent.split(" ").find((part) => part.includes("Chrome/")));
 for (const event of ["error", "unhandledrejection"]) addEventListener(event, (e) => note(event + " " + (e.message ?? e.reason)));
+setTimeout(async () => {
+  const scripts = [...document.scripts].map((one) => one.getAttribute("src")).filter(Boolean);
+  const loads = performance.getEntriesByType("resource").filter((one) => one.name.includes(".js")).map((one) => one.responseStatus + " after " + Math.round(one.responseEnd));
+  note("scripts " + scripts + "; answers " + loads + "; started " + Object.hasOwn(window, "_dotnet_watch_ws_injected") + "; crypto " + !!crypto.subtle + "; " + document.visibilityState);
+}, 3000);
 const Socket = WebSocket;
 WebSocket = class extends Socket {
   constructor(...args) {
@@ -77,7 +82,8 @@ async function waitForText(url: string, value: string, withPage: boolean): Promi
     });
   } catch (err) {
     const notes = await fetch(`${url}/notes`).then((answer) => answer.text(), String);
-    throw new Error(`${String(err)}\nThe program said: ${states.join(" | ")}\nThe page: ${notes}`, { cause: err });
+    const page = await fetch(`${url}/hello`, { headers: { accept: "text/html" } }).then((answer) => answer.text(), String);
+    throw new Error(`${String(err)}\nThe program said: ${states.join(" | ")}\nThe page: ${notes}\nIts end: ${page.slice(-120)}`, { cause: err });
   }
 }
 
