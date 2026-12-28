@@ -1,5 +1,4 @@
 import * as assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { writeFileSync } from "../../shared/lockedFiles";
@@ -13,39 +12,39 @@ const text = (value: string, implementing = ""): string =>
 
 /**
  * The page tells the server what it shows, since the tests cannot look into the browser. It does so once it is
- * connected to `dotnet watch`: a change before that does not reach it.
+ * connected to `dotnet watch`: a change before that does not reach it. A Razor page, because `dotnet watch` 11
+ * leaves other HTML alone.
  */
-const PAGE = `<html><body><h1>{{Text.Value()}}</h1><script>
+const PAGE = `@page "/hello"
+<html><body><h1>@Text.Value()</h1><script>
 const note = (what) => fetch("/note/" + encodeURIComponent(what));
-note("loaded in " + navigator.userAgent.split(" ").find((part) => part.includes("Chrome/")));
+addEventListener("load", () => note("loaded with " + [...document.scripts].map((one) => one.src).filter(Boolean)));
 for (const event of ["error", "unhandledrejection"]) addEventListener(event, (e) => note(event + " " + (e.message ?? e.reason)));
-setTimeout(async () => {
-  const scripts = [...document.scripts].map((one) => one.getAttribute("src")).filter(Boolean);
-  const loads = performance.getEntriesByType("resource").filter((one) => one.name.includes(".js")).map((one) => one.responseStatus + " after " + Math.round(one.responseEnd));
-  note("scripts " + scripts + "; answers " + loads + "; started " + Object.hasOwn(window, "_dotnet_watch_ws_injected") + "; crypto " + !!crypto.subtle + "; " + document.visibilityState);
-}, 3000);
 const Socket = WebSocket;
 WebSocket = class extends Socket {
   constructor(...args) {
     super(...args);
     note("connecting to " + args[0]);
     this.addEventListener("open", () => fetch("/show/" + document.querySelector("h1").textContent));
-    for (const event of ["error", "close"]) this.addEventListener(event, (e) => note(event + " " + (e.code ?? "")));
+    this.addEventListener("close", (e) => note("disconnected " + e.code));
   }
 };
-</script></body></html>`;
+</script></body></html>
+`;
 
 function writeWebProject(name: string, port: number, launchBrowser: boolean): string {
   return writeProject(
     {
       [`${name}/${name}.csproj`]: project("Microsoft.NET.Sdk.Web", ""),
-      [`${name}/Program.cs`]: `var app = WebApplication.CreateBuilder(args).Build();
+      [`${name}/Pages/Hello.cshtml`]: PAGE,
+      [`${name}/Program.cs`]: `var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddRazorPages();
+var app = builder.Build();
 var shown = "";
-app.MapGet("/hello", () => Results.Content($$"""
-${PAGE}
-""", "text/html"));
-app.MapGet("/show/{what}", (string what) => shown = what);
 var notes = new System.Collections.Concurrent.ConcurrentQueue<string>();
+app.MapStaticAssets();
+app.MapRazorPages();
+app.MapGet("/show/{what}", (string what) => shown = what);
 app.MapGet("/note/{what}", (string what) => notes.Enqueue($"{DateTime.Now:mm:ss.fff} {what}"));
 app.MapGet("/notes", () => string.Join("; ", notes));
 app.MapGet("/state", () => $"{Environment.ProcessId} {Text.Value()} {shown}");
@@ -83,8 +82,7 @@ async function waitForText(url: string, value: string, withPage: boolean): Promi
     });
   } catch (err) {
     const notes = await fetch(`${url}/notes`).then((answer) => answer.text(), String);
-    const page = await fetch(`${url}/hello`, { headers: { accept: "text/html" } }).then((answer) => answer.text(), String);
-    throw new Error(`${String(err)}\nThe program said: ${states.join(" | ")}\nThe page: ${notes}\nIts end: ${page.slice(-120)}`, { cause: err });
+    throw new Error(`${String(err)}\nThe program said: ${states.join(" | ")}\nThe page: ${notes}`, { cause: err });
   }
 }
 
@@ -104,20 +102,6 @@ async function waitForEnd(name: string, url: string, pids: number[]): Promise<vo
 async function cleanUp(name: string): Promise<void> {
   await vscode.commands.executeCommand("csharpSolutionExplorer.internal.setStartupProject", undefined);
   terminals(name).forEach((terminal) => terminal.dispose());
-}
-
-/** What `dotnet watch` says about its start when asked for every detail. */
-async function watchLog(projectPath: string): Promise<string> {
-  const env = { ...process.env, DOTNET_CLI_CONTEXT_VERBOSE: "true", DOTNET_WATCH_BROWSER_PATH: "true" };
-  const watch = spawn("dotnet", ["watch", "--non-interactive", "--project", projectPath, "run"], { env });
-  let output = "";
-  for (const stream of [watch.stdout, watch.stderr]) {
-    stream.on("data", (chunk: Buffer) => (output += chunk.toString()));
-  }
-  await new Promise((resolve) => setTimeout(resolve, 25_000));
-  watch.kill();
-  const variables = Object.keys(process.env).filter((one) => /^(DOTNET|ASPNET|MSBUILD)/i.test(one));
-  return `Variables: ${variables.map((one) => `${one}=${process.env[one]}`).join(" ")}\n${output.slice(0, 12_000)}`;
 }
 
 browserTest("Hot Reload changes the running program and the open page; closing the browser ends both", [], async () => {
@@ -148,9 +132,6 @@ browserTest("Hot Reload changes the running program and the open page; closing t
     const watch = await terminals(name)[0].processId;
     await windows("closePages");
     await waitForEnd(name, url, [watch!, restarted]);
-  } catch (err) {
-    await cleanUp(name);
-    throw new Error(`${String(err)}\n${await watchLog(projectPath)}`, { cause: err });
   } finally {
     await cleanUp(name);
   }

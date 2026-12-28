@@ -111,7 +111,8 @@ configuration.
 - **Stop** it with Ctrl+C in its terminal or by closing the terminal *Hot Reload: …*, which also shows
   what `dotnet watch` does. Starting it again while it runs shows that terminal and offers **Restart** and **Stop**.
 - **Web projects** open the [browser](browser.md) as with Ctrl+F5, when the profile has `launchBrowser`; closing
-  it ends the program. The page updates itself.
+  it ends the program. The page updates itself. With the .NET 11 SDK `dotnet watch` does that for Blazor, MVC
+  and Razor Pages only; other pages, such as HTML from a minimal API, you reload yourself.
 - **Release** builds are optimized, and an optimized program cannot be changed; the extension then offers
   Debug for this run.
 - **In a dev container or other remote window** the page hears about changes on a second port, which the
