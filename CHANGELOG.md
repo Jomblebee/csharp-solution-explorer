@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Breakpoints on the first lines were skipped** when F5 starts the program in a terminal, which is the
+  default, because the debugger attached only after the start. The program now waits for it before its
+  first line. A program that crashes right there stops at the exception, instead of
+  `Timed out waiting for the program to start in the external terminal`.
+
 ## [0.21.2] - 2026-12-28
 
 ### Fixed

@@ -34,6 +34,16 @@ describe("buildPosixWrapperScript", () => {
     assert.equal(lines[1], "trap 'rm -rf '\\''/tmp/cse-attach-abc'\\''' EXIT");
   });
 
+  it("puts the start-up hook in front of those of the launch profile and the shell", () => {
+    const script = buildPosixWrapperScript(req({ startupHook: "/ext it's/hook.dll", env: { DOTNET_STARTUP_HOOKS: "/own.dll" } }));
+    const line = `export DOTNET_STARTUP_HOOKS='/ext it'\\''s/hook.dll'"\${DOTNET_STARTUP_HOOKS:+:$DOTNET_STARTUP_HOOKS}"\n`;
+    assert.ok(script.includes(line));
+    // After the profile's variables, which it extends, and before the program starts.
+    assert.ok(script.indexOf("='/own.dll'") < script.indexOf(line));
+    assert.ok(script.indexOf(line) < script.indexOf("'dotnet'"));
+    assert.ok(!buildPosixWrapperScript(req()).includes("DOTNET_STARTUP_HOOKS"));
+  });
+
   it("drops env entries whose name isn't a valid shell identifier", () => {
     const script = buildPosixWrapperScript(
       req({ env: { "A; touch pwned": "x", GOOD_NAME: "kept" } }),
@@ -98,6 +108,15 @@ describe("buildWindowsWrapperScript", () => {
         "  Remove-Item -LiteralPath '/tmp/cse-attach-abc' -Recurse -Force -ErrorAction SilentlyContinue\r\n}",
       ),
     );
+  });
+
+  it("puts the start-up hook in front of those of the launch profile and the shell", () => {
+    const script = buildWindowsWrapperScript(req({ startupHook: "C:\\it's\\hook.dll", env: { DOTNET_STARTUP_HOOKS: "C:\\own.dll" } }));
+    const line = `$env:DOTNET_STARTUP_HOOKS = 'C:\\it''s\\hook.dll' + $(if ($env:DOTNET_STARTUP_HOOKS) { ";$env:DOTNET_STARTUP_HOOKS" })\r\n`;
+    assert.ok(script.includes(line));
+    assert.ok(script.indexOf("= 'C:\\own.dll'") < script.indexOf(line));
+    assert.ok(script.indexOf(line) < script.indexOf("Start-Process"));
+    assert.ok(!buildWindowsWrapperScript(req()).includes("DOTNET_STARTUP_HOOKS"));
   });
 
   it("drops env entries whose name isn't a valid PowerShell variable name", () => {

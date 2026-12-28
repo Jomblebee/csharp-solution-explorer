@@ -2628,6 +2628,7 @@
     "release:prepare": "node --import tsx scripts/release/prepare.ts",
     "deps:check": "node --import tsx scripts/deps/update.ts check",
     "deps:apply": "node --import tsx scripts/deps/update.ts apply",
+    "startup-hook": "dotnet build src/debug/startupHook -o resources/startupHook",
     "bench:error-list": "node --import tsx scripts/errorList/benchmark.ts",
     "sample:error-list-stress": "node --import tsx scripts/errorList/generateStressSolution.ts",
     "bench:extension": "node --import tsx test/perf/runPerf.ts"

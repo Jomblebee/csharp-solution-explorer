@@ -22,6 +22,7 @@ import { getStartupProjectFsPath } from "../../solutionExplorer/launchProfiles/l
 import { getBuildConfiguration } from "../../solutionExplorer/buildConfiguration/buildConfigurationState.js";
 import { spawnForAttach, TerminalHost } from "./attachTerminal.js";
 import { releaseDebugTerminal } from "./integratedTerminal.js";
+import { usableStartupHook } from "./startupHook.js";
 import { buildExternalAttachConfig, buildLaunchConfig, DEBUG_TYPE } from "../debugConfig.js";
 import { CONFIG_SECTION } from "../debugSettings.js";
 import { usableTerminalHost } from "../f5Policy.js";
@@ -37,6 +38,8 @@ export async function startDebuggingInExternalTerminal(
   state: DebuggerStateStore,
   output: vscode.OutputChannel,
   browser: BrowserCoordinator,
+  /** Path of our .NET start-up hook, which holds the program until the debugger is attached. */
+  startupHook: string,
   wantedHost: TerminalHost = "external",
   withoutDebugging = false,
   /** For a restart: the session's own project, whatever the startup project is by now. */
@@ -47,7 +50,7 @@ export async function startDebuggingInExternalTerminal(
     return;
   }
   const host = usableTerminalHost(wantedHost, isRemoteWindow());
-  if (!(await start(project, state, output, browser, host, withoutDebugging))) {
+  if (!(await start(project, state, output, browser, startupHook, host, withoutDebugging))) {
     browser.restartFailed(project.uri.fsPath);
   }
 }
@@ -58,6 +61,7 @@ async function start(
   state: DebuggerStateStore,
   output: vscode.OutputChannel,
   browser: BrowserCoordinator,
+  startupHook: string,
   host: TerminalHost,
   withoutDebugging: boolean,
 ): Promise<boolean> {
@@ -186,6 +190,8 @@ async function start(
       program: launch.program,
       args: launch.args,
       env: launch.env,
+      // Ctrl+F5 stops nowhere, so it need not wait for the debugger either.
+      startupHook: withoutDebugging ? undefined : await usableStartupHook(startupHook, launch.program),
       host,
       terminalName,
     });

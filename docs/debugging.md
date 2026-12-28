@@ -55,10 +55,12 @@ not `never`. This still applies even when the workspace has its own `launch.json
   anything that depends on a real terminal. This command builds the project, spawns it in a real OS
   terminal instead (the same mechanism as Ctrl+F5), and attaches the debugger to that process.
   `csharpSolutionExplorer.debug.f5Console` routes plain F5 through the same flow instead of only
-  offering it as a separate command. Since attaching happens once the process has already started,
-  a breakpoint on the very first line of `Main()` can be missed —
-  `csharpSolutionExplorer.debug.externalTerminalAttachDelayMs` biases (does not guarantee) catching
-  it by delaying the program's start.
+  offering it as a separate command. The program waits before its first line until the debugger is
+  attached, so breakpoints and exceptions there are caught. A small .NET start-up hook of the
+  extension does that (`DOTNET_STARTUP_HOOKS`, source in `src/debug/startupHook/`); your own hooks
+  still run, and programs yours starts do not wait. Without a debugger after 30 seconds, the program
+  just runs. In a program that switches start-up hooks off (`StartupHookSupport`), the first lines can
+  still be over before the debugger is there.
 - **Set as Default Debugger** writes a `launch.json` pinning this debugger first — useful when
   another C# debug extension is installed and F5 is therefore not taken over.
 - **Readable thread names** in the call stack: recovered from `/proc/<tid>/comm` on Linux; macOS and
