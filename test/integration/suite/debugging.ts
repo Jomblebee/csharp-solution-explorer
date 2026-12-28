@@ -294,3 +294,95 @@ for (const f5Console of ["internalConsole", "integratedTerminal"]) {
     }
   });
 }
+
+/**
+ * Debugs a program that never ends, stops it while netcoredbg is frozen, and checks that nothing is
+ * left; only a program that was already running (`attach`) has to go on.
+ */
+async function stopWithFrozenDebugger({ noDebug = false, crash = false, attach = false, restart = false }): Promise<void> {
+  const dir = path.join(process.env.CSE_IT_WORKSPACE ?? "", "src", "ItEndless");
+  const pidFile = path.join(dir, "pid.txt");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(path.join(dir, "ItEndless.csproj"), readFileSync(writeConsoleProject(), "utf8"));
+  writeFileSync(
+    path.join(dir, "Program.cs"),
+    "System.IO.File.WriteAllText(args[0], System.Environment.ProcessId.ToString());\nSystem.Threading.Thread.Sleep(-1);\n",
+  );
+  writeFileSync(pidFile, "");
+  let ended = false;
+  const listener = vscode.debug.onDidTerminateDebugSession(() => {
+    ended = true;
+  });
+  let program: number | undefined;
+  let adapter: number | undefined;
+  try {
+    const folder = vscode.workspace.workspaceFolders?.[0];
+    const config = { type: "csharp-netcoredbg", name: "Integration: ItEndless" };
+    const before = await childrenOf(process.pid);
+    if (attach) {
+      spawn("dotnet", [path.join(dir, "bin", "Debug", "net10.0", "ItEndless.dll"), pidFile], { stdio: "ignore" });
+    } else {
+      const launch = { ...config, request: "launch", project: path.join(dir, "ItEndless.csproj"), args: [pidFile] };
+      assert.ok(await vscode.debug.startDebugging(folder, launch, { noDebug }), "the debug session did not start");
+    }
+    const pid = await waitFor("the program to run", 120_000, () => Number(readFileSync(pidFile, "utf8")) || undefined);
+    program = pid;
+    if (attach) {
+      assert.ok(await vscode.debug.startDebugging(folder, { ...config, request: "attach", processId: pid }), "the debug session did not start");
+      await new Promise((resolve) => setTimeout(resolve, 2_000));
+    }
+    adapter = await waitFor("netcoredbg", 10_000, async () => {
+      for (const child of await childrenOf(process.pid)) {
+        if (attach ? child !== pid && !before.includes(child) : (await childrenOf(child)).includes(pid)) {
+          return child;
+        }
+      }
+      return undefined;
+    });
+    process.kill(adapter, "SIGSTOP");
+    if (restart) {
+      writeFileSync(pidFile, "");
+      await vscode.commands.executeCommand("workbench.action.debug.restart");
+      const next = await waitFor("the program to run again", 60_000, () => Number(readFileSync(pidFile, "utf8")) || undefined);
+      assert.ok(!isRunning(pid), "the first program still runs");
+      program = next;
+      ended = false;
+      await vscode.debug.stopDebugging();
+      await waitFor("the second debug session to end", 15_000, () => (ended ? true : undefined));
+      return;
+    }
+    let answered = false;
+    void vscode.debug.stopDebugging().then(() => {
+      answered = true;
+    });
+    if (crash) {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      process.kill(adapter, "SIGKILL");
+    }
+    await waitFor("the debug session to end", 15_000, () => (ended ? true : undefined));
+    if (attach) {
+      await new Promise((resolve) => setTimeout(resolve, 4_000));
+      assert.ok(isRunning(pid), "a program that was already running was ended");
+    } else {
+      await waitFor("the program to end", 5_000, () => (isRunning(pid) ? undefined : true));
+    }
+    await waitFor("stopDebugging to return", 5_000, () => (answered ? true : undefined));
+  } finally {
+    listener.dispose();
+    for (const pid of [program, adapter]) {
+      if (pid !== undefined && isRunning(pid)) {
+        process.kill(pid, "SIGKILL");
+      }
+    }
+    await waitFor("the clean-up", 10_000, () => (ended ? true : undefined)).catch(() => undefined);
+  }
+}
+
+// Windows cannot freeze a process with a signal.
+if (process.platform !== "win32") {
+  test("Stop ends a program under the debugger although netcoredbg hangs", 200_000, () => stopWithFrozenDebugger({}));
+  test("Stop ends a program started with Ctrl+F5 although netcoredbg hangs", 200_000, () => stopWithFrozenDebugger({ noDebug: true }));
+  test("Stop ends the program when netcoredbg crashes meanwhile", 200_000, () => stopWithFrozenDebugger({ crash: true }));
+  test("Restart starts the program again although netcoredbg hangs", 200_000, () => stopWithFrozenDebugger({ restart: true }));
+  test("Stop never ends a program that was only attached to when netcoredbg hangs", 200_000, () => stopWithFrozenDebugger({ attach: true }));
+}

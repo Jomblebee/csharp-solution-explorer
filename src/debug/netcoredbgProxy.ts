@@ -25,6 +25,8 @@
 //    (see `startFailed`).
 //  - for Ctrl+F5 (`externalAttach.withoutDebugging`), whatever still stops the program, such as
 //    `Debugger.Break()` or an unhandled exception, is continued at once and never reaches VS Code.
+//  - when Stop or a restart brings no end within `STOP_TIMEOUT_MS`, the program and netcoredbg are ended
+//    here: netcoredbg waits for the program's end without a limit, and so does VS Code for netcoredbg.
 // Everything else is forwarded byte-for-byte; this is a pipe, not a protocol implementation.
 
 import { ChildProcessWithoutNullStreams, spawn } from "node:child_process";
@@ -38,6 +40,8 @@ import { CommReader, DapThread, nameThreads, readCommFromProc } from "./threadNa
 /** Silent, automatic attempts before the first Retry/Abort prompt. */
 const CONFIGURATION_DONE_AUTO_RETRIES = 5;
 const CONFIGURATION_DONE_RETRY_DELAY_MS = 400;
+/** How long netcoredbg may take to end the program and itself; usually it needs well under a second. */
+const STOP_TIMEOUT_MS = 3_000;
 
 export const SLOW_START_MESSAGE =
   "The program needed more than 5 seconds to start, and the debugger does not wait longer. Start it again, or set " +
@@ -50,6 +54,12 @@ export interface ExternalAttach {
   withoutDebugging?: boolean;
   /** Status lines from before this adapter existed, replayed into the Debug Console once it does. */
   preSessionLog?: string[];
+}
+
+interface Request {
+  seq: number;
+  command?: string;
+  arguments?: { terminateDebuggee?: boolean };
 }
 
 interface RestartRequest {
@@ -81,6 +91,17 @@ export class NetcoredbgProxyAdapter implements vscode.DebugAdapter {
   /** `seq` of our own `continue` requests, whose answers VS Code must not see either. */
   private readonly continueSeqs = new Set<number>();
 
+  /** The program this session started, once it is known. */
+  private programPid: number | undefined;
+  private programEnded = false;
+  /** VS Code's `terminate` and `disconnect` requests that have no answer yet, by `seq`. */
+  private readonly openStops = new Map<number, string>();
+  private stopTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Whether the program has to end with this session: not when VS Code only disconnects from it. */
+  private endsProgram = false;
+  /** Attached to a program someone else started, which must never be ended here. */
+  private foreignProgram = false;
+
   readonly onDidSendMessage = this.emitter.event;
 
   constructor(
@@ -94,7 +115,10 @@ export class NetcoredbgProxyAdapter implements vscode.DebugAdapter {
     private readonly onSlowStart: (() => void) | undefined = undefined,
     private readonly readComm: CommReader = readCommFromProc,
   ) {
+    this.programPid = externalAttach?.processId;
     this.child = spawn(command, args, { stdio: "pipe" });
+    // A request may still be on its way when netcoredbg ends; its end is handled below.
+    this.child.stdin.on("error", () => {});
     this.child.stdout.on("data", (chunk: Buffer) => this.receive(chunk));
     this.child.stderr.on("data", (chunk: Buffer) => {
       const text = chunk.toString("utf8");
@@ -111,6 +135,10 @@ export class NetcoredbgProxyAdapter implements vscode.DebugAdapter {
     onAdapterProcessEnd(this.child, (code, signal) => {
       this.output.appendLine(`Debug adapter exited (code ${code ?? "none"}, signal ${signal ?? "none"}).`);
       this.reportStartFailure(this.startError);
+      clearTimeout(this.stopTimer);
+      if (this.endsProgram && this.programPid !== undefined) {
+        this.killProgram(this.programPid);
+      }
       // VS Code cannot see the process die behind an inline adapter, so the session has to be ended
       // explicitly — otherwise the debug toolbar hangs around forever.
       this.terminate();
@@ -133,24 +161,68 @@ export class NetcoredbgProxyAdapter implements vscode.DebugAdapter {
 
   handleMessage(message: vscode.DebugProtocolMessage): void {
     if (this.stopped) {
+      // netcoredbg is gone or no longer asked; without an answer VS Code would wait for its time limit.
+      const { seq, command } = message as Request;
+      if (command === "terminate" || command === "disconnect") {
+        this.answer(seq, command);
+      }
       return;
     }
     if (this.onRestart && (message as { command?: string }).command === "restart") {
       this.restart(message as RestartRequest, this.onRestart);
       return;
     }
-    this.child.stdin.write(encodeDapMessage(this.rewriteOutgoing(message)));
+    const outgoing = this.rewriteOutgoing(message);
+    const { seq, command, arguments: args } = outgoing as Request;
+    this.foreignProgram ||= command === "attach" && !this.externalAttach;
+    if (command === "terminate" || command === "disconnect") {
+      this.openStops.set(seq, command);
+      this.expectEnd(args?.terminateDebuggee !== false);
+    }
+    this.child.stdin.write(encodeDapMessage(outgoing));
   }
 
-  private restart(request: RestartRequest, onRestart: (config?: vscode.DebugConfiguration) => void): void {
+  /** From now on netcoredbg has `STOP_TIMEOUT_MS` to end. */
+  private expectEnd(endsProgram: boolean): void {
+    this.endsProgram ||= endsProgram && !this.foreignProgram;
+    this.stopTimer ??= setTimeout(() => void this.forceEnd(), STOP_TIMEOUT_MS);
+  }
+
+  private async forceEnd(): Promise<void> {
+    this.output.appendLine(`The debugger did not end within ${STOP_TIMEOUT_MS / 1_000} seconds; ending it and the program.`);
+    if (this.endsProgram) {
+      // Without a process id the program is still starting; then netcoredbg is its parent.
+      const programs = this.programPid !== undefined ? [this.programPid] : this.child.pid !== undefined ? await childrenOf(this.child.pid) : [];
+      programs.forEach((pid) => this.killProgram(pid));
+    }
+    this.child.kill("SIGKILL");
+  }
+
+  private killProgram(pid: number): void {
+    if (this.programEnded) {
+      return;
+    }
+    try {
+      process.kill(pid, "SIGKILL");
+    } catch {
+      // It has ended by itself.
+    }
+  }
+
+  private answer(seq: number, command: string): void {
     this.emitter.fire({
       seq: ++this.highestSeq,
       type: "response",
-      request_seq: request.seq,
-      command: "restart",
+      request_seq: seq,
+      command,
       success: true,
     } as vscode.DebugProtocolMessage);
+  }
+
+  private restart(request: RestartRequest, onRestart: (config?: vscode.DebugConfiguration) => void): void {
+    this.answer(request.seq, "restart");
     onRestart(request.arguments?.arguments);
+    this.expectEnd(true);
     // Above VS Code's numbers as well, or its own requests could get our answer.
     this.restartDisconnectSeq = this.highestSeq = Math.max(this.highestSeq, request.seq) + 1_000;
     this.child.stdin.write(
@@ -179,6 +251,7 @@ export class NetcoredbgProxyAdapter implements vscode.DebugAdapter {
     }
     for (const message of messages) {
       this.trackSeq(message);
+      this.trackProgram(message);
       const rewritten = this.rewrite(message);
       // `undefined`: not for VS Code, e.g. a failing `configurationDone` response intercepted for a
       // retry (see `retryConfigurationDone`), which it must not see until that resolves.
@@ -411,6 +484,22 @@ export class NetcoredbgProxyAdapter implements vscode.DebugAdapter {
     }
   }
 
+  private trackProgram(message: unknown): void {
+    const { type, event, request_seq, body } = message as {
+      type?: string;
+      event?: string;
+      request_seq?: number;
+      body?: { systemProcessId?: number };
+    };
+    if (type === "response" && request_seq !== undefined) {
+      this.openStops.delete(request_seq);
+    } else if (event === "process") {
+      this.programPid ??= body?.systemProcessId;
+    } else if (event === "exited") {
+      this.programEnded = true;
+    }
+  }
+
   /** Without this the session just ends, with the loader's reason only in the output channel. */
   private reportStartFailure(reason: string): void {
     if (!this.stopped && !this.answered) {
@@ -423,6 +512,7 @@ export class NetcoredbgProxyAdapter implements vscode.DebugAdapter {
       return;
     }
     this.stopped = true;
+    this.openStops.forEach((command, seq) => this.answer(seq, command));
     this.emitter.fire({ seq: ++this.highestSeq, type: "event", event: "terminated" } as vscode.DebugProtocolMessage);
   }
 }
