@@ -17,6 +17,8 @@ export interface AttachSpawnRequest {
    * never vanishes — there the pause would only keep the terminal occupied and block its reuse.
    */
   pauseOnExit: boolean;
+  /** Our start-up hook (`../startupHook/`), which holds the program until the debugger is attached. */
+  startupHook?: string;
 }
 
 /** POSIX-shell single-quote escaping (mirrors externalTerminal.ts's shQuote). */
@@ -65,6 +67,10 @@ export function buildPosixWrapperScript(req: AttachSpawnRequest): string {
   const lines: string[] = ["#!/bin/bash", `trap ${posixQuote(cleanupCommand)} EXIT`, `cd ${posixQuote(req.cwd)}`];
   for (const [key, value] of validEnvEntries(req.env)) {
     lines.push(`export ${key}=${posixQuote(value)}`);
+  }
+  if (req.startupHook) {
+    // In front, where it takes itself out again; hooks of the user or the launch profile stay behind it.
+    lines.push(`export DOTNET_STARTUP_HOOKS=${posixQuote(req.startupHook)}"\${DOTNET_STARTUP_HOOKS:+:$DOTNET_STARTUP_HOOKS}"`);
   }
   const argv = ["dotnet", "exec", req.program, ...req.args].map(posixQuote).join(" ");
   lines.push(
@@ -154,6 +160,10 @@ export function buildWindowsWrapperScript(req: AttachSpawnRequest): string {
   const body: string[] = [`Set-Location -LiteralPath ${psQuote(req.cwd)}`];
   for (const [key, value] of validEnvEntries(req.env)) {
     body.push(`$env:${key} = ${psQuote(value)}`);
+  }
+  if (req.startupHook) {
+    // See the POSIX script.
+    body.push(`$env:DOTNET_STARTUP_HOOKS = ${psQuote(req.startupHook)} + $(if ($env:DOTNET_STARTUP_HOOKS) { ";$env:DOTNET_STARTUP_HOOKS" })`);
   }
   const argv = ["exec", req.program, ...req.args];
   const argList = argv.map((arg) => psQuote(winArgQuote(arg))).join(", ");

@@ -21,6 +21,7 @@ export function activateDebugger(context: vscode.ExtensionContext): void {
   // itself — `startDebugging` below never calls it when `enabled` is false.
   const state = new DebuggerStateStore();
   const output = vscode.window.createOutputChannel("C# Debugger");
+  const startupHook = context.asAbsolutePath("resources/startupHook/CSharpSolutionExplorer.StartupHook.dll");
   const browser = new BrowserCoordinator(context, output, DEBUG_TYPE);
   context.subscriptions.push(
     state,
@@ -37,7 +38,7 @@ export function activateDebugger(context: vscode.ExtensionContext): void {
   registerF5Ownership(context, {
     debuggerEnabled: enabled,
     startInTerminal: (host, withoutDebugging) =>
-      startDebuggingInExternalTerminal(state, output, browser, host, withoutDebugging),
+      startDebuggingInExternalTerminal(state, output, browser, startupHook, host, withoutDebugging),
   });
   if (!enabled) {
     return;
@@ -48,7 +49,7 @@ export function activateDebugger(context: vscode.ExtensionContext): void {
   const startAgain = async (session: vscode.DebugSession, config: vscode.DebugConfiguration, slowStart: boolean): Promise<void> => {
     const { terminalHost, withoutDebugging, noDebug, project, targetFramework } = session.configuration;
     if (config.restartWith === undefined) {
-      await startDebuggingInExternalTerminal(state, output, browser, terminalHost as TerminalHost, withoutDebugging === true, project as string);
+      await startDebuggingInExternalTerminal(state, output, browser, startupHook, terminalHost as TerminalHost, withoutDebugging === true, project as string);
       return;
     }
     const again = unpackConfig(config.restartWith as string) as vscode.DebugConfiguration;
@@ -91,7 +92,7 @@ export function activateDebugger(context: vscode.ExtensionContext): void {
     ),
     vscode.commands.registerCommand("csharpSolutionExplorer.debug.setAsDefault", () => setAsDefaultDebugger()),
     vscode.commands.registerCommand("csharpSolutionExplorer.debug.startInExternalTerminal", () =>
-      startDebuggingInExternalTerminal(state, output, browser),
+      startDebuggingInExternalTerminal(state, output, browser, startupHook),
     ),
     vscode.commands.registerCommand("csharpSolutionExplorer.debug.showLogs", () => output.show(true)),
     vscode.commands.registerCommand("csharpSolutionExplorer.debug.clearCache", async () => {

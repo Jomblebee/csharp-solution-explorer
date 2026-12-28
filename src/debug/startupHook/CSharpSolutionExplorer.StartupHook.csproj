@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Built by hand after a change, with `npm run startup-hook`, and committed as
+    resources/startupHook/CSharpSolutionExplorer.StartupHook.dll. An integration test compares the two.
+  -->
+  <PropertyGroup>
+    <!-- .NET Core 3.1 and everything after it loads this. -->
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <Configuration>Release</Configuration>
+    <!-- Nothing that differs between two SDKs, commits or folders may end up in the file. -->
+    <Deterministic>true</Deterministic>
+    <DebugType>none</DebugType>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+  </PropertyGroup>
+</Project>

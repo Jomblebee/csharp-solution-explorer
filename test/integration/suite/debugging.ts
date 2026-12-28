@@ -1,11 +1,14 @@
 import * as assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { execFile, spawn } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import * as path from "node:path";
+import { promisify } from "node:util";
 import * as vscode from "vscode";
 import { childrenOf } from "../../../src/debug/childProcesses";
+import { EXTENSION_ID } from "./activation";
 import { outputChannelText, test, waitFor } from "./harness";
-import { writeFileSync } from "../../shared/lockedFiles";
+import { rmSync, writeFileSync } from "../../shared/lockedFiles";
 
 const MARKER = "integration-run-ok";
 
@@ -252,6 +255,111 @@ test("Ctrl+F5 runs past breakpoints, Debugger.Break() and an unhandled exception
     await config.update("f5Console", undefined, vscode.ConfigurationTarget.Workspace);
     await vscode.commands.executeCommand("csharpSolutionExplorer.internal.setStartupProject", undefined);
   }
+});
+
+/** Two lines, and a start-up hook of its own that the launch profile asks for. */
+const FIRST_LINE_PROGRAM = (marker: string): string => `System.IO.File.AppendAllText(@"${marker}", "first line;");
+throw new System.InvalidOperationException("at once");
+
+internal class StartupHook
+{
+    public static void Initialize() =>
+        System.IO.File.AppendAllText(@"${marker}", System.Environment.GetEnvironmentVariable("DOTNET_STARTUP_HOOKS") + ";");
+}
+`;
+
+test("F5 in a terminal stops at a breakpoint on the first line and at an exception right after it", 180_000, async () => {
+  const dir = path.join(process.env.CSE_IT_WORKSPACE ?? "", "src", "ItFirstLine");
+  const [project, source, marker] = ["ItFirstLine.csproj", "Program.cs", "marker.txt"].map((name) => path.join(dir, name));
+  const program = path.join(dir, "bin", "Debug", "net10.0", "ItFirstLine.dll");
+  mkdirSync(path.join(dir, "Properties"), { recursive: true });
+  writeFileSync(project, readFileSync(writeConsoleProject(), "utf8"));
+  writeFileSync(source, FIRST_LINE_PROGRAM(marker));
+  writeFileSync(
+    path.join(dir, "Properties", "launchSettings.json"),
+    JSON.stringify({ profiles: { ItFirstLine: { commandName: "Project", environmentVariables: { DOTNET_STARTUP_HOOKS: program } } } }),
+  );
+  const breakpoint = new vscode.SourceBreakpoint(new vscode.Location(vscode.Uri.file(source), new vscode.Position(0, 0)));
+  const stops: { reason: string; threadId: number }[] = [];
+  let session: vscode.DebugSession | undefined;
+  let ended = false;
+  const disposables = [
+    vscode.debug.registerDebugAdapterTrackerFactory("csharp-netcoredbg", {
+      createDebugAdapterTracker: (started) => {
+        session = started;
+        return {
+          onDidSendMessage: (message: { event?: string; body?: { reason: string; threadId: number } }) =>
+            void (message.event === "stopped" && message.body && stops.push(message.body)),
+        };
+      },
+    }),
+    vscode.debug.onDidTerminateDebugSession(() => (ended = true)),
+  ];
+  const stoppedAt = async (count: number): Promise<{ reason: string; line?: number }> => {
+    const { reason, threadId } = await waitFor(`stop ${count}`, 90_000, () => {
+      assert.ok(!ended, `the session ended after ${stops.length} stops`);
+      return stops[count - 1];
+    });
+    const stack = (await session?.customRequest("stackTrace", { threadId })) as { stackFrames: { line: number }[] } | undefined;
+    return { reason, line: stack?.stackFrames[0].line };
+  };
+  const config = vscode.workspace.getConfiguration("csharpSolutionExplorer.debug");
+  try {
+    vscode.debug.addBreakpoints([breakpoint]);
+    // The external terminal, the default, goes the same way but would open a window on the desktop.
+    await config.update("f5Console", "integratedTerminal", vscode.ConfigurationTarget.Workspace);
+    await vscode.commands.executeCommand("csharpSolutionExplorer.internal.setStartupProject", project);
+    await vscode.commands.executeCommand("csharpSolutionExplorer.debug.start");
+    assert.deepEqual(await stoppedAt(1), { reason: "breakpoint", line: 1 });
+    // The profile's own hook ran, and saw nothing of ours; neither would a program started from here.
+    assert.equal(readFileSync(marker, "utf8"), `${program};`);
+    await session?.customRequest("continue", { threadId: stops[0].threadId });
+    assert.deepEqual(await stoppedAt(2), { reason: "exception", line: 2 });
+  } finally {
+    vscode.debug.removeBreakpoints([breakpoint]);
+    await vscode.debug.stopDebugging();
+    await waitFor("the clean-up", 10_000, () => (ended ? true : undefined)).catch(() => undefined);
+    disposables.forEach((d) => d.dispose());
+    await config.update("f5Console", undefined, vscode.ConfigurationTarget.Workspace);
+    await vscode.commands.executeCommand("csharpSolutionExplorer.internal.setStartupProject", undefined);
+  }
+});
+
+/** The start-up hook that makes the first line reachable, as it is shipped. */
+const startupHookFile = (): string =>
+  path.join(
+    vscode.extensions.getExtension(EXTENSION_ID)?.extensionPath ?? "",
+    "resources",
+    "startupHook",
+    "CSharpSolutionExplorer.StartupHook.dll",
+  );
+
+test("the start-up hook is what its source builds to", 120_000, async () => {
+  // Outside the repository: the build leaves files next to the project.
+  const dir = mkdtempSync(path.join(tmpdir(), "cse-hook-"));
+  try {
+    cpSync(path.join(startupHookFile(), "..", "..", "..", "src", "debug", "startupHook"), dir, { recursive: true });
+    await promisify(execFile)("dotnet", ["build", dir, "-o", path.join(dir, "out")]);
+    const built = readFileSync(path.join(dir, "out", path.basename(startupHookFile())));
+    assert.ok(built.equals(readFileSync(startupHookFile())), "run `npm run startup-hook` and commit the result");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the start-up hook lets the program run when no debugger comes", 180_000, async () => {
+  const project = writeConsoleProject();
+  await promisify(execFile)("dotnet", ["build", project]);
+  const env = { ...process.env, DOTNET_STARTUP_HOOKS: startupHookFile() };
+  const started = Date.now();
+  // The program ends with 7, which execFile reports as an error.
+  const { stdout, code } = await promisify(execFile)("dotnet", [path.join(path.dirname(project), "bin", "Debug", "net10.0", "ItConsole.dll")], { env }).then(
+    ({ stdout }) => ({ stdout, code: 0 }),
+    (error: { stdout: string; code: number }) => error,
+  );
+  assert.equal(stdout.trim(), MARKER);
+  assert.equal(code, 7);
+  assert.ok(Date.now() - started > 20_000, "the hook did not wait");
 });
 
 for (const f5Console of ["internalConsole", "integratedTerminal"]) {

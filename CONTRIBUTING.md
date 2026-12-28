@@ -251,6 +251,13 @@ The test runner is `node --test` via `tsx`, no framework. Two things to know:
   `sh`, where `**` without `globstar` behaves like `*` — unquoted, nested test folders are silently
   skipped and the run still exits 0.
 
+## The start-up hook
+
+`resources/startupHook/` holds a small .NET library that makes a program started in a terminal wait for
+the debugger. It is committed as built, so nobody needs the network or a build for it. After a change in
+`src/debug/startupHook/`, run `npm run startup-hook` and commit the result; an integration test compares
+the two.
+
 ## Samples
 
 The sample solutions are build fixtures, and their build output is git-ignored:

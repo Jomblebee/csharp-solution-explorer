@@ -5,6 +5,9 @@ artifacts/
 *.vsix
 .vscode-test/
 
+# npm run startup-hook
+src/debug/startupHook/obj/
+
 # .NET sample solution
 samples/**/bin/
 samples/**/obj/

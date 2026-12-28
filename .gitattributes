@@ -11,5 +11,6 @@ test/integration/assets/vscode-csharp/** text=auto -eol
 *.svg binary
 *.vsix binary
 *.db binary
+*.dll binary
 *.db-shm binary
 *.db-wal binary
