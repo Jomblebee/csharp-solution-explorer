@@ -12,28 +12,41 @@ const text = (value: string, implementing = ""): string =>
 
 /**
  * The page tells the server what it shows, since the tests cannot look into the browser. It does so once it is
- * connected to `dotnet watch`: a change before that does not reach it.
+ * connected to `dotnet watch`: a change before that does not reach it. A Razor page, because `dotnet watch` 11
+ * leaves other HTML alone.
  */
-const PAGE = `<html><body><h1>{{Text.Value()}}</h1><script>
+const PAGE = `@page "/hello"
+<html><body><h1>@Text.Value()</h1><script>
+const note = (what) => fetch("/note/" + encodeURIComponent(what));
+addEventListener("load", () => note("loaded with " + [...document.scripts].map((one) => one.src).filter(Boolean)));
+for (const event of ["error", "unhandledrejection"]) addEventListener(event, (e) => note(event + " " + (e.message ?? e.reason)));
 const Socket = WebSocket;
 WebSocket = class extends Socket {
   constructor(...args) {
     super(...args);
+    note("connecting to " + args[0]);
     this.addEventListener("open", () => fetch("/show/" + document.querySelector("h1").textContent));
+    this.addEventListener("close", (e) => note("disconnected " + e.code));
   }
 };
-</script></body></html>`;
+</script></body></html>
+`;
 
 function writeWebProject(name: string, port: number, launchBrowser: boolean): string {
   return writeProject(
     {
       [`${name}/${name}.csproj`]: project("Microsoft.NET.Sdk.Web", ""),
-      [`${name}/Program.cs`]: `var app = WebApplication.CreateBuilder(args).Build();
+      [`${name}/Pages/Hello.cshtml`]: PAGE,
+      [`${name}/Program.cs`]: `var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddRazorPages();
+var app = builder.Build();
 var shown = "";
-app.MapGet("/hello", () => Results.Content($$"""
-${PAGE}
-""", "text/html"));
+var notes = new System.Collections.Concurrent.ConcurrentQueue<string>();
+app.MapStaticAssets();
+app.MapRazorPages();
 app.MapGet("/show/{what}", (string what) => shown = what);
+app.MapGet("/note/{what}", (string what) => notes.Enqueue($"{DateTime.Now:mm:ss.fff} {what}"));
+app.MapGet("/notes", () => string.Join("; ", notes));
 app.MapGet("/state", () => $"{Environment.ProcessId} {Text.Value()} {shown}");
 app.Run();
 `,
@@ -56,11 +69,21 @@ const alive = (pid: number): boolean => {
 };
 
 /** Waits until the program answers with `value`, and until the page shows it when there is one; returns the process id. */
-function waitForText(url: string, value: string, withPage: boolean): Promise<number> {
-  return waitFor(`the program to say ${value}`, 120_000, async () => {
-    const [pid, said, shown] = (await (await fetch(`${url}/state`)).text()).split(" ");
-    return said === value && (!withPage || shown === value) ? Number(pid) : undefined;
-  });
+async function waitForText(url: string, value: string, withPage: boolean): Promise<number> {
+  const states: string[] = [];
+  try {
+    return await waitFor(`the program to say ${value}`, 120_000, async () => {
+      const state = await (await fetch(`${url}/state`)).text();
+      if (state !== states.at(-1)) {
+        states.push(state);
+      }
+      const [pid, said, shown] = state.split(" ");
+      return said === value && (!withPage || shown === value) ? Number(pid) : undefined;
+    });
+  } catch (err) {
+    const notes = await fetch(`${url}/notes`).then((answer) => answer.text(), String);
+    throw new Error(`${String(err)}\nThe program said: ${states.join(" | ")}\nThe page: ${notes}`, { cause: err });
+  }
 }
 
 async function runWithHotReload(projectPath: string): Promise<void> {
