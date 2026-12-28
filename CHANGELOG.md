@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Logpoints and hit counts** for breakpoints. Until now both just stopped the program at every hit.
+- **Readable collections while debugging**: `List`, `Dictionary`, `HashSet`, `Queue` and `Stack` show their
+  count and items instead of internal fields, which are still there under **Raw View**. Large
+  collections and arrays are shown in groups of a hundred.
+- **Readable `DateTime`, `DateOnly`, `TimeOnly`, `TimeSpan` and `Guid`** instead of `{System.DateTime}`.
+- **`.Length` of strings and arrays** in the watch window, the Debug Console and breakpoint conditions, and
+  hovering now evaluates paths such as `person.Name.Length`.
+
 ### Fixed
 
 - **Breakpoints on the first lines were skipped** when F5 starts the program in a terminal, which is the
