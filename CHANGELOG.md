@@ -11,6 +11,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **The Solution Explorer could stay empty**, or empty below one node, until its next refresh when a file
   changed at the moment the open file was being selected in the tree. When you open two files right after
   each other, the second one is selected reliably now.
+- **Stop sometimes did nothing at first**, mostly after Ctrl+F5 and a restart, because netcoredbg waited
+  forever for the program's end. If it does not end within 3 seconds, the extension now ends it and the
+  program itself, also when netcoredbg crashes while stopping. A program you only attached to keeps
+  running.
 
 ## [0.21.1] - 2026-12-26
 
