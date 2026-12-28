@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Run with Hot Reload**: save a file, and the running program has the change, without a restart. Start it with
+  the flame next to ▶ above the Solution Explorer, from a project's context menu or from the Command
+  Palette. It uses the chosen launch profile and opens the browser as Ctrl+F5 does; a change that cannot be
+  applied restarts the program by itself. There are no breakpoints in this mode, and it needs the .NET 7 SDK or later.
+
 ## [0.22.0] - 2026-12-28
 
 ### Added

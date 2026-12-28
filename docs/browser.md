@@ -2,7 +2,7 @@
 
 # Browser
 
-Which browser F5 and Ctrl+F5 open for a web project. Whether one opens at all is the
+Which browser F5, Ctrl+F5 and [Run with Hot Reload](debugging.md#hot-reload) open for a web project. Whether one opens at all is the
 `launchBrowser` value of the [launch profile](debugging.md); a Blazor WebAssembly project without a server
 always opens one, since nothing runs without it. **No browser** (below) turns it off for all your projects.
 

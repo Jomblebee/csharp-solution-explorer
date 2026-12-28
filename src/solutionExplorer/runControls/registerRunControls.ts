@@ -31,7 +31,7 @@ import {
   SolutionTreeDataProvider,
 } from "../tree/solutionTreeDataProvider.js";
 import { SolutionExplorerTreeItem } from "../tree/treeItems.js";
-import { REVEAL_IN_TREE_COMMAND_ID, SELECT_LAUNCH_PROFILE_COMMAND_ID } from "../types.js";
+import { REVEAL_IN_TREE_COMMAND_ID, RUN_WITH_HOT_RELOAD_COMMAND_ID, SELECT_LAUNCH_PROFILE_COMMAND_ID } from "../types.js";
 import {
   getBuildConfiguration,
   onDidChangeBuildConfiguration,
@@ -42,7 +42,7 @@ import { readDeclaredConfigurations } from "../buildConfiguration/buildConfigura
 
 /**
  * Two slim rows docked above the Solution Explorer that recreate Visual Studio's common toolbar and
- * its search-in-explorer: the top row carries ▶ Start and the build-configuration dropdown, the one
+ * its search-in-explorer: the top row carries ▶ Start, Run with Hot Reload and the build-configuration dropdown, the one
  * below the file filter box plus the two VS-style navigation icons — show the current file and track
  * the active item. The filter live-filters the tree below (only files whose name contains the text
  * stay, with the folders that lead to them revealed) — exactly how VS's own Solution Explorer search
@@ -216,7 +216,7 @@ interface RunAndSearchState {
 }
 
 /**
- * The bar itself: row one has ▶ (starts the startup project under the debugger) and the
+ * The bar itself: row one has ▶ (starts the startup project under the debugger), the flame (runs it with Hot Reload) and the
  * build-configuration select; row two the file filter box and the two VS-style icons — Show Current
  * File (one-shot reveal in the tree) and Track Active Item (auto-reveal toggle). Extension ↔ view
  * messaging in both directions; the host is always the source of truth.
@@ -242,6 +242,8 @@ class RunAndSearchViewProvider implements vscode.WebviewViewProvider {
       (message: { type?: string; value?: string | boolean }) => {
         if (message.type === "start") {
           void vscode.commands.executeCommand(START_DEBUG_COMMAND);
+        } else if (message.type === "hotReload") {
+          void vscode.commands.executeCommand(RUN_WITH_HOT_RELOAD_COMMAND_ID);
         } else if (message.type === "startup" && typeof message.value === "string") {
           setStartupProject(message.value);
         } else if (message.type === "chooseStartup") {
@@ -360,6 +362,9 @@ function buildRunAndSearchHtml(): string {
   #start {
     color: var(--vscode-debugIcon-startForeground, #89d185);
   }
+  #hotReload {
+    color: var(--vscode-charts-orange, #d18616);
+  }
   .field {
     position: relative;
     display: flex;
@@ -471,6 +476,9 @@ function buildRunAndSearchHtml(): string {
     <button id="start" class="lead" title="Start (debug the startup project)" aria-label="Start">
       <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4.5 2.3v11.4c0 .4.4.6.7.4l8.6-5.7c.3-.2.3-.6 0-.8L5.2 1.9c-.3-.2-.7 0-.7.4z"/></svg>
     </button>
+    <button id="hotReload" class="lead" title="Run with Hot Reload (no breakpoints)" aria-label="Run with Hot Reload">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" aria-hidden="true"><path d="M8.6 1.5c.4 2.6-1 3.7-2.2 5C5.3 5.9 5.2 4.9 5.3 4.2 3.8 5.4 3 7.3 3 9.3c0 3 2.2 5.2 5 5.2s5-2.2 5-5.2c0-3.3-2.2-5.9-4.4-7.8z"/></svg>
+    </button>
     <span class="field grow">
       <select id="startup" aria-label="Startup project"></select>
       <svg class="chevron" width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M3.1 5.6a.5.5 0 0 1 .7 0L8 9.8l4.2-4.2a.5.5 0 1 1 .7.7l-4.5 4.6a.5.5 0 0 1-.8 0L3.1 6.3a.5.5 0 0 1 0-.7z"/></svg>
@@ -557,6 +565,7 @@ function buildRunAndSearchHtml(): string {
     let timer;
 
     start.addEventListener("click", () => vscode.postMessage({ type: "start" }));
+    document.getElementById("hotReload").addEventListener("click", () => vscode.postMessage({ type: "hotReload" }));
     config.addEventListener("change", () => vscode.postMessage({ type: "config", value: config.value }));
     startup.addEventListener("change", () => {
       if (startup.value === CHOOSE) {

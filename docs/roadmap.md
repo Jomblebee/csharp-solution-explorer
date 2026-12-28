@@ -19,6 +19,7 @@ source.
   [Razor formatting](razor-formatting.md).
 - [F5 debugging](debugging.md) with launch profiles and a startup project, C# and Razor alike, and
   Blazor WebAssembly in the [browser](browser.md) of your choice.
+- [Hot Reload](debugging.md#hot-reload): saved changes reach the running app, without the debugger.
 - [Test Explorer](test-explorer.md) with coverage and a live dashboard.
 - [Dependencies and the NuGet manager](nuget.md).
 - [Error List](error-list.md) and [Project Properties](project-properties.md).
@@ -27,7 +28,6 @@ source.
 
 Roughly in this order, without dates:
 
-- **Hot Reload**: apply code changes to the running app.
 - **Refactorings as in Visual Studio**: sync namespaces with folders, move a type to its own file,
   and similar.
 - **Unload projects** and **solution filters** (`.slnf`).

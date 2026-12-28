@@ -97,6 +97,29 @@ written or the hit counted, and it goes on. That takes about 3 ms for each hit.
 - **Hover** evaluates names such as `person.Name.Length` or `numbers[1]`. Like in Visual Studio, that reads the
   property you point at; methods are never called.
 
+## Hot Reload
+
+**Run with Hot Reload** runs a project with `dotnet watch`: edit, save, and the running program takes the
+change over. Start it with the flame next to ▶ in the Run & Search bar, from the Command Palette (both take
+the startup project), or from a project's context menu. It uses the chosen launch profile and build
+configuration.
+
+- **No breakpoints.** The .NET runtime takes no such changes while a debugger is attached, so this
+  is a way to run, not to debug. Use F5 for breakpoints.
+- **What cannot be applied** (a new interface on a class, for example) restarts the program by itself. What it
+  held in memory is lost. The page the extension opened loads again once the program is back; one you opened yourself may need a reload.
+- **Stop** it with Ctrl+C in its terminal or by closing the terminal *Hot Reload: …*, which also shows
+  what `dotnet watch` does. Starting it again while it runs shows that terminal and offers **Restart** and **Stop**.
+- **Web projects** open the [browser](browser.md) as with Ctrl+F5, when the profile has `launchBrowser`; closing
+  it ends the program. The page updates itself. With the .NET 11 SDK `dotnet watch` does that for Blazor, MVC
+  and Razor Pages only; other pages, such as HTML from a minimal API, you reload yourself.
+- **Release** builds are optimized, and an optimized program cannot be changed; the extension then offers
+  Debug for this run.
+- **In a dev container or other remote window** the page hears about changes on a second port, which the
+  extension forwards. It has to get the same number on your computer; if it does not, a message
+  says so, and you reload the page yourself.
+- It needs the .NET 7 SDK or later.
+
 ## Skipping the build when nothing changed
 
 `dotnet build` only recompiles what changed, but finding that out still costs a full MSBuild run:
@@ -146,8 +169,8 @@ Alpine, have no working published build: build netcoredbg there and set
 netcoredbg is not on par with the proprietary `vsdbg`. Expression evaluation is weak: locals, arithmetic,
 properties, indexers and method calls work, but lambdas and LINQ queries with them, casts, `new`, `?.Length`
 and `$""` fail in the watch window. Async call stacks show raw state-machine frames. There is no Just My
-Code, Hot Reload, Source Link or dump debugging. Breakpoints, stepping, the call stack and the locals view
-are solid. Verified against .NET 10 on Linux x64 and macOS arm64, for console and ASP.NET Core apps.
+Code, Source Link or dump debugging, and [Hot Reload](#hot-reload) works only without the debugger.
+Breakpoints, stepping, the call stack and the locals view are solid. Verified against .NET 10 on Linux x64 and macOS arm64, for console and ASP.NET Core apps.
 
 netcoredbg gives a program 5 seconds to start. In the Debug Console, F5 starts a slower one once more by
 itself; the first start after a build is often the slow one. If that does not help, start it in a terminal

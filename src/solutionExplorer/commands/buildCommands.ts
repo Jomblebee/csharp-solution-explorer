@@ -10,6 +10,7 @@ import { isRemoteWindow } from "../../shared/remoteWindow.js";
 import { maxCpuArgs, msbuildNodeEnv } from "../../shared/msbuild.js";
 import { runDotnetInTerminal } from "../buildProblems/buildTerminal.js";
 import { ensureActiveSolution, getActiveSolution } from "../activeSolution/activeSolution.js";
+import { runArguments, type RunOptions } from "./runArguments.js";
 
 // Build/Rebuild/Test/Restore/Clean accept both a project (.csproj) and a solution (.sln/.slnx) path;
 // both tree items carry `info.uri`. They run in the extension's own build terminal, whose output
@@ -54,11 +55,6 @@ function configurationArgs(): string[] {
   return ["-c", getBuildConfiguration()];
 }
 
-/** ` -c "<configuration>"` for command lines typed into a shell terminal (`dotnet run`). */
-function configurationSwitch(): string {
-  return ` -c "${getBuildConfiguration()}"`;
-}
-
 export function testTarget(item: ProjectTreeItem | SolutionTreeItem): void {
   runDotnetInTerminal("C# Solution Explorer: Test", {
     args: ["test", item.info.uri.fsPath, ...configurationArgs()],
@@ -99,27 +95,28 @@ export async function runProjectInExternalTerminal(item?: unknown): Promise<void
 
 /** Builds the `dotnet run` command line (framework + launch profile), or undefined if cancelled. */
 async function buildRunCommand(uri: vscode.Uri, name: string, rootDir: vscode.Uri): Promise<string | undefined> {
+  const options = await resolveRunOptions(uri, name, rootDir);
+  if (!options) {
+    return undefined;
+  }
+  // Profile names legitimately contain spaces ("IIS Express"), so every value is quoted.
+  const args = runArguments(options).map((arg) => (arg.startsWith("-") ? arg : `"${arg}"`));
+  return [`dotnet run --project "${uri.fsPath}"`, ...args].join(" ");
+}
+
+/** Build configuration, framework and launch profile to run a project with, or undefined if cancelled. */
+export async function resolveRunOptions(uri: vscode.Uri, name: string, rootDir: vscode.Uri): Promise<RunOptions | undefined> {
   const framework = await resolveRunFramework(uri, name);
   if (framework === CANCELLED) {
     return undefined;
   }
   const profile = await resolveActiveProfileName(uri, rootDir);
-
-  const parts = [`dotnet run --project "${uri.fsPath}"${configurationSwitch()}`];
-  if (framework) {
-    parts.push(`--framework ${framework}`);
-  }
-  if (profile === NO_PROFILE) {
-    parts.push("--no-launch-profile");
-  } else if (profile) {
-    // Profile names legitimately contain spaces ("IIS Express"), so always quote.
-    parts.push(`--launch-profile "${profile}"`);
-  }
-  return parts.join(" ");
+  const noProfile = profile === NO_PROFILE;
+  return { configuration: getBuildConfiguration(), framework, noProfile, profile: noProfile ? undefined : profile };
 }
 
 /** The project to run: the clicked tree node, else the startup project, else a prompt. */
-async function resolveRunTarget(item: unknown): Promise<TargetProject | undefined> {
+export async function resolveRunTarget(item: unknown): Promise<TargetProject | undefined> {
   const fromNode = resolveOwningProjectUri(item);
   if (fromNode) {
     return projectFromUri(fromNode);

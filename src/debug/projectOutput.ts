@@ -23,6 +23,8 @@ export interface ProjectOutput {
   workingDirectory: string;
   outputType: string;
   targetFramework: string;
+  /** Built like Release: the runtime takes no Hot Reload changes then. */
+  optimized?: boolean;
   webAssembly?: WebAssemblyKind;
   /** For `standalone`: the program `dotnet run` starts, the project's development server. */
   runCommand?: string;
@@ -109,6 +111,7 @@ export async function queryProjectOutput(
     "-getProperty:RunWorkingDirectory",
     "-getProperty:OutputType",
     "-getProperty:TargetFramework",
+    "-getProperty:Optimize",
     "-getProperty:RunCommand",
     "-getProperty:UsingMicrosoftNETSdkBlazorWebAssembly",
     "-getItem:PackageReference",
@@ -164,6 +167,7 @@ export async function queryProjectOutput(
     // RunWorkingDirectory is commonly empty; the project directory is what `dotnet run` uses then.
     workingDirectory: props.RunWorkingDirectory?.trim() || path.dirname(projectFsPath),
     outputType: props.OutputType?.trim() ?? "",
+    optimized: props.Optimize?.trim().toLowerCase() === "true",
     targetFramework: props.TargetFramework?.trim() ?? framework ?? "",
   };
 }

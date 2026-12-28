@@ -30,6 +30,7 @@
 | Build                    | Project, Solution                      |
 | Rebuild                  | Project, Solution                      |
 | Run Project              | Project                                |
+| Run with Hot Reload      | Project, Run & Search bar, Command Palette |
 | Run in External Terminal | Project                                |
 | Test                     | Project, Solution                      |
 | Restore                  | Project, Solution                      |
@@ -67,6 +68,7 @@
 - **Copy Path**: copies the item's absolute path on disk to the clipboard — the `.sln`/`.slnx` file for a solution, the `.csproj` for a project, the folder or file otherwise.
 - **Open in Terminal**: opens an integrated terminal whose working directory is the solution folder, the project root, or the selected folder.
 - **Reveal in Finder / Reveal in File Explorer / Open Containing Folder**: opens the selected item in the operating system's file manager (Finder on macOS, File Explorer on Windows, the default file manager on Linux). The menu shows the label of your platform only.
+- **Run with Hot Reload**: runs the project with `dotnet watch`, so that saved changes reach the running program, without breakpoints — see [Debugging](debugging.md#hot-reload).
 - **Run in External Terminal**: starts the project with `dotnet run` in an operating-system terminal window (in a remote window: in the integrated terminal), with no debugger attached — see [Debugging](debugging.md).
 - **Switch Solution…**: changes the [active solution](solution-explorer.md#the-active-solution); **Refresh** re-reads the workspace, for example after editing `.gitignore`.
 - **Show in Solution Explorer**: reveals and selects a file in the tree — from the editor tab's context menu or the Command Palette.
@@ -91,7 +93,7 @@ Commands that matter mainly from the Command Palette (category *C# Solution Expl
   - **Select Startup Project…**
   - **Clear Startup Project** (shown while a startup project is set)
   - **Select Build Configuration…**
-  - **Run in External Terminal**: without a selected node it runs the startup project
+  - **Run in External Terminal**, **Run with Hot Reload**: without a selected node they run the startup project
 - **Debugger**:
   - **Set as Default Debugger**: writes a `launch.json` that puts this debugger first
   - **Show Debugger Logs**
@@ -130,6 +132,7 @@ or moved like any view). It starts small; if VS Code shows it taller, drag the d
 Solution Explorer up once and VS Code keeps that height:
 
 - **▶** debugs the startup project, the same as F5.
+- **The flame** runs it with [Hot Reload](debugging.md#hot-reload), without breakpoints.
 - **Startup project dropdown** switches the startup project directly: your favorites first (under a *Favorites* heading), then
   the current startup project if it is not a favorite, and **Choose project…** for the full picker
   with every project in the workspace.

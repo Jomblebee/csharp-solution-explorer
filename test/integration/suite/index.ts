@@ -16,6 +16,7 @@ import "./debugging";
 import "./debugValues";
 import "./razorDebugging";
 import "./browserLaunch";
+import "./hotReload";
 import "./discovery";
 import "./activeSolutionSwitch";
 import "./buildConfiguration";
