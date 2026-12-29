@@ -40,10 +40,11 @@ function validEnvEntries(env: Record<string, string>): Array<[string, string]> {
 const ENDED_ON_PURPOSE = [129, 130, 137, 143];
 
 /**
- * Bash script for macOS/Linux. Backgrounds `dotnet exec` (`&`) rather than `exec`-replacing the
- * shell, so the script can still print an exit message and hold the window open afterward — `$!`
- * right after `&` is still exactly the target PID, since `dotnet exec <dll>` never forks further.
- * Statements are newline-joined, not `;`-joined: `cmd &; next` is a bash syntax error.
+ * Bash script for macOS/Linux. The program runs in the foreground, so it reads the terminal and gets
+ * Ctrl+C like any program started by hand: a background job of a script has its stdin on /dev/null and
+ * ignores SIGINT, and .NET would keep ignoring it and go on without its terminal. An inner shell writes its
+ * own pid and then becomes the program (`exec`), so the pid is the program's; this script stays, to print
+ * the exit line and hold the window open.
  *
  * Whatever way the program ends — a crash is a signal too (an unhandled .NET exception aborts, status
  * 134) — the script prints the exit line and, with `pauseOnExit`, waits for Enter. Only the signals
@@ -69,17 +70,8 @@ export function buildPosixWrapperScript(req: AttachSpawnRequest): string {
   }
   const argv = ["dotnet", "exec", req.program, ...req.args].map(posixQuote).join(" ");
   lines.push(
-    // `< /dev/tty`: a background command (`&`) in a *non-interactive* shell has its stdin redirected
-    // to /dev/null by POSIX rule, so without this the program sees redirected input and any
-    // `Console.ReadKey`/interactive read throws "console input has been redirected" — even though it
-    // runs inside a real terminal window. `/dev/tty` is the wrapper's controlling terminal (the
-    // emulator/Terminal.app pty), reconnecting a real TTY so interactive input works. No SIGTTIN: with
-    // no job control the background process shares the shell's (foreground) process group.
     "exec 3>&2 2>/dev/null",
-    `${argv} 2>&3 3>&- < /dev/tty &`,
-    "pid=$!",
-    `echo $pid > ${posixQuote(req.pidFilePath)}`,
-    "wait $pid",
+    `/bin/sh -c 'echo $$ > "$0"; exec "$@"' ${posixQuote(req.pidFilePath)} ${argv} 2>&3 3>&-`,
     "status=$?",
     `case $status in ${ENDED_ON_PURPOSE.join("|")}) exit $status ;; esac`,
     "echo",

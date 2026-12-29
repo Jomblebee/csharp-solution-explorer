@@ -24,6 +24,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   with characters C# does not allow, such as `my-folder`, no longer give an invalid namespace.
 - A **program that crashes in a terminal** shows its exit code, and an external window waits for Enter instead of
   closing with the error message. A program that ends right away no longer reports that it did not start.
+- **Ctrl+C in a terminal** ends the program there (macOS and Linux). It went on running without its terminal, and a
+  web app kept its port.
 - Packages the SDK adds by itself no longer show up as installed or to be updated.
 
 ## [0.23.1] - 2026-12-29
