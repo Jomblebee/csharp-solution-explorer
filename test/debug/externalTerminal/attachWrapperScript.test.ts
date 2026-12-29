@@ -21,15 +21,14 @@ const req = (overrides: Partial<AttachSpawnRequest> = {}): AttachSpawnRequest =>
 });
 
 describe("buildPosixWrapperScript", () => {
-  it("cds, execs dotnet in the background, and writes the pidfile from $!", () => {
+  it("cds and runs dotnet in the foreground, where it reads the terminal and gets Ctrl+C", () => {
     const script = buildPosixWrapperScript(req());
     const lines = script.split("\n");
     assert.equal(lines[0], "#!/bin/bash");
     assert.equal(lines[1], "cd '/repo/src/Web'");
-    assert.ok(script.includes("'dotnet' 'exec' '/repo/src/Web/bin/Debug/net10.0/Web.dll' 2>&3 3>&- < /dev/tty &\n"));
-    assert.ok(script.includes("\npid=$!\n"));
-    assert.ok(script.includes("echo $pid > '/tmp/cse-attach-abc/pid.txt'\n"));
-    assert.ok(script.includes("\nwait $pid\n"));
+    assert.ok(script.includes(" 'dotnet' 'exec' '/repo/src/Web/bin/Debug/net10.0/Web.dll' 2>&3 3>&-\n"));
+    assert.ok(!script.includes("&\n"));
+    assert.ok(!script.includes("/dev/tty"));
   });
 
   it("puts the start-up hook in front of those of the launch profile and the shell", () => {
@@ -50,19 +49,6 @@ describe("buildPosixWrapperScript", () => {
     assert.ok(script.includes("export GOOD_NAME='kept'"));
   });
 
-  it("redirects the background process's stdin from /dev/tty so interactive reads work", () => {
-    // Without `< /dev/tty`, a non-interactive shell sends a background job's stdin to /dev/null,
-    // making Console.ReadKey throw "console input has been redirected" inside a real terminal.
-    const script = buildPosixWrapperScript(req());
-    assert.ok(script.includes("< /dev/tty &\n"));
-    assert.ok(!script.includes("< /dev/null"));
-  });
-
-  it("never joins the background statement with `;` (bash syntax error after `&`)", () => {
-    const script = buildPosixWrapperScript(req());
-    assert.ok(!script.includes("&;"));
-  });
-
   it("quotes args and env values containing spaces or quotes", () => {
     const script = buildPosixWrapperScript(
       req({ args: ["hello world", "it's fine"], env: { GREETING: "hi there" } }),
@@ -81,7 +67,7 @@ describe("buildPosixWrapperScript", () => {
   });
 });
 
-// Runs the script for real, with a stand-in for `dotnet`. Tests have no terminal, hence /dev/null.
+// Runs the script for real, with a stand-in for `dotnet`.
 describe("buildPosixWrapperScript, run by bash", { skip: process.platform === "win32" }, () => {
   const run = (dotnet: string): { status: number | null; stdout: string; stderr: string; pidFile: string } => {
     const bin = mkdtempSync(path.join(os.tmpdir(), "cse-bin-"));
@@ -90,7 +76,7 @@ describe("buildPosixWrapperScript, run by bash", { skip: process.platform === "w
       writeFileSync(path.join(bin, "dotnet"), `#!/bin/bash\n${dotnet}\n`, { mode: 0o755 });
       const script = buildPosixWrapperScript(
         req({ cwd: bin, env: { PATH: `${bin}:/usr/bin:/bin` }, pidFilePath: path.join(dir, "pid.txt") }),
-      ).replace("< /dev/tty", "< /dev/null");
+      );
       const { status, stdout, stderr } = spawnSync("bash", ["-c", script], { input: "\n", encoding: "utf8" });
       return { status, stdout, stderr, pidFile: readFileSync(path.join(dir, "pid.txt"), "utf8") };
     } finally {
@@ -100,7 +86,13 @@ describe("buildPosixWrapperScript, run by bash", { skip: process.platform === "w
   };
 
   it("keeps the pid file of a program that ends at once, for the extension to read", () => {
-    assert.match(run("exit 0").pidFile, /^\d+\n$/);
+    const { pidFile, stdout } = run("echo $$; exit 0");
+    assert.match(pidFile, /^\d+\n$/);
+    assert.ok(stdout.startsWith(pidFile), "it is the pid of the program itself");
+  });
+
+  it("lets the program read the input", () => {
+    assert.ok(run('read -r line; echo "read $?"').stdout.startsWith("read 0\n"));
   });
 
   for (const [end, status] of [
@@ -123,8 +115,7 @@ describe("buildPosixWrapperScript, run by bash", { skip: process.platform === "w
     ["TERM", 143],
   ] as const) {
     it(`ends silently and at once after SIG${signal}`, () => {
-      // A background job of a script starts with SIGINT ignored, so the stand-in cannot send that one.
-      const result = run(signal === "INT" ? `exit ${status}` : `kill -${signal} $$`);
+      const result = run(`kill -${signal} $$`);
       assert.deepEqual([result.status, result.stdout, result.stderr], [status, "", ""]);
     });
   }

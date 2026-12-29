@@ -28,10 +28,9 @@ export type AttachSpawnOptions = Omit<AttachSpawnRequest, "pidFilePath" | "pause
  * Writes a temp wrapper script, runs it in a real pty — either a native OS terminal
  * (`runInExternalTerminal`, the same per-OS mechanism Ctrl+F5 uses, minus its keep-open trailer) or a
  * VS Code integrated terminal (`opts.host === "integrated"`) — then polls the pidfile the script
- * writes before backgrounding the process. Never assumes the terminal's own immediate child is the
+ * writes before the program starts. Never assumes the terminal's own immediate child is the
  * target process — it usually isn't (`cmd.exe`, `x-terminal-emulator`, the user's login shell, …),
- * hence the pidfile handoff. Both hosts are real ptys, so the wrapper's `< /dev/tty` stdin redirect
- * gives the program interactive input either way.
+ * hence the pidfile handoff. Both hosts are real ptys, so the program gets interactive input either way.
  */
 export async function spawnForAttach(opts: AttachSpawnOptions): Promise<number> {
   const { host = "external", terminalName, ...spawnOpts } = opts;
