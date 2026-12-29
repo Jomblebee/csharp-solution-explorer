@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - **Start Anyway**, for an address another program holds, no longer opens that program's page when yours
   takes more than five seconds to say its own address in the Debug Console.
+- In Dev Containers and other remote windows, each start of the browser no longer leaves another dead entry in
+  VS Code's **Ports** list.
 
 ## [0.23.0] - 2026-12-28
 

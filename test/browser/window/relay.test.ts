@@ -1,5 +1,7 @@
 import * as assert from "node:assert/strict";
+import { once } from "node:events";
 import * as http from "node:http";
+import * as net from "node:net";
 import { test } from "node:test";
 import { CdpHub, type CdpTransport } from "../../../src/browser/window/cdpHub.js";
 import { RelayServer } from "../../../src/browser/window/relayServer.js";
@@ -158,4 +160,19 @@ test("only the companion's secret path brings a browser", async () => {
   } finally {
     relay.dispose();
   }
+});
+
+test("the port of the relay before is used again, also with a client still connected, and another one when it is taken", async () => {
+  const first = await RelayServer.start();
+  const { port } = first;
+  const socket = net.connect(port, "127.0.0.1");
+  await once(socket, "connect");
+  const taken = await RelayServer.start(undefined, port);
+  assert.notEqual(taken.port, port);
+  first.dispose();
+  const again = await RelayServer.start(undefined, port);
+  assert.equal(again.port, port);
+  socket.destroy();
+  taken.dispose();
+  again.dispose();
 });

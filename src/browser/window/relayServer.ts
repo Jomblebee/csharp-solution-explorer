@@ -92,12 +92,18 @@ export class RelayServer {
     });
   }
 
-  static async start(onCompanion?: (transport: CdpTransport) => void): Promise<RelayServer> {
+  /** Listens on `preferredPort` when it is free, else on any. */
+  static async start(onCompanion?: (transport: CdpTransport) => void, preferredPort = 0): Promise<RelayServer> {
     const relay = new RelayServer(onCompanion);
-    await new Promise<void>((resolve, reject) => {
-      relay.server.once("error", reject);
-      relay.server.listen(0, "127.0.0.1", resolve);
-    });
+    const listen = (port: number): Promise<void> =>
+      new Promise((resolve, reject) => {
+        relay.server.once("error", reject);
+        relay.server.listen(port, "127.0.0.1", () => {
+          relay.server.off("error", reject);
+          resolve();
+        });
+      });
+    await listen(preferredPort).catch(() => listen(0));
     return relay;
   }
 

@@ -6,6 +6,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { errorText } from "../../shared/errorText.js";
+import { ForwardedPorts } from "../../shared/forwardedPorts.js";
 import { freePort } from "../../shared/freePort.js";
 import { getSelectedBrowser, isPrivateWindow, useOwnWindow } from "../browserSettings.js";
 import { isRemoteWindow } from "../../shared/remoteWindow.js";
@@ -52,7 +53,7 @@ function onlyTakesAddresses(browser: Browser): boolean {
  */
 export async function openBrowser(
   url: string,
-  storage: vscode.Uri,
+  context: Pick<vscode.ExtensionContext, "globalStorageUri" | "workspaceState">,
   options: {
     needsOwnWindow?: boolean;
     prepare?: (window: ChromiumWindow) => Promise<void>;
@@ -60,13 +61,14 @@ export async function openBrowser(
     log?: (line: string) => void;
   } = {},
 ): Promise<OpenedBrowser> {
+  const storage = context.globalStorageUri;
   const browser = await getSelectedBrowser();
   if (browser.family === "none") {
     return { browser };
   }
   if (usesCompanion()) {
     if (browser.family === "chromium") {
-      const remote = await openRemoteChromium(browser, url, options.prepare);
+      const remote = await openRemoteChromium(browser, url, new ForwardedPorts(context.workspaceState), options.prepare);
       if (remote) {
         return remote;
       }
@@ -129,10 +131,11 @@ export async function openBrowser(
 async function openRemoteChromium(
   browser: Browser,
   url: string,
+  ports: ForwardedPorts,
   prepare?: (window: ChromiumWindow) => Promise<void>,
 ): Promise<OpenedBrowser | undefined> {
   try {
-    const window = await openRemoteWindow(browser, { privateWindow: isPrivateWindow(), extraArgs: extraArgs() });
+    const window = await openRemoteWindow(browser, ports, { privateWindow: isPrivateWindow(), extraArgs: extraArgs() });
     const local = await vscode.env.asExternalUri(vscode.Uri.parse(url, true));
     await show(window, local.toString(true), prepare);
     return { browser, window };
