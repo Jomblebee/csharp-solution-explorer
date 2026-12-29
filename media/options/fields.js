@@ -8,6 +8,8 @@
 
   // @ts-ignore
   const { el, debounce } = window.CseDom;
+  // @ts-ignore
+  const { nodes: textNodes } = window.CseText;
 
   /** How long to wait after the last keystroke before writing a text value. */
   const TYPING_DEBOUNCE_MS = 500;
@@ -78,21 +80,9 @@
     return { element: row, update, matches: (needle) => haystack.includes(needle) };
   }
 
-  /**
-   * Splits a description into nodes, turning `backticked` spans into <code>. Text is always inserted
-   * as text nodes — the manifest is ours, but the panel has no reason to grow an HTML path.
-   *
-   * @param {string} text
-   * @returns {Node[]}
-   */
-  function descriptionNodes(text) {
-    const parts = String(text).split("`");
-    return parts.map((part, index) => (index % 2 === 1 ? el("code", { text: part }) : document.createTextNode(part)));
-  }
-
   /** @param {string} text */
   function renderDescription(text) {
-    return el("p", { class: "field-description" }, descriptionNodes(text));
+    return el("p", { class: "field-description" }, textNodes(text));
   }
 
   /**
@@ -303,7 +293,7 @@
         [
           el("span", { class: "enum-option-label", text: value }),
           descriptions[index]
-            ? el("span", { class: "enum-option-description" }, descriptionNodes(descriptions[index]))
+            ? el("span", { class: "enum-option-description" }, textNodes(descriptions[index]))
             : null,
         ],
       ),
@@ -490,7 +480,7 @@
       optionEls.forEach((option, i) => option.setAttribute("aria-selected", i === index ? "true" : "false"));
 
       const description = index >= 0 ? descriptions[index] : undefined;
-      hint.textContent = description || "";
+      hint.replaceChildren(...textNodes(description || ""));
       hint.classList.toggle("hidden", !description);
     }
 

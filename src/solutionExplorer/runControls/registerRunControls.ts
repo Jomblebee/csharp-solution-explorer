@@ -383,10 +383,24 @@ function buildRunAndSearchHtml(): string {
     border-color: var(--vscode-focusBorder);
   }
   .field.grow {
-    flex: 1 1 auto;
+    flex: 1 1 100px;
   }
   .field.fixed {
-    flex: 0 0 auto;
+    flex: 0 1 auto;
+  }
+  /* A narrow side bar: the build configuration gets a row of its own, so the startup project stays readable. */
+  @media (max-width: 270px) {
+    .row {
+      flex-wrap: wrap;
+      row-gap: 5px;
+    }
+    .row .grow {
+      flex-basis: 50px;
+    }
+    .field.fixed {
+      flex: 1 0 calc(100% - 26px);
+      margin-left: 26px;
+    }
   }
   select,
   input {

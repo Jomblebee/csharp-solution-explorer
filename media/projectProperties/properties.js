@@ -12,6 +12,8 @@
 
   // @ts-ignore
   const { el, debounce } = window.CseDom;
+  // @ts-ignore
+  const { nodes: textNodes } = window.CseText;
 
   const TYPING_DEBOUNCE_MS = 500;
 
@@ -77,7 +79,7 @@
       badge.textContent = ORIGIN_LABELS[next.origin] || next.origin;
       badge.className = `badge origin-${next.origin}`;
 
-      note.textContent = next.note || "";
+      note.replaceChildren(...textNodes(next.note || ""));
       note.classList.toggle("hidden", !next.note);
 
       const showEvaluated = next.evaluated && next.evaluated !== next.value;
@@ -251,14 +253,8 @@
     return wanted;
   }
 
-  /** Renders text with `backticked` spans as code, without an HTML path. */
   function renderText(text) {
-    const parts = String(text).split("`");
-    return el(
-      "p",
-      { class: "field-description" },
-      parts.map((part, index) => (index % 2 === 1 ? el("code", { text: part }) : document.createTextNode(part))),
-    );
+    return el("p", { class: "field-description" }, textNodes(text));
   }
 
   function fileName(fsPath) {

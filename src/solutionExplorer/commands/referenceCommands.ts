@@ -8,6 +8,7 @@ import {
   removeProjectReference as removeProjectReferenceFromCsproj,
 } from "../parsers/csprojWriter.js";
 import { ProjectReferenceTreeItem } from "../tree/treeItems.js";
+import { findReferencePath } from "../projectReferenceCycle.js";
 import { resolveOwningProjectUri, toPosixRelative } from "../commandUtils.js";
 import { findWorkspaceProjects } from "../workspaceProjects.js";
 import { decodeUtf8KeepingBom } from "../../shared/utf8.js";
@@ -48,14 +49,30 @@ export async function addProjectReference(item: unknown, provider: SolutionTreeD
   }
 
   let updated = ownerText;
+  const circular: string[] = [];
   for (const pick of picks) {
+    const way = await findReferencePath(pick.uri.fsPath, ownerUri.fsPath, async (fsPath) =>
+      decodeUtf8KeepingBom(await vscode.workspace.fs.readFile(vscode.Uri.file(fsPath))),
+    );
+    if (way) {
+      circular.push(way.map(basenameWithoutExtension).join(" → "));
+      continue;
+    }
     // Write the include in Windows-style backslash form, matching Visual Studio and the samples.
     const includePath = path.relative(ownerDir, pick.uri.fsPath).split(path.sep).join("\\");
     updated = addProjectReferenceToCsproj(updated, includePath);
   }
 
-  await vscode.workspace.fs.writeFile(ownerUri, new TextEncoder().encode(updated));
-  provider.refresh();
+  if (updated !== ownerText) {
+    await vscode.workspace.fs.writeFile(ownerUri, new TextEncoder().encode(updated));
+    provider.refresh();
+  }
+  if (circular.length > 0) {
+    // The start has to say it all: VS Code cuts a notification to one line until it is expanded.
+    void vscode.window.showErrorMessage(
+      `Reference not added, it would be circular: ${circular.join("; ")} already exists.`,
+    );
+  }
 }
 
 export async function removeProjectReference(

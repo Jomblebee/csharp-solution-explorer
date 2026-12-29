@@ -183,7 +183,8 @@ body {
   line-height: 1.45;
 }
 
-.field-description code {
+.field-description code,
+.field-note code {
   font-family: var(--vscode-editor-font-family);
   background: var(--vscode-textCodeBlock-background);
   border-radius: 3px;
