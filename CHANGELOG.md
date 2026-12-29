@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [0.23.2] - 2026-12-29
+
 ### Changed
 
 - **A click on a file in the Solution Explorer** shows it as a preview and leaves the keyboard in the tree, as in
