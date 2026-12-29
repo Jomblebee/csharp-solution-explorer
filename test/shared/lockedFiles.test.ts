@@ -20,6 +20,12 @@ test("a locked file is tried again until it is free", () => {
   assert.equal(calls(), 3);
 });
 
+test("a folder another program still writes into is tried again too", () => {
+  const { action, calls } = failing("ENOTEMPTY", 1);
+  retryWhileLocked(action);
+  assert.equal(calls(), 2);
+});
+
 test("a file that stays locked is reported in the end", () => {
   assert.throws(() => retryWhileLocked(failing("EPERM", Infinity).action, 150), /EPERM/);
 });
