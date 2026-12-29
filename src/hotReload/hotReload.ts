@@ -11,6 +11,7 @@ import { queryProjectOutput } from "../debug/projectOutput.js";
 import { errorText } from "../shared/errorText.js";
 import { freePort } from "../shared/freePort.js";
 import { msbuildNodeEnv } from "../shared/msbuild.js";
+import { ForwardedPorts } from "../shared/forwardedPorts.js";
 import { isRemoteWindow } from "../shared/remoteWindow.js";
 import { withErrorHandling } from "../solutionExplorer/commandUtils.js";
 import { resolveRunOptions, resolveRunTarget } from "../solutionExplorer/commands/buildCommands.js";
@@ -29,7 +30,7 @@ interface Run {
 }
 
 export function registerHotReload(context: vscode.ExtensionContext, browser: BrowserCoordinator): void {
-  const hotReload = new HotReload(browser, noBrowserProgram(context));
+  const hotReload = new HotReload(browser, noBrowserProgram(context), new ForwardedPorts(context.workspaceState));
   context.subscriptions.push(
     hotReload,
     registerNodeCommand(RUN_WITH_HOT_RELOAD_COMMAND_ID, (item?: unknown) => withErrorHandling(() => hotReload.run(item))),
@@ -39,13 +40,13 @@ export function registerHotReload(context: vscode.ExtensionContext, browser: Bro
 class HotReload implements vscode.Disposable {
   /** By project: one program each, since two would want the same port. */
   private readonly runs = new Map<string, Run>();
-  /** By project: VS Code never drops a forwarded port from its list, so a new one each time would fill it. */
-  private readonly forwardedPorts = new Map<string, number>();
   private readonly closed: vscode.Disposable;
 
   constructor(
     private readonly browser: BrowserCoordinator,
     private readonly noBrowser: string,
+    /** By project. */
+    private readonly forwardedPorts: ForwardedPorts,
   ) {
     this.closed = vscode.window.onDidCloseTerminal((terminal) => {
       for (const [project, run] of this.runs) {
@@ -154,11 +155,8 @@ class HotReload implements vscode.Disposable {
     }
     const refreshPort = await freePort(this.forwardedPorts.get(project.uri.fsPath));
     if (isRemoteWindow() && (env.ASPNETCORE_URLS || output.webAssembly)) {
-      if (await forwardRefreshPort(refreshPort)) {
-        this.forwardedPorts.set(project.uri.fsPath, refreshPort);
-      } else {
-        this.forwardedPorts.delete(project.uri.fsPath);
-      }
+      const reachable = await forwardRefreshPort(refreshPort);
+      await this.forwardedPorts.set(project.uri.fsPath, reachable ? refreshPort : undefined);
     }
     if (this.runs.get(project.uri.fsPath) !== run) {
       return;

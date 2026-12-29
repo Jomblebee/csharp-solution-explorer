@@ -4,6 +4,7 @@
 
 import { randomInt } from "node:crypto";
 import * as vscode from "vscode";
+import type { ForwardedPorts } from "../../shared/forwardedPorts.js";
 import type { Browser } from "../types.js";
 import { chromiumArguments, namesOwnProfile } from "./browserArguments.js";
 import { wait, WindowLostError } from "./browserWindow.js";
@@ -16,12 +17,14 @@ const CONNECT_TIMEOUT_MS = 20_000;
 const END_TIMEOUT_MS = 5_000;
 /** How long a browser that is just being closed may keep the next one waiting. */
 const BUSY_TIMEOUT_MS = 2_000;
+const RELAY = "browser";
 
 /** Resolves when the running browser has ended. The companion has one profile per workspace, so one browser at a time. */
 let running: Promise<void> | undefined;
 
 export async function openRemoteWindow(
   browser: Browser,
+  ports: ForwardedPorts,
   options: { privateWindow: boolean; extraArgs: string[] },
 ): Promise<ChromiumWindow> {
   if (vscode.env.uiKind === vscode.UIKind.Web) {
@@ -37,7 +40,8 @@ export async function openRemoteWindow(
   const kill = (): Thenable<unknown> => vscode.commands.executeCommand("js-debug-companion.kill", { launchId });
   let connected!: (transport: CdpTransport) => void;
   const connection = new Promise<CdpTransport>((resolve) => (connected = resolve));
-  const relay = await RelayServer.start((transport) => connected(transport));
+  const relay = await RelayServer.start((transport) => connected(transport), ports.get(RELAY));
+  await ports.set(RELAY, relay.port);
   try {
     await vscode.commands.executeCommand("js-debug-companion.launchAndAttach", {
       type: browser.id === "edge" ? "edge" : "chrome",
