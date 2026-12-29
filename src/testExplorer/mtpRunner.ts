@@ -48,6 +48,7 @@ export interface MtpRunResult {
   program: string;
   /** Build log on a build failure, otherwise the tail of the test host's console output. */
   output: string;
+  buildFailed?: boolean;
 }
 
 export interface MtpRunOptions {
@@ -78,7 +79,7 @@ export interface MtpDiscoverOptions {
 export async function runMtpTests(opts: MtpRunOptions): Promise<MtpRunResult> {
   const built = await buildAndResolve(opts.project, opts.framework, opts.output);
   if (!built.ok) {
-    return { ok: false, results: [], program: "", output: built.output };
+    return { ok: false, results: [], program: "", output: built.output, buildFailed: true };
   }
 
   // Retain the host's console output even when the caller streams it elsewhere: if the host dies
@@ -106,18 +107,24 @@ export async function runMtpTests(opts: MtpRunOptions): Promise<MtpRunResult> {
   return { ok, results: mtpNodesToResults(collected), program: built.program, output: tail.text() };
 }
 
-/** Discovers the tests without running them. Returns the action (test) nodes. */
+/**
+ * Discovers the tests without running them. Returns the action (test) nodes. Throws when the list
+ * could not be read, so that an empty or partial one is never taken for the project's tests.
+ */
 export async function discoverMtpTests(opts: MtpDiscoverOptions): Promise<MtpTestNode[]> {
   const built = await buildAndResolve(opts.project, opts.framework, opts.output);
   if (!built.ok) {
-    return [];
+    throw new Error("The build failed.");
   }
   const collected: MtpTestNode[] = [];
-  await runMtpSession(
+  const ok = await runMtpSession(
     built.program,
     { method: MTP_METHODS.discoverTests, debug: false, output: opts.output, token: opts.token },
     collected,
   );
+  if (!ok) {
+    throw new Error(opts.token.isCancellationRequested ? "Cancelled." : "The test host stopped early.");
+  }
   return collected.filter(isActionNode);
 }
 
@@ -160,6 +167,7 @@ function runMtpSession(program: string, params: MtpSessionParams, collected: Mtp
     let child: ChildProcess | undefined;
     let connection: MessageConnection | undefined;
     let settled = false;
+    let completedRun = false;
     let cancelSub: vscode.Disposable | undefined;
     let connectTimer: NodeJS.Timeout | undefined;
     const notifyExit = createExitNotifier(async () => {
@@ -241,10 +249,11 @@ function runMtpSession(program: string, params: MtpSessionParams, collected: Mtp
         }
         fail(err);
       });
-      // If the host dies before the run completes, resolve as failed rather than hang.
+      // If the host dies before the run completes, resolve as failed rather than hang. After it
+      // completed, the exit is the answer to our `exit` and may overtake the send below.
       child.on("exit", () => {
         if (!settled) {
-          done(false);
+          done(completedRun);
         }
       });
       connectTimer = setTimeout(
@@ -329,6 +338,7 @@ function runMtpSession(program: string, params: MtpSessionParams, collected: Mtp
       // cannot hang the session.
       await Promise.race([completed, delay(2000)]);
 
+      completedRun = true;
       // Await the exit send before tearing down the socket, so the write can't race the dispose.
       await notifyExit();
       done(true);

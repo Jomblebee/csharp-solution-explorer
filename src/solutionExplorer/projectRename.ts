@@ -10,6 +10,7 @@ import { toPosixRelative } from "./fsPathUtils.js";
 import { type PathRename, renameInProjectReferences } from "./parsers/csprojWriter.js";
 import { renameProjectEntry } from "./parsers/slnWriter.js";
 import { renameSlnxProjectEntry } from "./parsers/slnxWriter.js";
+import { assertSolutionNameFree } from "./parsers/solutionEdits.js";
 import { checkProjectFolder, ownsWholeFolder, ProjectFolderCheck } from "./projectFolderCheck.js";
 
 /** What Visual Studio refuses too, plus characters with a meaning in MSBuild paths. */
@@ -95,7 +96,9 @@ export async function planProjectRename(options: ProjectRenameOptions): Promise<
     const oldPath = toPosixRelative(solutionDir, projectFile);
     const newPath = toPosixRelative(solutionDir, newProjectFile);
     const found = await addEdit(solution.file, solution.file, (text) => {
-      if (solution.file.toLowerCase().endsWith(".slnx")) {
+      const isSlnx = solution.file.toLowerCase().endsWith(".slnx");
+      assertSolutionNameFree(text, isSlnx, newName, { id: solution.entry });
+      if (isSlnx) {
         return renameSlnxProjectEntry(text, solution.entry, newPath);
       }
       const usesBackslash = text.includes(`"${oldPath.replaceAll("/", "\\")}"`);

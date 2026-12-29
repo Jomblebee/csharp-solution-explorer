@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
+import { isCsharpIdentifier, isRazorComponentName } from "../csharpIdentifier.js";
 import { applyCursorTemplate, buildNamespace, readRootNamespace } from "../csharpTemplates.js";
 import { basenameWithoutExtension } from "../fsPathUtils.js";
 import { SolutionTreeDataProvider } from "../tree/solutionTreeDataProvider.js";
@@ -24,7 +25,7 @@ function validateNewCsharpName(value: string, dirPath: string, suffix: string): 
   if (!value.trim()) {
     return "Name must not be empty";
   }
-  if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(value)) {
+  if (!isCsharpIdentifier(value)) {
     return "Must be a valid C# identifier: start with a letter or underscore, then letters, digits, or underscores only";
   }
   if (fs.existsSync(path.join(dirPath, `${value}${suffix}`))) {
@@ -77,7 +78,7 @@ async function createNewCsharpFile(
       if (baseError) {
         return baseError;
       }
-      if (opts.requiresUppercase && value && !/^[A-Z]/.test(value)) {
+      if (opts.requiresUppercase && !isRazorComponentName(value)) {
         return "Razor component names must start with an uppercase letter (Blazor convention)";
       }
       return undefined;

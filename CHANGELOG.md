@@ -6,6 +6,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- **A click on a file in the Solution Explorer** shows it as a preview and leaves the keyboard in the tree, as in
+  VS Code's own Explorer; a double click moves to the editor. Until now, pressing Delete after a click edited the code.
+- **NuGet Package Manager**: selecting a package ticks the projects that have it, no longer every project of
+  the solution.
+
+### Fixed
+
+- **F5** works again at once after a failed build. It did nothing until the "Build failed" notification was closed.
+- **Test results stay** when a project file or the code changes, instead of disappearing from the Testing view.
+- The **Test Run Dashboard** says **Failed** when a test project does not build or its run breaks off, not **Passed**.
+- **Solution folders and projects** can no longer get a name the solution already has at that place, which left a
+  solution that does not build (`MSB5004`).
+- **Names with letters such as `Ü` or `é`** are accepted for new and renamed classes and components, and folder names
+  with characters C# does not allow, such as `my-folder`, no longer give an invalid namespace.
+- A **program that crashes in a terminal** shows its exit code, and an external window waits for Enter instead of
+  closing with the error message. A program that ends right away no longer reports that it did not start.
+- Packages the SDK adds by itself no longer show up as installed or to be updated.
+
 ## [0.23.1] - 2026-12-29
 
 ### Fixed

@@ -7,7 +7,6 @@ import {
   FrameworkReferenceInfo,
   FsEntry,
   FsGroup,
-  OPEN_FILE_COMMAND_ID,
   PackageReferenceInfo,
   ProjectInfo,
   ProjectReferenceInfo,
@@ -159,6 +158,14 @@ export class PackageReferenceTreeItem extends vscode.TreeItem {
   }
 }
 
+/**
+ * VS Code's own command: only for this id does a tree pass on how the row was opened, so a single
+ * click previews and keeps the focus in the tree and a double click opens for good.
+ */
+function openFileCommand(uri: vscode.Uri): vscode.Command {
+  return { command: "vscode.open", title: "Open File", arguments: [uri] };
+}
+
 export class ProjectReferenceTreeItem extends vscode.TreeItem {
   constructor(public readonly info: ProjectReferenceInfo) {
     super(
@@ -174,11 +181,7 @@ export class ProjectReferenceTreeItem extends vscode.TreeItem {
     this.iconPath = info.isTransitive
       ? new vscode.ThemeIcon("references", new vscode.ThemeColor("disabledForeground"))
       : new vscode.ThemeIcon("references");
-    this.command = {
-      command: OPEN_FILE_COMMAND_ID,
-      title: "Open File",
-      arguments: [info.uri],
-    };
+    this.command = openFileCommand(info.uri);
   }
 }
 
@@ -211,11 +214,7 @@ export class FileTreeItem extends vscode.TreeItem {
       this.description = "(excluded)";
       this.tooltip = "Excluded from the project by .csproj Include/Remove/Exclude rules.";
     }
-    this.command = {
-      command: OPEN_FILE_COMMAND_ID,
-      title: "Open File",
-      arguments: [entry.uri],
-    };
+    this.command = openFileCommand(entry.uri);
   }
 }
 
@@ -237,11 +236,7 @@ export class NestedFileTreeItem extends vscode.TreeItem {
       this.description = "(excluded)";
       this.tooltip = "Excluded from the project by .csproj Include/Remove/Exclude rules.";
     }
-    this.command = {
-      command: OPEN_FILE_COMMAND_ID,
-      title: "Open File",
-      arguments: [entry.uri],
-    };
+    this.command = openFileCommand(entry.uri);
   }
 }
 

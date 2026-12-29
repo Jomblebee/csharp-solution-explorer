@@ -133,6 +133,11 @@ describe("project rename", () => {
       await refuses({}, /'New\.csproj' already exists/);
     });
 
+    it("a name that another project in the same solution folder has", async () => {
+      write("All.slnx", slnx("src/Old/Old.csproj", "elsewhere/New.csproj"));
+      await refuses({}, /already has a project 'New'/);
+    });
+
     it("a solution without the project", () =>
       refuses({ solution: { file: at("All.slnx"), entry: "gone/Old.csproj" } }, /not found in 'All\.slnx'/));
 

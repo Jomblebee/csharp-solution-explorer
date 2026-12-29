@@ -182,7 +182,8 @@ export class TestRunDashboard implements vscode.Disposable, PanelHost {
       return;
     }
     const update = this.tracker.drain();
-    if (this.revealPending && update.failed + update.errored > 0) {
+    const failed = update.failed + update.errored > 0 || update.projects.some((project) => project.error !== undefined);
+    if (this.revealPending && failed) {
       this.revealPending = false;
       this.panel = TestRunDashboardPanel.createOrShow(this.context, this, true);
       // The delta only makes sense to a panel that saw the rows before it; a panel opening now needs

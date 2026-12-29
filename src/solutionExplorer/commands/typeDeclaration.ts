@@ -2,12 +2,7 @@
 // rename `class OrderService` too (Visual Studio's "rename the code element as well?"). Free of
 // `vscode` imports so the rules are unit-testable without an extension host.
 
-const CSHARP_IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
-
-/** Whether `name` can be a C# type name (no verbatim `@`, no generic arity). */
-export function isCsharpTypeName(name: string): boolean {
-  return CSHARP_IDENTIFIER.test(name);
-}
+import { IDENTIFIER_PART, isCsharpIdentifier } from "../csharpIdentifier.js";
 
 /**
  * Replaces comments and string/char literals with spaces of the same length, so a search over the
@@ -88,11 +83,12 @@ export function blankCommentsAndStrings(text: string): string {
  * outside comments and strings, or undefined when the file declares no type of that name.
  */
 export function findTypeDeclaration(text: string, name: string): number | undefined {
-  if (!isCsharpTypeName(name)) {
+  if (!isCsharpIdentifier(name)) {
     return undefined;
   }
   const code = blankCommentsAndStrings(text);
-  const pattern = new RegExp(`\\b(?:class|interface|struct|enum|record(?:\\s+(?:class|struct))?)\\s+(${name})\\b`, "g");
+  const keyword = "(?:class|interface|struct|enum|record(?:\\s+(?:class|struct))?)";
+  const pattern = new RegExp(`(?<![${IDENTIFIER_PART}])${keyword}\\s+${name}(?![${IDENTIFIER_PART}])`, "u");
   const match = pattern.exec(code);
   if (!match) {
     return undefined;

@@ -18,6 +18,36 @@ describe("getAssetsFilePath", () => {
 });
 
 describe("parseProjectAssets", () => {
+  it("leaves out the packages the SDK references by itself", () => {
+    const json = JSON.stringify({
+      targets: {
+        "net10.0": {
+          "Microsoft.AspNetCore.App.Internal.Assets/10.0.0": { type: "package" },
+          "Serilog/4.0.0": { type: "package" },
+        },
+      },
+      project: {
+        frameworks: {
+          "net10.0": {
+            dependencies: {
+              "Microsoft.AspNetCore.App.Internal.Assets": {
+                target: "Package",
+                version: "[10.0.0, )",
+                autoReferenced: true,
+              },
+              Serilog: { target: "Package", version: "[4.0.0, )" },
+            },
+          },
+        },
+      },
+    });
+
+    assert.deepEqual(
+      parseProjectAssets(json).packages.map((pkg) => pkg.name),
+      ["Serilog"],
+    );
+  });
+
   it("returns empty results for invalid JSON", () => {
     assert.deepEqual(parseProjectAssets("{ not json"), { frameworks: [], packages: [], analyzers: [] });
   });

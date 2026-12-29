@@ -5,6 +5,8 @@
 (function () {
   "use strict";
   const vscode = acquireVsCodeApi();
+  // @ts-ignore — defined by selection.js, loaded before this script.
+  const { installedVersionInProject, defaultTicks, ticksAfterStateChange } = window.CseNugetSelection;
 
   /** @typedef {{ id: string, version: string }} InstalledPackage */
   /** @typedef {{ name: string, fsPath: string, relativePath: string, packages: InstalledPackage[] }} ProjectState */
@@ -14,8 +16,12 @@
   const state = {
     /** @type {SolutionState} */
     solution: { solutionName: "", projects: [] },
-    /** @type {Set<string>} */
+    /** @type {Set<string>} — the ticked projects, for the selected package. */
     checked: new Set(),
+    /** True once the user ticked by hand: the ticks then stay until another package is selected. */
+    tickedByHand: false,
+    /** @type {string|undefined} — the project the manager was opened for. */
+    preselect: undefined,
     tab: "browse",
     prerelease: false,
     query: "",
@@ -146,16 +152,6 @@
 
   function post(msg) {
     vscode.postMessage(msg);
-  }
-
-  // The installed/consolidate lists are computed by the extension (where `compareVersions` lives and
-  // where the code is type-checked and tested) and pushed alongside the solution state. This lookup
-  // stays here because it only feeds the "v1.2.3 / —" column of the project checklist; which projects
-  // an operation actually touches is decided host-side.
-  function installedVersionInProject(project, id) {
-    const lower = id.toLowerCase();
-    const hit = project.packages.find((p) => p.id.toLowerCase() === lower);
-    return hit ? hit.version : undefined;
   }
 
   // ---- shell ----
@@ -459,7 +455,9 @@
 
   // ---- details ----
   function selectPackage(id, version) {
+    const other = (state.selectedId || "").toLowerCase() !== id.toLowerCase();
     state.selectedId = id;
+    if (other) resetTicks();
     state.selectedVersion = version || null;
     renderList();
     requestDetails(id, version);
@@ -470,6 +468,11 @@
     state.details = null;
     renderDetail();
     post({ type: "getDetails", id, version: version || undefined, requestId: ++state.detailsRequestId });
+  }
+
+  function resetTicks() {
+    state.tickedByHand = false;
+    state.checked = new Set(defaultTicks(state.solution.projects, state.selectedId, state.preselect));
   }
 
   function checkedProjects() {
@@ -517,7 +520,9 @@
       if (v === currentVersion()) opt.setAttribute("selected", "true");
       versionSelect.appendChild(opt);
     }
-    const anyChecked = checkedProjects().length > 0;
+    const ticked = checkedProjects();
+    const anyChecked = ticked.length > 0;
+    const anyHasIt = ticked.some((p) => installedVersionInProject(p, state.selectedId));
     const installBtn = el("button", {
       class: "action",
       onclick: () => apply("install", currentVersion()),
@@ -526,16 +531,17 @@
       class: "action secondary",
       onclick: () => apply("uninstall"),
     }, ["Uninstall"]);
-    if (!anyChecked || isBusy() || isCentrallyManaged()) {
-      installBtn.setAttribute("disabled", "true");
-      uninstallBtn.setAttribute("disabled", "true");
-    }
+    if (!anyChecked || isBusy() || isCentrallyManaged()) installBtn.setAttribute("disabled", "true");
+    if (!anyHasIt || isBusy() || isCentrallyManaged()) uninstallBtn.setAttribute("disabled", "true");
     if (isCentrallyManaged()) {
       const reason = "Disabled: this solution uses Central Package Management.";
       installBtn.setAttribute("title", reason);
       uninstallBtn.setAttribute("title", reason);
     }
     detailEl.appendChild(el("div", { class: "controls" }, [el("span", { text: "Version:" }), versionSelect, installBtn, uninstallBtn]));
+    if (!anyChecked && !isCentrallyManaged()) {
+      detailEl.appendChild(el("div", { class: "hint", text: "Select the projects to install into." }));
+    }
 
     // Links
     const links = [];
@@ -651,6 +657,7 @@
       onclick: () => {
         if (allChecked) state.checked.clear();
         else state.solution.projects.forEach((p) => state.checked.add(p.fsPath));
+        state.tickedByHand = true;
         renderDetail();
       },
     });
@@ -661,6 +668,7 @@
         onchange: (e) => {
           if (e.target.checked) state.checked.add(project.fsPath);
           else state.checked.delete(project.fsPath);
+          state.tickedByHand = true;
           renderDetail();
         },
       });
@@ -772,7 +780,12 @@
         if (msg.solutionFsPath) {
           vscode.setState({ solutionFsPath: msg.solutionFsPath, preselectFsPath: msg.preselectFsPath });
         }
-        applySolutionState(msg, msg.preselectFsPath);
+        // Only an opening of the manager names the solution; a refresh keeps what it was opened for.
+        if (msg.solutionFsPath) {
+          state.preselect = msg.preselectFsPath;
+          state.tickedByHand = false;
+        }
+        applySolutionState(msg);
         break;
       case "searchResults":
         if (msg.requestId === state.searchRequestId) {
@@ -814,22 +827,16 @@
    * Adopts a `state` message. The solution state and the lists the extension derived from it always
    * travel together, so they are applied together and can never disagree.
    */
-  function applySolutionState(msg, preselectFsPath) {
+  function applySolutionState(msg) {
     const first = state.solution.projects.length === 0;
     state.solution = msg.state || { solutionName: "", projects: [] };
     state.installed = msg.installed || [];
     state.consolidate = msg.consolidate || [];
+    state.checked = ticksAfterStateChange(state);
     if (first) {
-      // Default selection: the invoking project only, else every project.
-      const preselect = preselectFsPath && state.solution.projects.find((p) => p.fsPath === preselectFsPath);
-      if (preselect) state.checked = new Set([preselect.fsPath]);
-      else state.solution.projects.forEach((p) => state.checked.add(p.fsPath));
       buildShell();
       setTab("browse");
     } else {
-      // Keep checks that still exist after a refresh.
-      const existing = new Set(state.solution.projects.map((p) => p.fsPath));
-      state.checked = new Set([...state.checked].filter((fs) => existing.has(fs)));
       const nameEl = document.querySelector(".solution-name");
       if (nameEl) nameEl.textContent = "Solution: " + state.solution.solutionName;
       renderTabs();
@@ -840,7 +847,7 @@
 
   function onApplyResult(msg) {
     endBusy();
-    if (msg.state) applySolutionState(msg, undefined);
+    if (msg.state) applySolutionState(msg);
     const failed = (msg.results || []).filter((r) => !r.ok);
     if (failed.length) {
       toast(`${msg.id}: failed in ${failed.map((r) => r.project).join(", ")} — ${failed[0].error}`, true);
@@ -856,7 +863,7 @@
 
   function onBatchResult(msg) {
     endBusy();
-    if (msg.state) applySolutionState(msg, undefined);
+    if (msg.state) applySolutionState(msg);
     const entries = msg.entries || [];
     const failedEntries = entries.filter((e) => (e.results || []).some((r) => !r.ok));
     if (msg.message) {

@@ -20,6 +20,7 @@ import {
 } from "../../solutionExplorer/workspaceProjects.js";
 import { getStartupProjectFsPath } from "../../solutionExplorer/launchProfiles/launchProfileState.js";
 import { getBuildConfiguration } from "../../solutionExplorer/buildConfiguration/buildConfigurationState.js";
+import { isProcessAlive } from "./attachPidFile.js";
 import { spawnForAttach, TerminalHost } from "./attachTerminal.js";
 import { releaseDebugTerminal } from "./integratedTerminal.js";
 import { usableStartupHook } from "./startupHook.js";
@@ -27,6 +28,7 @@ import { buildExternalAttachConfig, buildLaunchConfig, DEBUG_TYPE } from "../deb
 import { CONFIG_SECTION } from "../debugSettings.js";
 import { usableTerminalHost } from "../f5Policy.js";
 import { isRemoteWindow } from "../../shared/remoteWindow.js";
+import { notifyBuildFailed } from "../buildFailedNotification.js";
 import { canSkipBuild, outputMissing, recordingBuild } from "../buildSkip.js";
 import { DebuggerStateStore } from "../debugState.js";
 import { AmbiguousFrameworkError, queryProjectOutput } from "../projectOutput.js";
@@ -120,13 +122,9 @@ async function start(
       output.appendLine(result.output);
       if (!result.ok) {
         state.set({ phase: "failed", detail: "The build failed." });
-        const choice = await vscode.window.showErrorMessage(
-          `Build failed for ${project.name}. Debugging was not started.`,
-          "Show Output",
-        );
-        if (choice === "Show Output") {
-          output.show(true);
-        }
+        notifyBuildFailed(vscode.window.showErrorMessage, `Build failed for ${project.name}. Debugging was not started.`, {
+          "Show Output": () => output.show(true),
+        });
         return false;
       }
       note("Build succeeded.");
@@ -196,6 +194,13 @@ async function start(
       terminalName,
     });
 
+    // Not a failure: a short program is over before anyone can attach, and its terminal shows what it said.
+    if (!isProcessAlive(pid)) {
+      output.appendLine(`${project.name} ended before the debugger was attached.`);
+      releaseDebugTerminal(terminalName);
+      state.set({ phase: "idle" });
+      return false;
+    }
     note(`Attaching to pid ${pid} (${launch.program}).`);
     state.update({ activity: `Attaching to pid ${pid}…` });
     const started = await vscode.debug.startDebugging(
@@ -224,7 +229,9 @@ async function start(
       // No session started, so none will ever terminate: release here, or the terminal stays marked
       // busy forever and the next run opens a second one.
       releaseDebugTerminal(terminalName);
-      state.set({ phase: "failed", detail: "netcoredbg could not attach to the external process." });
+      state.set(
+        isProcessAlive(pid) ? { phase: "failed", detail: "netcoredbg could not attach to the external process." } : { phase: "idle" },
+      );
     }
     return started;
   } catch (err) {

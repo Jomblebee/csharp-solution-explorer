@@ -1,5 +1,9 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import {
   AttachSpawnRequest,
   buildPosixWrapperScript,
@@ -21,17 +25,11 @@ describe("buildPosixWrapperScript", () => {
     const script = buildPosixWrapperScript(req());
     const lines = script.split("\n");
     assert.equal(lines[0], "#!/bin/bash");
-    assert.equal(lines[2], "cd '/repo/src/Web'");
-    assert.ok(script.includes("'dotnet' 'exec' '/repo/src/Web/bin/Debug/net10.0/Web.dll' < /dev/tty &\n"));
+    assert.equal(lines[1], "cd '/repo/src/Web'");
+    assert.ok(script.includes("'dotnet' 'exec' '/repo/src/Web/bin/Debug/net10.0/Web.dll' 2>&3 3>&- < /dev/tty &\n"));
     assert.ok(script.includes("\npid=$!\n"));
     assert.ok(script.includes("echo $pid > '/tmp/cse-attach-abc/pid.txt'\n"));
     assert.ok(script.includes("\nwait $pid\n"));
-  });
-
-  it("traps EXIT to remove the pidfile's own temp directory, before anything else runs", () => {
-    const script = buildPosixWrapperScript(req());
-    const lines = script.split("\n");
-    assert.equal(lines[1], "trap 'rm -rf '\\''/tmp/cse-attach-abc'\\''' EXIT");
   });
 
   it("puts the start-up hook in front of those of the launch profile and the shell", () => {
@@ -74,13 +72,6 @@ describe("buildPosixWrapperScript", () => {
     assert.ok(script.includes("'it'\\''s fine'"));
   });
 
-  it("skips the keypress pause and exits immediately when killed by a signal (status >= 128)", () => {
-    const script = buildPosixWrapperScript(req());
-    assert.ok(script.includes("\nstatus=$?\nif [ $status -ge 128 ]; then\n  exit $status\nfi\n"));
-    // The early `exit` must come before the pause, so a signal-killed run never reaches `read`.
-    assert.ok(script.indexOf("if [ $status -ge 128 ]") < script.indexOf("read -r _"));
-  });
-
   it("reports the exit code without waiting for a keypress when pauseOnExit is false", () => {
     const script = buildPosixWrapperScript(req({ pauseOnExit: false }));
     // An integrated terminal keeps the output on screen anyway, and a script parked at `read` would
@@ -90,24 +81,67 @@ describe("buildPosixWrapperScript", () => {
   });
 });
 
+// Runs the script for real, with a stand-in for `dotnet`. Tests have no terminal, hence /dev/null.
+describe("buildPosixWrapperScript, run by bash", { skip: process.platform === "win32" }, () => {
+  const run = (dotnet: string): { status: number | null; stdout: string; stderr: string; pidFile: string } => {
+    const bin = mkdtempSync(path.join(os.tmpdir(), "cse-bin-"));
+    const dir = mkdtempSync(path.join(os.tmpdir(), "cse-attach-"));
+    try {
+      writeFileSync(path.join(bin, "dotnet"), `#!/bin/bash\n${dotnet}\n`, { mode: 0o755 });
+      const script = buildPosixWrapperScript(
+        req({ cwd: bin, env: { PATH: `${bin}:/usr/bin:/bin` }, pidFilePath: path.join(dir, "pid.txt") }),
+      ).replace("< /dev/tty", "< /dev/null");
+      const { status, stdout, stderr } = spawnSync("bash", ["-c", script], { input: "\n", encoding: "utf8" });
+      return { status, stdout, stderr, pidFile: readFileSync(path.join(dir, "pid.txt"), "utf8") };
+    } finally {
+      rmSync(bin, { recursive: true, force: true });
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+
+  it("keeps the pid file of a program that ends at once, for the extension to read", () => {
+    assert.match(run("exit 0").pidFile, /^\d+\n$/);
+  });
+
+  for (const [end, status] of [
+    ["exit 0", 0],
+    ["exit 5", 5],
+    ["kill -ABRT $$", 134],
+    ["kill -SEGV $$", 139],
+  ] as const) {
+    it(`reports and pauses after \`${end}\`, showing only the program's own output`, () => {
+      const result = run(`echo out; echo err >&2; ${end}`);
+      assert.equal(result.stdout, `out\n\nProcess exited (exit code ${status}). Press Enter to close this terminal.\n`);
+      assert.equal(result.stderr, "err\n");
+    });
+  }
+
+  for (const [signal, status] of [
+    ["HUP", 129],
+    ["INT", 130],
+    ["KILL", 137],
+    ["TERM", 143],
+  ] as const) {
+    it(`ends silently and at once after SIG${signal}`, () => {
+      // A background job of a script starts with SIGINT ignored, so the stand-in cannot send that one.
+      const result = run(signal === "INT" ? `exit ${status}` : `kill -${signal} $$`);
+      assert.deepEqual([result.status, result.stdout, result.stderr], [status, "", ""]);
+    });
+  }
+});
+
 describe("buildWindowsWrapperScript", () => {
   it("sets the working directory and starts dotnet via Start-Process -PassThru", () => {
     const script = buildWindowsWrapperScript(req());
-    assert.ok(script.startsWith("try {\r\n  Set-Location -LiteralPath '/repo/src/Web'\r\n"));
+    assert.ok(script.startsWith("Set-Location -LiteralPath '/repo/src/Web'\r\n"));
     assert.ok(script.includes("Start-Process -FilePath 'dotnet' -ArgumentList @("));
     assert.ok(script.includes("-PassThru -NoNewWindow"));
     assert.ok(script.includes("$p.Id | Out-File -FilePath '/tmp/cse-attach-abc/pid.txt' -Encoding ascii\r\n"));
     assert.ok(script.includes("Wait-Process -Id $p.Id\r\n"));
   });
 
-  it("wraps the body in try/finally so its own temp directory is removed on every exit path", () => {
-    const script = buildWindowsWrapperScript(req());
-    assert.ok(script.includes("\r\n} finally {\r\n"));
-    assert.ok(
-      script.trimEnd().endsWith(
-        "  Remove-Item -LiteralPath '/tmp/cse-attach-abc' -Recurse -Force -ErrorAction SilentlyContinue\r\n}",
-      ),
-    );
+  it("leaves the temp directory to the extension, which may not have read the pid yet", () => {
+    assert.ok(!buildWindowsWrapperScript(req()).includes("Remove-Item"));
   });
 
   it("puts the start-up hook in front of those of the launch profile and the shell", () => {
@@ -152,7 +186,5 @@ describe("buildWindowsWrapperScript", () => {
     const script = buildWindowsWrapperScript(req({ pauseOnExit: false }));
     assert.ok(!script.includes("Read-Host"));
     assert.ok(script.includes('Write-Host "Process exited."\r\n'));
-    // The temp-directory cleanup must still run on the way out.
-    assert.ok(script.includes("\r\n} finally {\r\n"));
   });
 });

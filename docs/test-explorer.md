@@ -52,9 +52,11 @@ through `dotnet test` on the .NET 10 SDK as before.
   (`summary` / `normal` / `full`) controls only the panel.
 - **Multi-targeted projects** ask which target framework to use before a run, once per project, and
   can be skipped from that picker. Only concrete `netN.N` monikers are offered.
-- **Refresh** happens on its own: changing a project file re-discovers everything, changing a `.cs`,
-  `.fs` or `.vb` file invalidates just that project's test list. The refresh button in the Testing
-  view does the same by hand.
+- **Refresh** happens on its own and keeps the tests and results already shown: changing a project
+  file adds or removes projects in the list, and a project whose file or `.cs`, `.fs` or `.vb` code
+  changed is discovered again on its next run, or when you collapse and expand it. While tests are
+  running, all this waits for the run to end. The refresh button in the Testing view rebuilds the
+  whole list.
 
 ## Test Run Dashboard
 
@@ -64,6 +66,9 @@ slowest tests of the run and a live activity feed. It is a view, not a second te
 number comes from the same run the Testing view is driving, and the buttons (**Cancel run**,
 **Re-run failed**, **Re-run all**) go through the same run profile a click in that view would.
 
+- **A run that did not get to run is not a pass.** A project that does not build or start is marked
+  as failed, and so is the run; a run that ends without an error and without a single result reads
+  **No tests run**.
 - **Closing the tab does not cancel the run.** The aggregation lives outside the panel, so reopening
   it mid-run (**C# Solution Explorer: Show Test Run Dashboard**) catches up to the current state
   instead of starting at zero.

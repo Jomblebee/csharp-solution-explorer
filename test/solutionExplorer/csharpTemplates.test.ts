@@ -256,6 +256,15 @@ describe("applyCursorTemplate", () => {
   });
 });
 
+describe("buildNamespace with names that are no identifiers", () => {
+  it("replaces what C# does not allow and keeps non-ASCII letters", () => {
+    assert.equal(
+      buildNamespace("My-App.Core", "/repo/App", "/repo/App/Über uns/2024/v1.0"),
+      "My_App.Core.Über_uns._2024.v1._0",
+    );
+  });
+});
+
 describe("readRootNamespace", () => {
   const read = (properties: string): string | undefined =>
     readRootNamespace(`\uFEFF<Project Sdk="Microsoft.NET.Sdk">\n${properties}\n</Project>`, path.join("src", "My.App.csproj"));

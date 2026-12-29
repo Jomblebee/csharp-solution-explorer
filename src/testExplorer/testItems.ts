@@ -49,6 +49,12 @@ export class TestItemIndex {
     this.fqnByItemId.clear();
   }
 
+  /** Drops one test that no longer exists. */
+  forget(methodId: string): void {
+    this.nodeByItemId.delete(methodId);
+    this.fqnByItemId.delete(methodId);
+  }
+
   /** Drops everything belonging to one project (its discovery is being invalidated). */
   forgetProject(projectId: string): void {
     const prefix = projectId + "::";
@@ -120,9 +126,12 @@ export function reportNode(ctx: TestReportContext, node: MtpTestNode): void {
 export function reportResults(ctx: TestReportContext, results: TrxTestResult[], ok: boolean, rawOutput: string): void {
   const { controller, run, projectItem, project, index } = ctx;
   if (results.length === 0) {
-    const message = ok ? "No tests were found in this project." : rawOutput.trim() || "The test run failed.";
-    run.errored(projectItem, new vscode.TestMessage(message));
-    ctx.tracker?.projectErrored(projectItem.id, message);
+    if (ok) {
+      // A filter without a match, or an empty project: nothing for the dashboard to call a failure.
+      run.errored(projectItem, new vscode.TestMessage("No tests were found in this project."));
+    } else {
+      failProject(ctx, rawOutput.trim() || "The test run failed.");
+    }
     return;
   }
 
@@ -134,6 +143,12 @@ export function reportResults(ctx: TestReportContext, results: TrxTestResult[], 
       applyResult(ctx, item, methodNode.result);
     }
   }
+}
+
+/** An error of the project as a whole, shown in the Testing view and on the dashboard. */
+export function failProject(ctx: TestReportContext, message: string): void {
+  ctx.run.errored(ctx.projectItem, new vscode.TestMessage(toCrlf(message)));
+  ctx.tracker?.projectErrored(ctx.projectItem.id, message);
 }
 
 function applyResult(ctx: TestReportContext, item: vscode.TestItem, result: TrxTestResult): void {

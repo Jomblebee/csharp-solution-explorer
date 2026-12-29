@@ -14,6 +14,7 @@ import { activateTestExplorer } from "./testExplorer/activate.js";
 import { registerSolutionExplorerCommands } from "./solutionExplorer/commands/commands.js";
 import { registerRunControls } from "./solutionExplorer/runControls/registerRunControls.js";
 import { checkDotnetSdk } from "./solutionExplorer/dotnetSdkNotifier.js";
+import { opensFile } from "./solutionExplorer/tree/treeReveal.js";
 import { SolutionTreeDragAndDropController } from "./solutionExplorer/tree/dragAndDropController.js";
 import {
   disposeLaunchProfileState,
@@ -192,6 +193,11 @@ function registerAutoReveal(
       .getConfiguration("csharpSolutionExplorer")
       .get<boolean>("autoReveal", true);
     if (!autoReveal || !editor || !treeView.visible || editor.document.uri.scheme !== "file") {
+      return;
+    }
+    // Opened from the tree, which keeps the focus: moving the selection now would turn a following
+    // Delete on a project reference into one on the referenced project.
+    if (opensFile(treeView.selection, editor.document.uri.fsPath)) {
       return;
     }
     try {

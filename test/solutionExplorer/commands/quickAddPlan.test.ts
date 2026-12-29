@@ -51,6 +51,13 @@ describe("planQuickAdd", () => {
     assert.equal(ok("wwwroot/css/site.css").file?.extension, ".css");
   });
 
+  it("accepts non-ASCII letters in type and component names", () => {
+    assert.equal(ok("Überprüfung").file?.kind, "class");
+    assert.equal(ok("IÄnderung").file?.kind, "interface");
+    assert.equal(ok("Übersicht.razor").file?.kind, "razor");
+    assert.match(error("übersicht.razor"), /uppercase/);
+  });
+
   it("rejects names that are no C# type", () => {
     assert.match(error("Order-Service.cs"), /valid C# type name/);
     assert.match(error("1Order"), /valid C# type name/);

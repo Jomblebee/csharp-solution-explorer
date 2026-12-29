@@ -38,6 +38,7 @@ import { HandledBreakpoints } from "./breakpoints/handledBreakpoints.js";
 import { childrenOf } from "./childProcesses.js";
 import { DapMessageParser, encodeDapMessage } from "./dapFraming.js";
 import { OwnRequests, type DapAnswer } from "./dapRequests.js";
+import { isProcessAlive } from "./externalTerminal/attachPidFile.js";
 import { startFailureMessage } from "./netcoredbgPackage.js";
 import { CommReader, DapThread, nameThreads, readCommFromProc } from "./threadNames.js";
 import { ReadableValues } from "./values/readableValues.js";
@@ -454,6 +455,13 @@ export class NetcoredbgProxyAdapter implements vscode.DebugAdapter {
    * netcoredbg's raw native-HRESULT failure reach VS Code's own (far less actionable) error toast.
    */
   private async retryConfigurationDone(rawMessage: unknown): Promise<void> {
+    // netcoredbg accepts an attach to a program that is over and fails only here; nothing to retry then.
+    if (this.externalAttach && !isProcessAlive(this.externalAttach.processId)) {
+      this.emitter.fire(this.outputEvent("The program ended before the debugger was attached."));
+      this.answer(this.configurationDoneOriginalSeq as number, "configurationDone");
+      this.terminate();
+      return;
+    }
     const detail = typeof rawMessage === "string" ? rawMessage : "unknown error";
     this.configurationDoneAttempts++;
     if (this.configurationDoneAttempts <= CONFIGURATION_DONE_AUTO_RETRIES) {

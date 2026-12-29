@@ -379,6 +379,7 @@ export class NugetManagerPanel {
         ((event && event.message) || "unknown error") + ". Please reload the window.";
     });
   </script>
+  <script nonce="${nonce}" src="${asset("selection.js")}"></script>
   <script nonce="${nonce}" src="${asset("main.js")}"></script>
 </body>
 </html>`;

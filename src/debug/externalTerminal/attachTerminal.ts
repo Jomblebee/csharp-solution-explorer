@@ -11,7 +11,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { runInExternalTerminal, shQuote } from "../../solutionExplorer/externalTerminal.js";
 import { runInIntegratedTerminal } from "./integratedTerminal.js";
-import { waitForPidFile } from "./attachPidFile.js";
+import { takePid } from "./attachPidFile.js";
 import { AttachSpawnRequest, buildPosixWrapperScript, buildWindowsWrapperScript } from "./attachWrapperScript.js";
 
 /** Where the program's console lives: a native OS window, or a VS Code integrated terminal (both real ptys). */
@@ -55,20 +55,11 @@ export async function spawnForAttach(opts: AttachSpawnOptions): Promise<number> 
   }
 
   // The wrapper script owns the window's lifetime (pause-and-wait vs. auto-close — see
-  // attachWrapperScript.ts) and, via its own `trap`/`finally`, its temp directory's cleanup too —
-  // this function only learns the PID long before the script actually exits, so it can't safely
-  // delete `dir` itself on the success path.
+  // attachWrapperScript.ts); its temp directory is removed here.
   if (host === "integrated") {
     runInIntegratedTerminal(terminalName ?? "C#: Debug", req.cwd, command);
   } else {
     await runInExternalTerminal(req.cwd, command, { keepOpenAfterExit: false });
   }
-  try {
-    return await waitForPidFile(pidFilePath, 10_000, 100);
-  } catch (err) {
-    // The one case the script's own cleanup can't cover: it never got far enough to run at all
-    // (terminal never opened, wrong shell on PATH, ...), so nothing will ever fire its trap/finally.
-    await fsp.rm(dir, { recursive: true, force: true }).catch(() => {});
-    throw err;
-  }
+  return takePid(pidFilePath, 10_000, 100);
 }

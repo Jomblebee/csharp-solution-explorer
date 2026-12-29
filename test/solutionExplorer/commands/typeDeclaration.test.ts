@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import {
   blankCommentsAndStrings,
   findTypeDeclaration,
-  isCsharpTypeName,
 } from "../../../src/solutionExplorer/commands/typeDeclaration.js";
+import { isCsharpIdentifier } from "../../../src/solutionExplorer/csharpIdentifier.js";
 
 function at(text: string, name: string): string | undefined {
   const offset = findTypeDeclaration(text, name);
@@ -48,6 +48,18 @@ describe("findTypeDeclaration", () => {
   });
 });
 
+describe("findTypeDeclaration with non-ASCII names", () => {
+  it("finds the declaration", () => {
+    assert.equal(at("public class Überprüfung { }", "Überprüfung"), "Überprüfung");
+    assert.equal(at("record struct Straße(int Länge);", "Straße"), "Straße");
+  });
+
+  it("does not match a name that goes on with a non-ASCII letter", () => {
+    assert.equal(findTypeDeclaration("class Caf\u00e9 { }", "Caf"), undefined);
+    assert.equal(findTypeDeclaration("\u00fcclass Order { }", "Order"), undefined);
+  });
+});
+
 describe("blankCommentsAndStrings", () => {
   it("keeps the length and the line breaks", () => {
     const text = 'a // x\nb "y\\"z" c /* w\n */ d';
@@ -62,11 +74,16 @@ describe("blankCommentsAndStrings", () => {
   });
 });
 
-describe("isCsharpTypeName", () => {
+describe("isCsharpIdentifier", () => {
   it("accepts identifiers only", () => {
-    assert.equal(isCsharpTypeName("OrderService"), true);
-    assert.equal(isCsharpTypeName("_Internal2"), true);
-    assert.equal(isCsharpTypeName("2Order"), false);
-    assert.equal(isCsharpTypeName("Order.Service"), false);
+    assert.equal(isCsharpIdentifier("OrderService"), true);
+    assert.equal(isCsharpIdentifier("_Internal2"), true);
+    assert.equal(isCsharpIdentifier("Überprüfung"), true);
+    assert.equal(isCsharpIdentifier("Zähler\u0308"), true);
+    assert.equal(isCsharpIdentifier("\u0308Order"), false);
+    assert.equal(isCsharpIdentifier("Order-Service"), false);
+    assert.equal(isCsharpIdentifier("Order😀"), false);
+    assert.equal(isCsharpIdentifier("2Order"), false);
+    assert.equal(isCsharpIdentifier("Order.Service"), false);
   });
 });

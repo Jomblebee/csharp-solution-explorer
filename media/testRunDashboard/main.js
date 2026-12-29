@@ -95,7 +95,7 @@
         el("div", { class: "panel-content" }, [
           el("div", { class: "panel-content-inner" }, [
             card("Projects", [el("div", { id: "projectList" }), el("div", { id: "projectNote", class: "note hidden" })]),
-            card("Failures", [el("div", { id: "failureList" }), el("div", { id: "failureEmpty", class: "note", text: "No failures." })], "failureCount"),
+            card("Failures", [el("div", { id: "failureList" }), el("div", { id: "failureEmpty", class: "note", text: "No failed tests." })], "failureCount"),
             card("Slowest tests", [el("div", { id: "slowList" }), el("div", { id: "slowEmpty", class: "note", text: "No timings yet." })]),
             card("Activity", [
               el("div", { class: "tabs" }, [
@@ -262,10 +262,12 @@
     if (!bar) {
       return;
     }
-    // No total means no fraction: an animated stripe is honest, a percentage would not be.
+    // No total means no fraction: an animated stripe is honest, a percentage would not be. Once the
+    // run has ended nothing is still to come, so nothing is striped.
+    const live = update.state === "running";
     const indeterminate = !total;
-    bar.classList.toggle("indeterminate", indeterminate);
-    bar.classList.toggle("lower-bound", !indeterminate && update.totalIsLowerBound);
+    bar.classList.toggle("indeterminate", live && indeterminate);
+    bar.classList.toggle("lower-bound", live && !indeterminate && update.totalIsLowerBound);
     bar.title = update.totalIsLowerBound
       ? "At least this many tests — a project could not report its count before running."
       : "";
@@ -306,8 +308,10 @@
         mini.classList.toggle("indeterminate", project.phase !== "finished" && !known);
       }
       entry.bar.style.width = known ? `${Math.min(100, (project.completed / known) * 100)}%` : "0";
+      entry.row.classList.toggle("failed", !!project.error);
       entry.phase.textContent = phaseText(project);
-      entry.line.textContent = project.error || project.lastLine || "";
+      entry.line.textContent = project.error ? firstLine(project.error) : project.lastLine || "";
+      entry.line.title = project.error || "";
     }
     toggle("projectNote", !anyBatched);
     setText(
@@ -319,7 +323,11 @@
   /** @param {any} project */
   function phaseText(project) {
     if (project.phase === "finished") {
-      return `${project.passed} passed, ${project.failed + project.errored} failed, ${project.skipped} skipped`;
+      const counts = `${project.passed} passed, ${project.failed + project.errored} failed, ${project.skipped} skipped`;
+      if (project.error) {
+        return project.completed ? `Failed — ${counts}` : "Failed";
+      }
+      return project.completed ? counts : "No tests ran";
     }
     if (project.phase === "discovering") {
       return "Discovering tests…";
@@ -540,7 +548,14 @@
     if (!badge) {
       return;
     }
-    const labels = { running: "Running", passed: "Passed", failed: "Failed", cancelled: "Cancelled", idle: "Idle" };
+    const labels = {
+      running: "Running",
+      passed: "Passed",
+      failed: "Failed",
+      cancelled: "Cancelled",
+      empty: "No tests run",
+      idle: "Idle",
+    };
     badge.textContent = labels[state] || state;
     badge.className = state === "failed" ? "badge warn" : "badge";
     badge.setAttribute("aria-live", "polite");
