@@ -149,6 +149,7 @@ export class ProjectPropertiesPanel {
       styles: ["shared/panel.css", "projectProperties/main.css"],
       scripts: [
         "shared/dom.js",
+        "shared/text.js",
         "projectProperties/properties.js",
         "projectProperties/profiles.js",
         "projectProperties/main.js",

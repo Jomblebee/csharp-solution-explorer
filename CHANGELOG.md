@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Add Project Reference** no longer lets projects reference each other in a circle, which does not build; it names
+  the references that already lead back.
+- The **startup project** stays readable in a narrow side bar; the build configuration moves to a row of its own.
+- **Options** and **Project Properties** show bold text, code and links in descriptions instead of raw `**` and backticks.
+
 ## [0.23.2] - 2026-12-29
 
 ### Changed

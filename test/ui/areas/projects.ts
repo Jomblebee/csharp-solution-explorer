@@ -131,6 +131,24 @@ export const projects: Area = {
       },
     },
     {
+      name: "Add Project Reference refuses a circle, names the way and still adds the others",
+      run: async (t) => {
+        const content = t.files.read(`${DOMAIN}/TaskFlow.Domain.csproj`);
+        await t.ui.menu(domain, "Add Project Reference...");
+        await t.ui.pick("TaskFlow.Infrastructure");
+        await t.ui.pick("One");
+        await t.ui.accept();
+        await t.ui.notification("TaskFlow.Infrastructure → TaskFlow.Application → TaskFlow.Domain");
+        await t.files.expectChanges(t.before, {
+          [`${DOMAIN}/TaskFlow.Domain.csproj`]: replaced(
+            content,
+            "</Project>",
+            `  <ItemGroup>\n    <ProjectReference Include="..\\..\\tools\\One.csproj" />\n  </ItemGroup>\n</Project>`,
+          ),
+        });
+      },
+    },
+    {
       name: "Remove project reference drops it and its empty ItemGroup, only after confirmation",
       run: async (t) => {
         const content = t.files.read(APPLICATION);
