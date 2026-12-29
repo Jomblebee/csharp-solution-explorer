@@ -152,13 +152,23 @@ function ownerAlive(name: string): boolean {
   }
 }
 
-/** A new folder for one run; folders of runs that have ended are removed. */
+/** The profile of a run: in its folder, or in the temporary one where macOS's limit of ~103 bytes for socket paths asks for it. */
+function profileOf(run: string): string {
+  const profile = path.join(run, "p");
+  return Buffer.byteLength(path.join(profile, "1.15-main.sock")) > 99
+    ? path.join(tmpdir(), `cse-ui-${createHash("sha256").update(run).digest("hex").slice(0, 8)}`)
+    : profile;
+}
+
+/** A new folder for one run; folders and profiles of runs that have ended are removed. */
 function newRunDir(): string {
   mkdirSync(uiRoot, { recursive: true });
   const commands = processes().map((p) => p.command);
   for (const name of readdirSync(uiRoot).filter((n) => n.startsWith("run-"))) {
     // Runs starting side by side must not remove each other's folder before VS Code is up.
     if (!ownerAlive(name) && !commands.some((command) => command.includes(name))) {
+      // The profile first: only the name of the run's folder tells where it is.
+      rmSync(profileOf(path.join(uiRoot, name)), { recursive: true, force: true });
       rmSync(path.join(uiRoot, name), { recursive: true, force: true });
     }
   }
@@ -167,11 +177,7 @@ function newRunDir(): string {
 
 function prepare(options: StartOptions): { run: string; profile: string; extensions: string; workspace: string } {
   const run = newRunDir();
-  // As in test/integration/profile.ts: macOS limits socket paths in the profile to ~103 bytes.
-  let profile = path.join(run, "p");
-  if (Buffer.byteLength(path.join(profile, "1.15-main.sock")) > 99) {
-    profile = path.join(tmpdir(), `cse-ui-${createHash("sha256").update(run).digest("hex").slice(0, 8)}`);
-  }
+  const profile = profileOf(run);
   const workspace = path.join(run, "TaskFlow");
   cpSync(path.join(root, "samples", "TaskFlow"), workspace, {
     recursive: true,
