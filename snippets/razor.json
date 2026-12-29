@@ -1,0 +1,36 @@
+{
+  "Property": {
+    "prefix": "prop",
+    "body": [
+      "public ${1:int} ${2:MyProperty} { get; set; }$0"
+    ],
+    "description": "Property with get and set"
+  },
+  "Property with private set": {
+    "prefix": "propg",
+    "body": [
+      "public ${1:int} ${2:MyProperty} { get; private set; }$0"
+    ],
+    "description": "Property that only the class itself can set"
+  },
+  "Property with field": {
+    "prefix": "propfull",
+    "body": [
+      "private ${1:int} ${2:myVar};",
+      "",
+      "public $1 ${3:MyProperty}",
+      "{",
+      "\tget { return $2; }",
+      "\tset { $2 = value; }",
+      "}$0"
+    ],
+    "description": "Property with its own field"
+  },
+  "Console.WriteLine": {
+    "prefix": "cw",
+    "body": [
+      "Console.WriteLine($1);$0"
+    ],
+    "description": "Console.WriteLine"
+  }
+}

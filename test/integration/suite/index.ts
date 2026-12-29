@@ -8,6 +8,7 @@ import "./activeSolution";
 import "./languageServer";
 import "./languageServerFeatures";
 import "./razorFeatures";
+import "./csharpSnippets";
 import "./nestedFiles";
 import "./serverOffer";
 import "./workspaceDiagnostics";

@@ -1,0 +1,279 @@
+{
+  "Property": {
+    "prefix": "prop",
+    "body": [
+      "public ${1:int} ${2:MyProperty} { get; set; }$0"
+    ],
+    "description": "Property with get and set"
+  },
+  "Property with private set": {
+    "prefix": "propg",
+    "body": [
+      "public ${1:int} ${2:MyProperty} { get; private set; }$0"
+    ],
+    "description": "Property that only the class itself can set"
+  },
+  "Property with field": {
+    "prefix": "propfull",
+    "body": [
+      "private ${1:int} ${2:myVar};",
+      "",
+      "public $1 ${3:MyProperty}",
+      "{",
+      "\tget { return $2; }",
+      "\tset { $2 = value; }",
+      "}$0"
+    ],
+    "description": "Property with its own field"
+  },
+  "Constructor": {
+    "prefix": "ctor",
+    "body": [
+      "public ${1:${TM_FILENAME_BASE/^([^.`{<]+).*$/$1/}}($2)",
+      "{",
+      "\t$0",
+      "}"
+    ],
+    "description": "Constructor"
+  },
+  "Indexer": {
+    "prefix": "indexer",
+    "body": [
+      "public ${1:object} this[${2:int} index]",
+      "{",
+      "\tget { ${3:throw new NotImplementedException();} }",
+      "\tset { ${4:throw new NotImplementedException();} }",
+      "}$0"
+    ],
+    "description": "Indexer"
+  },
+  "static void Main": {
+    "prefix": "svm",
+    "body": [
+      "static void Main(string[] args)",
+      "{",
+      "\t$0",
+      "}"
+    ],
+    "description": "Main method without a result"
+  },
+  "static int Main": {
+    "prefix": "sim",
+    "body": [
+      "static int Main(string[] args)",
+      "{",
+      "\t$0",
+      "\treturn 0;",
+      "}"
+    ],
+    "description": "Main method with an exit code"
+  },
+  "class": {
+    "prefix": "class",
+    "body": [
+      "class ${1:MyClass}",
+      "{",
+      "\t$0",
+      "}"
+    ],
+    "description": "Class"
+  },
+  "interface": {
+    "prefix": "interface",
+    "body": [
+      "interface ${1:IMyInterface}",
+      "{",
+      "\t$0",
+      "}"
+    ],
+    "description": "Interface"
+  },
+  "struct": {
+    "prefix": "struct",
+    "body": [
+      "struct ${1:MyStruct}",
+      "{",
+      "\t$0",
+      "}"
+    ],
+    "description": "Struct"
+  },
+  "record": {
+    "prefix": "record",
+    "body": [
+      "record ${1:MyRecord}(${2:int Id});$0"
+    ],
+    "description": "Record"
+  },
+  "enum": {
+    "prefix": "enum",
+    "body": [
+      "enum ${1:MyEnum}",
+      "{",
+      "\t$0",
+      "}"
+    ],
+    "description": "Enum"
+  },
+  "Exception class": {
+    "prefix": "exception",
+    "body": [
+      "public class ${1:MyException} : Exception",
+      "{",
+      "\tpublic $1() { }",
+      "\tpublic $1(string message) : base(message) { }",
+      "\tpublic $1(string message, Exception inner) : base(message, inner) { }",
+      "}$0"
+    ],
+    "description": "Exception class"
+  },
+  "Console.WriteLine": {
+    "prefix": "cw",
+    "body": [
+      "Console.WriteLine($1);$0"
+    ],
+    "description": "Console.WriteLine"
+  },
+  "if": {
+    "prefix": "if",
+    "body": [
+      "if (${1:true})",
+      "{",
+      "\t${TM_SELECTED_TEXT}$0",
+      "}"
+    ],
+    "description": "if statement"
+  },
+  "else": {
+    "prefix": "else",
+    "body": [
+      "else",
+      "{",
+      "\t${TM_SELECTED_TEXT}$0",
+      "}"
+    ],
+    "description": "else"
+  },
+  "for": {
+    "prefix": "for",
+    "body": [
+      "for (int ${1:i} = 0; $1 < ${2:length}; $1++)",
+      "{",
+      "\t${TM_SELECTED_TEXT}$0",
+      "}"
+    ],
+    "description": "for loop"
+  },
+  "for, backwards": {
+    "prefix": "forr",
+    "body": [
+      "for (int ${1:i} = ${2:length} - 1; $1 >= 0; $1--)",
+      "{",
+      "\t${TM_SELECTED_TEXT}$0",
+      "}"
+    ],
+    "description": "for loop that counts down"
+  },
+  "foreach": {
+    "prefix": "foreach",
+    "body": [
+      "foreach (${1:var} ${2:item} in ${3:collection})",
+      "{",
+      "\t${TM_SELECTED_TEXT}$0",
+      "}"
+    ],
+    "description": "foreach loop"
+  },
+  "while": {
+    "prefix": "while",
+    "body": [
+      "while (${1:true})",
+      "{",
+      "\t${TM_SELECTED_TEXT}$0",
+      "}"
+    ],
+    "description": "while loop"
+  },
+  "do": {
+    "prefix": "do",
+    "body": [
+      "do",
+      "{",
+      "\t${TM_SELECTED_TEXT}$0",
+      "} while (${1:true});"
+    ],
+    "description": "do … while loop"
+  },
+  "switch": {
+    "prefix": "switch",
+    "body": [
+      "switch (${1:expression})",
+      "{",
+      "\tcase ${2:value}:",
+      "\t\t$0",
+      "\t\tbreak;",
+      "\tdefault:",
+      "\t\tbreak;",
+      "}"
+    ],
+    "description": "switch statement"
+  },
+  "try catch": {
+    "prefix": "try",
+    "body": [
+      "try",
+      "{",
+      "\t${TM_SELECTED_TEXT}$1",
+      "}",
+      "catch (${2:Exception})",
+      "{",
+      "\t$0",
+      "\tthrow;",
+      "}"
+    ],
+    "description": "try … catch"
+  },
+  "try finally": {
+    "prefix": "tryf",
+    "body": [
+      "try",
+      "{",
+      "\t${TM_SELECTED_TEXT}$1",
+      "}",
+      "finally",
+      "{",
+      "\t$0",
+      "}"
+    ],
+    "description": "try … finally"
+  },
+  "using statement": {
+    "prefix": "using",
+    "body": [
+      "using (${1:resource})",
+      "{",
+      "\t${TM_SELECTED_TEXT}$0",
+      "}"
+    ],
+    "description": "using statement"
+  },
+  "lock": {
+    "prefix": "lock",
+    "body": [
+      "lock (${1:this})",
+      "{",
+      "\t${TM_SELECTED_TEXT}$0",
+      "}"
+    ],
+    "description": "lock statement"
+  },
+  "#if": {
+    "prefix": "#if",
+    "body": [
+      "#if ${1:DEBUG}",
+      "${TM_SELECTED_TEXT}$0",
+      "#endif"
+    ],
+    "description": "#if … #endif"
+  }
+}
