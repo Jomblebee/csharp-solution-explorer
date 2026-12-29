@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-29
+
 ### Added
 
 - **C# shortcuts as in Visual Studio**: `prop`, `ctor`, `cw`, `foreach`, `try` and 22 more, each with Tab, or Tab twice
