@@ -22,7 +22,7 @@ with no Microsoft-only extension required.
 - **[Solution Explorer](docs/solution-explorer.md)**: your `.sln`/`.slnx` as in Visual Studio, with
   dependencies, file nesting and problem markers.
 - **[C# and Razor IntelliSense](docs/language-server.md)** from the open-source Roslyn language
-  server: completion, errors, navigation, refactorings and formatting.
+  server: completion, errors, navigation, refactorings and formatting, plus shortcuts such as `prop`.
 - **[F5 debugging](docs/debugging.md)** with startup project, launch profiles and an external
   terminal, using the open-source netcoredbg debugger. Web projects open in the
   [browser you choose](docs/browser.md), Blazor WebAssembly breakpoints included.

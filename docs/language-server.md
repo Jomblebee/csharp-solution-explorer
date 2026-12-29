@@ -19,6 +19,49 @@ Settings live under `csharpSolutionExplorer.languageServer.*`; the [settings tab
 
 > Razor **debugging** is **not** included yet. The current Razor status (cohosting vs. highlighting only, with the reason) is shown in the **C# Language Server** view.
 
+## Shortcuts (snippets)
+
+As in Visual Studio, a short word becomes a whole piece of code: `prop` and Tab writes a property, and
+Tab again moves on to its type and its name. After a C# keyword such as `for` or `if`, press Tab
+twice: the first completes the word, the second writes the block.
+
+| Shortcut | Gives |
+| --- | --- |
+| `prop` | Property with get and set |
+| `propg` | Property that only the class itself can set |
+| `propfull` | Property with its own field |
+| `ctor` | Constructor |
+| `indexer` | Indexer |
+| `svm` | Main method without a result |
+| `sim` | Main method with an exit code |
+| `class` | Class |
+| `interface` | Interface |
+| `struct` | Struct |
+| `record` | Record |
+| `enum` | Enum |
+| `exception` | Exception class |
+| `cw` | Console.WriteLine |
+| `if` | if statement |
+| `else` | else |
+| `for` | for loop |
+| `forr` | for loop that counts down |
+| `foreach` | foreach loop |
+| `while` | while loop |
+| `do` | do … while loop |
+| `switch` | switch statement |
+| `try` | try … catch |
+| `tryf` | try … finally |
+| `using` | using statement |
+| `lock` | lock statement |
+| `#if` | #if … #endif |
+
+- `ctor` takes the class name from the file name; type over it when the class is called differently.
+- `prop`, `propg`, `propfull` and `cw` also work in Razor files.
+- To put code you have already written into an `if`, `try` or another block, select it and run
+  **Surround with Snippet…** from the Command Palette.
+- The shortcuts work without the language server too. To keep Tab from expanding a word, set
+  `editor.tabCompletion` to `off` under `[csharp]` in your settings.
+
 ## Inlay hints, CodeLens and hierarchies
 
 - **Inlay hints** show parameter names and inferred types inside the code. Two kinds are **on** by

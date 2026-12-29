@@ -522,11 +522,13 @@
     ],
     "configurationDefaults": {
       "[csharp]": {
-        "editor.defaultFormatter": "jomblebee.jomblebee-csharp-solution-explorer"
+        "editor.defaultFormatter": "jomblebee.jomblebee-csharp-solution-explorer",
+        "editor.tabCompletion": "onlySnippets"
       },
       "[aspnetcorerazor]": {
         "editor.defaultFormatter": "jomblebee.jomblebee-csharp-solution-explorer",
-        "editor.formatOnType": true
+        "editor.formatOnType": true,
+        "editor.tabCompletion": "onlySnippets"
       },
       "terminal.integrated.commandsToSkipShell": [
         "csharpSolutionExplorer.debug.start",
@@ -708,6 +710,16 @@
           "text/x-cshtml"
         ],
         "configuration": "./razor-language-configuration.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "csharp",
+        "path": "./snippets/csharp.json"
+      },
+      {
+        "language": "aspnetcorerazor",
+        "path": "./snippets/razor.json"
       }
     ],
     "grammars": [

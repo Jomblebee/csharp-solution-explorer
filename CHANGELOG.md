@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **C# shortcuts as in Visual Studio**: `prop`, `ctor`, `cw`, `foreach`, `try` and 22 more, each with Tab, or Tab twice
+  after a C# keyword. The property ones and `cw` work in Razor files too.
+
 ### Fixed
 
 - **Add Project Reference** no longer lets projects reference each other in a circle, which does not build; it names
