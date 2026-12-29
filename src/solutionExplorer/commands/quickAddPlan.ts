@@ -2,6 +2,8 @@
 // the file, with the template that fits its name. Free of `vscode` imports so the rules are
 // unit-testable without an extension host.
 
+import { isCsharpIdentifier, isRazorComponentName } from "../csharpIdentifier.js";
+
 /** Which template a new file gets. */
 export type QuickAddKind = "class" | "interface" | "razor" | "empty";
 
@@ -26,7 +28,6 @@ export type QuickAddPlan =
 
 // oxlint-disable-next-line no-control-regex -- control characters are not allowed in file names
 const INVALID_CHARS = /[<>:"|?*\u0000-\u001f]/;
-const CSHARP_IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 /**
  * Plans `Services/Orders/OrderService.cs` style input, like Visual Studio's "Add New File"
@@ -72,14 +73,14 @@ export function planQuickAdd(input: string): QuickAddPlan {
   const stem = fileName.slice(0, fileName.lastIndexOf("."));
 
   if (extension === ".cs") {
-    if (!CSHARP_IDENTIFIER.test(stem)) {
+    if (!isCsharpIdentifier(stem)) {
       return { ok: false, error: `'${stem}' is not a valid C# type name` };
     }
-    const kind = /^I[A-Z]/.test(stem) ? "interface" : "class";
+    const kind = /^I\p{Lu}/u.test(stem) ? "interface" : "class";
     return { ok: true, folders, file: { fileName, stem, extension, kind } };
   }
   if (extension === ".razor") {
-    if (!/^[A-Z][A-Za-z0-9_]*$/.test(stem)) {
+    if (!isRazorComponentName(stem)) {
       return { ok: false, error: "Razor component names must start with an uppercase letter (Blazor convention)" };
     }
     return { ok: true, folders, file: { fileName, stem, extension, kind: "razor" } };

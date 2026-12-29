@@ -42,7 +42,7 @@ interface TargetEntry {
 }
 
 interface ProjectFramework {
-  dependencies?: Record<string, { target?: string; version?: string }>;
+  dependencies?: Record<string, { target?: string; version?: string; autoReferenced?: boolean }>;
   frameworkReferences?: Record<string, unknown>;
 }
 
@@ -115,7 +115,11 @@ function parsePackages(
   framework: ProjectFramework | undefined,
   resolution: Map<string, { version?: string; deps: string[] }>,
 ): ParsedAssetPackage[] {
-  const direct = Object.entries(framework?.dependencies ?? {}).filter(([, dep]) => dep.target !== "Project");
+  // `autoReferenced` marks what the SDK adds by itself: no project file names it, so there is nothing
+  // to update or remove.
+  const direct = Object.entries(framework?.dependencies ?? {}).filter(
+    ([, dep]) => dep.target !== "Project" && !dep.autoReferenced,
+  );
   return direct.map(([name, dep]) => resolvePackage(name, extractVersion(dep.version), resolution, new Set()));
 }
 

@@ -66,6 +66,14 @@ async function select(view: Webview): Promise<void> {
   await view.see("Install / Update");
 }
 
+/** The names of the ticked projects; undefined while no project is shown. */
+function ticked(view: Webview): Promise<string[] | undefined> {
+  return view.evaluate<string[]>(
+    `const rows = [...doc.querySelectorAll(".project label")];
+     return rows.length === 0 ? null : rows.filter((r) => r.querySelector("input").checked).map((r) => r.textContent);`,
+  );
+}
+
 /** Ticks exactly these projects. */
 async function check(view: Webview, ...names: string[]): Promise<void> {
   await waitFor(`the projects ${names.join(", ")} to be ticked`, async () => {
@@ -101,6 +109,8 @@ export const nuget: Area = {
       run: async (t) => {
         const view = await openManager(t);
         await select(view);
+        // Only the project that has the package.
+        assert.deepEqual(await ticked(view), ["B"]);
         await check(view, "A");
         await view.button("Install / Update");
         await expectFiles(t, { [A]: project(reference("2.0.0")) });

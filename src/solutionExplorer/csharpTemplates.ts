@@ -1,4 +1,5 @@
 import { readDeclaration } from "./parsers/csprojPropertyScanner.js";
+import { toCsharpIdentifier } from "./csharpIdentifier.js";
 import { basenameWithoutExtension } from "./fsPathUtils.js";
 
 /**
@@ -26,7 +27,10 @@ export function buildNamespace(rootNamespace: string, projectRootDirPath: string
   const relative = targetPath.startsWith(rootPath) ? targetPath.slice(rootPath.length) : "";
   const segments = relative.split(/[/\\]/).filter(Boolean);
 
-  return [rootNamespace, ...segments].join(".");
+  return [...rootNamespace.split("."), ...segments.flatMap((segment) => segment.split("."))]
+    .filter(Boolean)
+    .map(toCsharpIdentifier)
+    .join(".");
 }
 
 export const DEFAULT_CLASS_TEMPLATE = "namespace ${namespace};\n\npublic class ${name}\n{\n    ${cursor}\n}\n";

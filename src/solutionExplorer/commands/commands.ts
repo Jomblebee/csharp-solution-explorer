@@ -21,7 +21,6 @@ import {
   QUICK_ADD_COMMAND_ID,
   BUILD_SOLUTION_COMMAND_ID,
   NEW_SOLUTION_FOLDER_COMMAND_ID,
-  OPEN_FILE_COMMAND_ID,
   OPEN_OPTIONS_COMMAND_ID,
   OPEN_PROJECT_FILE_COMMAND_ID,
   OPEN_PROJECT_PROPERTIES_COMMAND_ID,
@@ -123,9 +122,6 @@ export function registerSolutionExplorerCommands(
 ): void {
   context.subscriptions.push(
     vscode.commands.registerCommand(REFRESH_COMMAND_ID, () => provider.refresh()),
-    vscode.commands.registerCommand(OPEN_FILE_COMMAND_ID, (uri: vscode.Uri) =>
-      vscode.window.showTextDocument(uri),
-    ),
     registerNodeCommand(NEW_CLASS_COMMAND_ID, (item: NewItemTarget) =>
       withErrorHandling(() => newClass(item, provider)),
     ),

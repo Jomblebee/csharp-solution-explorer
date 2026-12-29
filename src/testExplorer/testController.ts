@@ -35,7 +35,7 @@ export function createTestController(
   const controller = vscode.tests.createTestController("csharpSolutionExplorer.tests", "C# Tests");
   const registry = new TestProjectRegistry(controller, output);
 
-  controller.refreshHandler = () => registry.refresh();
+  controller.refreshHandler = () => registry.refresh(true);
   void registry.refresh();
 
   // Expanding an MTP project discovers its tests (once, cached until the csproj changes).
@@ -61,6 +61,8 @@ export function createTestController(
     (debug: boolean, coverage: boolean) =>
     async (request: vscode.TestRunRequest, token: vscode.CancellationToken): Promise<void> => {
       const run = controller.createTestRun(request);
+      // The tree stays as it is until the run has ended, whatever the run itself edits.
+      const runEnded = registry.runStarted();
       const entries = [...groupIncludesByProject(controller, request)]
         .map(([projectItem, selection]) => ({ projectItem, selection, project: registry.get(projectItem.id) }))
         .filter((e): e is { projectItem: vscode.TestItem; selection: Selection; project: TargetProject } => !!e.project);
@@ -143,6 +145,7 @@ export function createTestController(
         coverageStore.publish(run);
       } finally {
         run.end();
+        runEnded();
         if (tracker) {
           void dashboard.endRun(tracker, token.isCancellationRequested);
         }

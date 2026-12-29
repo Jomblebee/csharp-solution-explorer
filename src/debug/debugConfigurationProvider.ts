@@ -24,6 +24,7 @@ import { buildLaunchConfig, DEBUG_TYPE, devServerCommand, NetcoredbgLaunchConfig
 import { CONFIG_SECTION, shouldOfferConfigurations } from "./debugSettings.js";
 import { DebuggerStateStore } from "./debugState.js";
 import { AmbiguousFrameworkError, queryProjectOutput } from "./projectOutput.js";
+import { notifyBuildFailed } from "./buildFailedNotification.js";
 import { canSkipBuild, outputMissing, recordingBuild } from "./buildSkip.js";
 import { errorText } from "../shared/errorText.js";
 import type { BrowserCoordinator } from "../browser/browserCoordinator.js";
@@ -317,17 +318,16 @@ export class NetcoredbgConfigurationProvider implements vscode.DebugConfiguratio
     if (!result.ok) {
       this.state.set({ phase: "failed", detail: "The build failed." });
       const inProblems = buildProblemsEnabled() && counts.errors > 0;
-      const choice = await vscode.window.showErrorMessage(
+      notifyBuildFailed(
+        vscode.window.showErrorMessage,
         inProblems
           ? `Build failed for ${project.name} with ${describeCounts(counts)}. Debugging was not started.`
           : `Build failed for ${project.name}. Debugging was not started.`,
-        ...(inProblems ? ["Show Error List", "Show Output"] : ["Show Output"]),
+        {
+          ...(inProblems ? { "Show Error List": () => showErrorListOrProblems() } : {}),
+          "Show Output": () => this.output.show(true),
+        },
       );
-      if (choice === "Show Output") {
-        this.output.show(true);
-      } else if (choice === "Show Error List") {
-        showErrorListOrProblems();
-      }
     }
     return result.ok;
   }

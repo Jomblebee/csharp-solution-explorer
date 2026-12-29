@@ -15,6 +15,11 @@ import {
  */
 export type ChildrenFn = (element?: SolutionExplorerTreeItem) => Promise<SolutionExplorerTreeItem[]>;
 
+/** Whether clicking one of these nodes opens the file at `fsPath`, e.g. a project reference its project. */
+export function opensFile(items: readonly SolutionExplorerTreeItem[], fsPath: string): boolean {
+  return items.some((item) => (item.command?.arguments?.[0] as vscode.Uri | undefined)?.fsPath === fsPath);
+}
+
 /**
  * Resolves the tree item for a file/folder URI by walking the live tree from the roots down, so the
  * returned instance (and its recorded parents) can be handed to `TreeView.reveal`. Returns

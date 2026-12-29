@@ -16,6 +16,8 @@ solution folders, projects, folders and files, as in Visual Studio.
   only warnings yellow, with the count in its tooltip, also while it is collapsed. A file such as
   `Index.razor` shows the problems of the files nested under it. Files and folders get VS Code's own
   markers; `problems.decorations.enabled` turns both off.
+- **Opening files** works as in VS Code's Explorer: a click shows a preview and leaves the keyboard
+  in the tree, a double click keeps the file open and moves to the editor.
 - **Follows the editor**: the file of the active editor is selected in the tree and its parents are
   expanded (`csharpSolutionExplorer.autoReveal`). **Show in Solution Explorer** does it once, from
   the editor tab or the Command Palette.

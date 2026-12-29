@@ -3,23 +3,17 @@ import * as vscode from "vscode";
 import { basenameWithoutExtension } from "../fsPathUtils.js";
 import { SolutionTreeDataProvider } from "../tree/solutionTreeDataProvider.js";
 import {
-  CSHARP_PROJECT_TYPE_GUID,
-  parseSolutionConfigurations,
   parseSolutionFile,
-  SOLUTION_FOLDER_TYPE_GUID,
   SolutionTreeNode,
 } from "../parsers/slnParser.js";
+import { removeProjectEntry } from "../parsers/slnWriter.js";
+import { removeSlnxProjectEntry } from "../parsers/slnxWriter.js";
 import {
-  addNestedProjectRelation,
-  addProjectConfigurationPlatforms,
-  addProjectEntry,
-  removeProjectEntry,
-} from "../parsers/slnWriter.js";
-import {
-  addSlnxFolderEntry,
-  addSlnxProjectEntry,
-  removeSlnxProjectEntry,
-} from "../parsers/slnxWriter.js";
+  addSolutionFolder,
+  addSolutionProject,
+  solutionFolderNameError,
+  solutionNameError,
+} from "../parsers/solutionEdits.js";
 import { parseSlnxFile } from "../parsers/slnxParser.js";
 import { newProject as scaffoldProject } from "../dotnetCli.js";
 import { ProjectTreeItem, SolutionFolderTreeItem, SolutionTreeItem } from "../tree/treeItems.js";
@@ -42,36 +36,38 @@ async function newSolutionFolder(item: unknown, provider: SolutionTreeDataProvid
     throw new Error("Solution file not found");
   }
 
+  const isSlnx = isSlnxFile(solutionUri);
+  const text = await readSolution(solutionUri);
   const folderName = await vscode.window.showInputBox({
     prompt: "Solution Folder name",
-    validateInput: (value) => {
-      if (!value.trim()) {
-        return "Name must not be empty";
-      }
-      return undefined;
-    },
+    validateInput: (value) =>
+      solutionFolderNameError(text, isSlnx, value, { kind: "solutionFolder", parent: parentFolderGuid }),
   });
 
   if (!folderName) {
     return;
   }
 
-  const name = folderName.trim();
-  const original = decodeUtf8KeepingBom(await vscode.workspace.fs.readFile(solutionUri));
-  let updated: string;
-  if (solutionUri.fsPath.toLowerCase().endsWith(".slnx")) {
+  // Read again: the file can have changed while the input box was open.
+  const updated = addSolutionFolder(
+    await readSolution(solutionUri),
+    isSlnx,
+    folderName.trim(),
     // For .slnx, solution folders are identified by their path; parentFolderGuid carries the parent's.
-    updated = addSlnxFolderEntry(original, name, parentFolderGuid);
-  } else {
-    const newGuid = generateSlnGuid();
-    updated = addProjectEntry(original, SOLUTION_FOLDER_TYPE_GUID, name, name, newGuid);
-    if (parentFolderGuid) {
-      updated = addNestedProjectRelation(updated, newGuid, parentFolderGuid);
-    }
-  }
+    parentFolderGuid,
+    generateSlnGuid(),
+  );
 
   await vscode.workspace.fs.writeFile(solutionUri, new TextEncoder().encode(updated));
   provider.refresh();
+}
+
+function isSlnxFile(solutionUri: vscode.Uri): boolean {
+  return solutionUri.fsPath.toLowerCase().endsWith(".slnx");
+}
+
+async function readSolution(solutionUri: vscode.Uri): Promise<string> {
+  return decodeUtf8KeepingBom(await vscode.workspace.fs.readFile(solutionUri));
 }
 
 interface SolutionTarget {
@@ -102,8 +98,8 @@ async function addProjectToSolution(
 ): Promise<void> {
   const solutionDir = vscode.Uri.joinPath(solutionUri, "..");
   const relativePath = toPosixRelative(solutionDir.fsPath, csprojUri.fsPath);
-  const original = decodeUtf8KeepingBom(await vscode.workspace.fs.readFile(solutionUri));
-  const isSlnx = solutionUri.fsPath.toLowerCase().endsWith(".slnx");
+  const original = await readSolution(solutionUri);
+  const isSlnx = isSlnxFile(solutionUri);
 
   const existingPaths = isSlnx
     ? collectSlnxProjectPaths(parseSlnxFile(original))
@@ -113,18 +109,14 @@ async function addProjectToSolution(
     return;
   }
 
-  let updated: string;
-  if (isSlnx) {
-    updated = addSlnxProjectEntry(original, relativePath, parentFolder);
-  } else {
-    const name = basenameWithoutExtension(csprojUri.fsPath);
-    const guid = generateSlnGuid();
-    updated = addProjectEntry(original, CSHARP_PROJECT_TYPE_GUID, name, relativePath, guid);
-    updated = addProjectConfigurationPlatforms(updated, guid, parseSolutionConfigurations(original));
-    if (parentFolder) {
-      updated = addNestedProjectRelation(updated, guid, parentFolder);
-    }
-  }
+  const updated = addSolutionProject(
+    original,
+    isSlnx,
+    basenameWithoutExtension(csprojUri.fsPath),
+    relativePath,
+    parentFolder,
+    generateSlnGuid(),
+  );
 
   await vscode.workspace.fs.writeFile(solutionUri, new TextEncoder().encode(updated));
 }
@@ -178,10 +170,15 @@ async function newProject(item: unknown, provider: SolutionTreeDataProvider): Pr
   }
 
   const solutionDir = vscode.Uri.joinPath(target.solutionUri, "..").fsPath;
+  const isSlnx = isSlnxFile(target.solutionUri);
+  const solutionText = await readSolution(target.solutionUri);
   const name = await vscode.window.showInputBox({
     prompt: "Project name",
     placeHolder: "MyProject",
-    validateInput: (value) => validateNewName(value, solutionDir),
+    // Checked before `dotnet new` writes files that could then not be added.
+    validateInput: (value) =>
+      validateNewName(value, solutionDir) ??
+      solutionNameError(solutionText, isSlnx, value, { kind: "project", parent: target.parentFolder }),
   });
   if (!name) {
     return;

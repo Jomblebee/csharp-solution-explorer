@@ -3,6 +3,7 @@ import * as vscode from "vscode";
 import { moveEntriesInto } from "../fsOps.js";
 import { moveProjectToFolder, moveSolutionFolderInto } from "../moveOps.js";
 import { moveSlnxFolder, moveSlnxProject } from "../parsers/slnxWriter.js";
+import { assertSolutionNameFree } from "../parsers/solutionEdits.js";
 import { SolutionTreeDataProvider } from "./solutionTreeDataProvider.js";
 import {
   FileNode,
@@ -124,6 +125,12 @@ export class SolutionTreeDragAndDropController
     let changed = false;
 
     for (const item of movable) {
+      const kind = item instanceof ProjectTreeItem ? "project" : "solutionFolder";
+      assertSolutionNameFree(slnText, isSlnx, item.info.name, {
+        kind,
+        parent: targetFolderGuid ?? undefined,
+        moving: item.info.guid,
+      });
       if (item instanceof ProjectTreeItem) {
         slnText = isSlnx
           ? moveSlnxProject(slnText, item.info.guid!, targetFolderGuid)

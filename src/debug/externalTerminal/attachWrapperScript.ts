@@ -3,8 +3,6 @@
 // for the orchestration, and CHANGELOG.md's netcoredbg entry for why `launch` cannot show a real
 // console). Pure — no vscode/child_process import — so the exact script text stays unit-testable.
 
-import * as path from "node:path";
-
 export interface AttachSpawnRequest {
   cwd: string;
   program: string;
@@ -38,33 +36,30 @@ function validEnvEntries(env: Record<string, string>): Array<[string, string]> {
   return Object.entries(env).filter(([key]) => VALID_ENV_VAR_NAME.test(key));
 }
 
+// 128 + SIGHUP, SIGINT (Ctrl+C), SIGKILL (Stop), SIGTERM.
+const ENDED_ON_PURPOSE = [129, 130, 137, 143];
+
 /**
  * Bash script for macOS/Linux. Backgrounds `dotnet exec` (`&`) rather than `exec`-replacing the
  * shell, so the script can still print an exit message and hold the window open afterward — `$!`
  * right after `&` is still exactly the target PID, since `dotnet exec <dll>` never forks further.
  * Statements are newline-joined, not `;`-joined: `cmd &; next` is a bash syntax error.
  *
- * With `pauseOnExit`, only pauses for a keypress when the program exited on its own — a
- * debugger-initiated Stop kills it via a signal (netcoredbg's `ICorDebugProcess::Terminate`
- * ultimately does this on Linux/macOS), which `wait` reports as an exit status of 128+signal; a
- * normal .NET exit essentially never reaches that range. `spawnForAttach` also passes
- * `keepOpenAfterExit: false` to `runInExternalTerminal`, so this script fully owns the window's
- * lifetime — nothing re-opens a shell behind it either way. Without `pauseOnExit` the script just
- * reports the exit code and ends; the early-exit branch for a signalled process then only skips that
- * one line.
+ * Whatever way the program ends — a crash is a signal too (an unhandled .NET exception aborts, status
+ * 134) — the script prints the exit line and, with `pauseOnExit`, waits for Enter. Only the signals
+ * somebody sends to end the program stay silent and end at once (`ENDED_ON_PURPOSE`): Stop kills it
+ * with SIGKILL, and Stop and the reuse of the terminal need the script gone. `spawnForAttach` also
+ * passes `keepOpenAfterExit: false` to `runInExternalTerminal`, so this script fully owns the
+ * window's lifetime — nothing re-opens a shell behind it either way.
  *
- * The `trap ... EXIT` is this script's own temp directory's cleanup: it fires on every exit path
- * below (including the early `exit $status` branch), so `spawnForAttach` doesn't need to — and
- * safely can't, since the extension only learns the PID long before this script actually exits.
+ * bash reports a signalled job itself (`line 7: 55268 Abort trap: 6 'dotnet' …`), so the shell's own
+ * stderr is thrown away from the launch on; the program keeps the real one, handed over on fd 3.
+ *
+ * The script must not remove its temp directory: a short program ends before the extension has read the
+ * pid file in there. The extension removes it once it has (`takePid`).
  */
 export function buildPosixWrapperScript(req: AttachSpawnRequest): string {
-  const dir = path.dirname(req.pidFilePath);
-  // `posixQuote` applied twice, deliberately: `rm -rf ${posixQuote(dir)}` is itself the *content* of
-  // the `trap` argument, so it needs to go through `posixQuote` again to nest correctly if `dir`
-  // contains a space (temp dirs under an unusual `TMPDIR` can). Splicing `posixQuote(dir)` directly
-  // into an already-single-quoted `trap '...'` string breaks exactly that case.
-  const cleanupCommand = `rm -rf ${posixQuote(dir)}`;
-  const lines: string[] = ["#!/bin/bash", `trap ${posixQuote(cleanupCommand)} EXIT`, `cd ${posixQuote(req.cwd)}`];
+  const lines: string[] = ["#!/bin/bash", `cd ${posixQuote(req.cwd)}`];
   for (const [key, value] of validEnvEntries(req.env)) {
     lines.push(`export ${key}=${posixQuote(value)}`);
   }
@@ -80,14 +75,13 @@ export function buildPosixWrapperScript(req: AttachSpawnRequest): string {
     // runs inside a real terminal window. `/dev/tty` is the wrapper's controlling terminal (the
     // emulator/Terminal.app pty), reconnecting a real TTY so interactive input works. No SIGTTIN: with
     // no job control the background process shares the shell's (foreground) process group.
-    `${argv} < /dev/tty &`,
+    "exec 3>&2 2>/dev/null",
+    `${argv} 2>&3 3>&- < /dev/tty &`,
     "pid=$!",
     `echo $pid > ${posixQuote(req.pidFilePath)}`,
     "wait $pid",
     "status=$?",
-    "if [ $status -ge 128 ]; then",
-    "  exit $status",
-    "fi",
+    `case $status in ${ENDED_ON_PURPOSE.join("|")}) exit $status ;; esac`,
     "echo",
   );
   if (req.pauseOnExit) {
@@ -147,16 +141,8 @@ function winArgQuote(value: string): string {
  * once Enter is pressed instead of dropping into a leftover shell prompt. That whole problem is moot
  * without `pauseOnExit`: an integrated terminal has no window to keep from closing, so it simply
  * reports the exit and hands the terminal back.
- *
- * The whole body runs inside `try { } finally { Remove-Item ... }` so this script's own temp
- * directory is cleaned up on every exit path — `spawnForAttach` can't do this itself (it only learns
- * the PID long before this script actually exits). `-ErrorAction SilentlyContinue` on the delete
- * matters: whether Windows still holds this very file open at that point is unverified (see above),
- * so a failed delete must not surface as an error — worst case it just leaves the temp files behind,
- * same as before this fix.
  */
 export function buildWindowsWrapperScript(req: AttachSpawnRequest): string {
-  const dir = path.dirname(req.pidFilePath);
   const body: string[] = [`Set-Location -LiteralPath ${psQuote(req.cwd)}`];
   for (const [key, value] of validEnvEntries(req.env)) {
     body.push(`$env:${key} = ${psQuote(value)}`);
@@ -178,12 +164,5 @@ export function buildWindowsWrapperScript(req: AttachSpawnRequest): string {
   } else {
     body.push('Write-Host "Process exited."');
   }
-  const lines = [
-    "try {",
-    ...body.map((line) => `  ${line}`),
-    "} finally {",
-    `  Remove-Item -LiteralPath ${psQuote(dir)} -Recurse -Force -ErrorAction SilentlyContinue`,
-    "}",
-  ];
-  return `${lines.join("\r\n")}\r\n`;
+  return `${body.join("\r\n")}\r\n`;
 }

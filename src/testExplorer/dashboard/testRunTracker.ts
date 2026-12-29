@@ -230,7 +230,7 @@ export class TestRunTracker implements TestRunSink {
     if (this.ended()) {
       return;
     }
-    this.state = cancelled ? "cancelled" : this.failed() > 0 ? "failed" : "passed";
+    this.state = cancelled ? "cancelled" : this.outcome();
     this.endedAt = this.options.now();
     this.running.clear();
     for (const project of this.projects.values()) {
@@ -334,8 +334,13 @@ export class TestRunTracker implements TestRunSink {
     }
   }
 
-  private failed(): number {
-    return sum([...this.projects.values()], (p) => p.failed + p.errored);
+  private outcome(): RunState {
+    const projects = [...this.projects.values()];
+    // A project that did not build or start has no failed test to count, only its error.
+    if (projects.some((p) => p.error !== undefined || p.failed + p.errored > 0)) {
+      return "failed";
+    }
+    return projects.some((p) => p.completed > 0) ? "passed" : "empty";
   }
 
   private ended(): boolean {

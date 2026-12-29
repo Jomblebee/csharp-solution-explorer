@@ -44,6 +44,23 @@ export function summaryLine(results: TrxTestResult[], elapsedMs: number): string
   return `${count("Passed")} passed, ${count("Failed")} failed, ${count("NotExecuted")} skipped in ${seconds}s`;
 }
 
+/** For a project that did not compile. The first line is what the dashboard's project row shows. */
+export function buildFailureMessage(output: string): string {
+  const headline = "Build failed. See the 'C# Tests' output channel for the full log.";
+  return output.trim() ? `${headline}\n\n${output.trim()}` : headline;
+}
+
+/**
+ * The error for a run that reported results and still failed without a failing test among them: a
+ * test host that crashed half way would otherwise pass with whatever it got through.
+ */
+export function unfinishedRunMessage(ok: boolean, results: TrxTestResult[]): string | undefined {
+  const explained = results.length === 0 || results.some((r) => r.outcome === "Failed" || r.outcome === "Other");
+  return ok || explained
+    ? undefined
+    : "The test run did not finish. See the 'C# Tests' output channel for the full log.";
+}
+
 /**
  * What to show on a project node when an MTP run produced no results at all. A crashed host is the
  * common case, so lead with the line that names the cause (unknown option, TypeLoadException, …) and

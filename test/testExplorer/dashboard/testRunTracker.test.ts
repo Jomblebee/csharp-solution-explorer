@@ -71,6 +71,25 @@ describe("TestRunTracker — counts", () => {
     assert.equal(tracker.snapshot().state, "failed");
   });
 
+  it("marks the run failed when a project failed as a whole, without a single test", () => {
+    const { tracker } = harness();
+    startProject(tracker, "a");
+    tracker.projectErrored("a", "Build failed.");
+    tracker.projectFinished("a", true);
+    tracker.end(false);
+    const update = tracker.snapshot();
+    assert.equal(update.state, "failed");
+    assert.equal(update.projects[0].error, "Build failed.");
+  });
+
+  it("does not claim a run passed in which nothing ran", () => {
+    const { tracker } = harness();
+    startProject(tracker, "a", false);
+    tracker.projectFinished("a", true);
+    tracker.end(false);
+    assert.equal(tracker.snapshot().state, "empty");
+  });
+
   it("reports a cancelled run as cancelled, whatever the results were", () => {
     const { tracker } = harness();
     startProject(tracker, "a");

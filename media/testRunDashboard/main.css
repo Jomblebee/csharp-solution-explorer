@@ -140,6 +140,12 @@
   border-bottom: none;
 }
 
+.project-row.failed .row-name,
+.project-row.failed .row-detail {
+  color: var(--vscode-testing-iconFailed, var(--vscode-charts-red));
+  opacity: 1;
+}
+
 .row-name {
   font-weight: 600;
   white-space: nowrap;

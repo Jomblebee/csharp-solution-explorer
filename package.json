@@ -1618,11 +1618,6 @@
         "category": "C# Solution Explorer"
       },
       {
-        "command": "csharpSolutionExplorer.openFile",
-        "title": "Open File",
-        "category": "C# Solution Explorer"
-      },
-      {
         "command": "csharpSolutionExplorer.newClass",
         "title": "New Class...",
         "icon": "$(symbol-class)",

@@ -1,7 +1,15 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type * as vscode from "vscode";
-import { headerLine, makeLogSink, mtpFailureMessage, summaryLine, writeLine } from "../../src/testExplorer/testRunLog.js";
+import {
+  buildFailureMessage,
+  headerLine,
+  makeLogSink,
+  mtpFailureMessage,
+  summaryLine,
+  unfinishedRunMessage,
+  writeLine,
+} from "../../src/testExplorer/testRunLog.js";
 import type { TrxOutcome, TrxTestResult } from "../../src/testExplorer/trxParser.js";
 
 // `testRunLog` imports vscode as a type only and calls `run.appendOutput` on the object handed in, so
@@ -138,5 +146,26 @@ describe("mtpFailureMessage", () => {
       mtpFailureMessage(false, "   \n\n"),
       "The test run failed. See the 'C# Tests' output channel for the full log.",
     );
+  });
+});
+
+describe("buildFailureMessage", () => {
+  it("says on its first line that the build failed, with the log behind it", () => {
+    const [headline, , log] = buildFailureMessage("A.cs(1,1): error CS1002: ; expected\n").split("\n");
+
+    assert.match(headline, /^Build failed\./);
+    assert.equal(log, "A.cs(1,1): error CS1002: ; expected");
+  });
+});
+
+describe("unfinishedRunMessage", () => {
+  it("names a run that failed although every reported test passed", () => {
+    assert.match(unfinishedRunMessage(false, [result("Passed", "A")]) ?? "", /did not finish/);
+  });
+
+  it("stays quiet when a test explains the failure, or nothing failed", () => {
+    assert.equal(unfinishedRunMessage(false, [result("Failed", "A")]), undefined);
+    assert.equal(unfinishedRunMessage(true, [result("Passed", "A")]), undefined);
+    assert.equal(unfinishedRunMessage(false, []), undefined);
   });
 });

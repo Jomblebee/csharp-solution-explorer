@@ -335,6 +335,12 @@ select.version-picker {
   font-size: 0.9em;
 }
 
+.hint {
+  margin-top: 6px;
+  opacity: 0.75;
+  font-size: 0.9em;
+}
+
 .controls {
   display: flex;
   gap: 8px;

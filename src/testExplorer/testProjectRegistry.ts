@@ -2,8 +2,8 @@
 // the workspace. One place for the four caches that all age together: which test projects exist,
 // which of them run on MTP, which have their coverage package, and which have already been
 // discovered. The two file watchers here are exactly what invalidates them, so they live alongside:
-// a project file changing means "re-scan everything", a source edit means "this project's discovery
-// is stale".
+// a project file changing means "look which projects changed", a source edit means "this project's
+// discovery is stale". Neither touches the tree under a running test run.
 //
 // The controller keeps the vscode wiring (handlers, run profiles); this holds the state it consults.
 
@@ -18,6 +18,7 @@ import { isMtpProject } from "./mtpProjectClassifier.js";
 import { findTestProjects } from "./testProjects.js";
 import { getActiveSolution } from "../solutionExplorer/activeSolution/activeSolution.js";
 import { TestItemIndex, ensureMethodItem } from "./testItems.js";
+import { RunGate, planRefresh, staleTestItems, type ProjectSignature } from "./testProjectRefresh.js";
 import { errorText } from "../shared/errorText.js";
 
 /** Collapse file-watcher event bursts (a save can fire several) into a single refresh/invalidate. */
@@ -26,12 +27,24 @@ const REFRESH_DEBOUNCE_MS = 300;
 export class TestProjectRegistry implements vscode.Disposable {
   private readonly projectsById = new Map<string, TargetProject>();
   private readonly mtpById = new Map<string, boolean>();
+  private readonly signatures = new Map<string, ProjectSignature>();
   // Project id → whether its restored graph provides the coverage package its runner needs (gates the
   // coverage flags). Filled lazily on the first coverage run, cleared whenever a project file changes.
   private readonly coveragePkgOkById = new Map<string, boolean>();
   private readonly discovered = new Set<string>();
   // Per method item: the raw MTP node and the fully-qualified name a filtered re-run needs.
   readonly index = new TestItemIndex();
+
+  private readonly gate = new RunGate();
+  /** A rebuild was asked for and has not happened yet. */
+  private rebuildRequested = false;
+  private latestScan = 0;
+  private readonly refreshAfterRuns = (): void => void this.refresh();
+  private readonly changedSources = new Set<string>();
+  private readonly invalidateAfterRuns = (): void => {
+    this.invalidateForFiles([...this.changedSources]);
+    this.changedSources.clear();
+  };
 
   private readonly projectWatcher: vscode.FileSystemWatcher;
   private readonly sourceWatcher: vscode.FileSystemWatcher;
@@ -46,7 +59,7 @@ export class TestProjectRegistry implements vscode.Disposable {
     private readonly controller: vscode.TestController,
     private readonly output: vscode.OutputChannel,
   ) {
-    // A project added/removed/retargeted changes which test projects exist → full re-discovery.
+    // A project added/removed/retargeted changes which test projects exist.
     this.debouncedRefresh = debounce(() => void this.refresh(), REFRESH_DEBOUNCE_MS);
     this.projectWatcher = vscode.workspace.createFileSystemWatcher("**/*.{csproj,fsproj,vbproj}");
     const onProjectEvent = (uri: vscode.Uri): void => {
@@ -63,7 +76,10 @@ export class TestProjectRegistry implements vscode.Disposable {
     // Collecting rather than debouncing: saving two files at once is two events, and a plain debounce
     // would keep only the last path — leaving the other project on a stale discovery.
     this.debouncedInvalidate = debounceCollect(
-      (paths: string[]) => this.invalidateForFiles(paths),
+      (paths: string[]) => {
+        paths.forEach((fsPath) => this.changedSources.add(fsPath));
+        this.gate.whenIdle(this.invalidateAfterRuns);
+      },
       REFRESH_DEBOUNCE_MS,
     );
     this.sourceWatcher = vscode.workspace.createFileSystemWatcher("**/*.{cs,fs,vb}");
@@ -79,23 +95,82 @@ export class TestProjectRegistry implements vscode.Disposable {
     this.sourceWatcher.onDidChange(onSourceEvent);
   }
 
-  /** Re-scans the workspace for test projects and replaces the controller's top-level items. */
-  async refresh(): Promise<void> {
+  /**
+   * Re-scans the workspace for test projects. Items of projects that are still there stay, with their
+   * tests and results; `rebuild` (the refresh button) replaces the whole list instead. While tests
+   * are running, the refresh waits for the run to end.
+   */
+  async refresh(rebuild = false): Promise<void> {
+    this.rebuildRequested ||= rebuild;
+    if (this.gate.busy) {
+      this.gate.whenIdle(this.refreshAfterRuns);
+      return;
+    }
+    const scan = ++this.latestScan;
     const projects = await findTestProjects();
-    const mtpFlags = await Promise.all(projects.map((p) => readIsMtp(p.uri)));
-    this.projectsById.clear();
-    this.mtpById.clear();
-    this.coveragePkgOkById.clear();
-    this.discovered.clear();
-    this.index.clear();
-    const items = projects.map((project, i) => {
-      const item = this.controller.createTestItem(project.uri.fsPath, project.name, project.uri);
-      item.canResolveChildren = mtpFlags[i]; // only MTP projects can enumerate tests without a run
-      this.projectsById.set(project.uri.fsPath, project);
-      this.mtpById.set(project.uri.fsPath, mtpFlags[i]);
-      return item;
-    });
-    this.controller.items.replace(items);
+    const signatures = new Map(
+      await Promise.all(projects.map(async (p) => [p.uri.fsPath, await readSignature(p.uri)] as const)),
+    );
+    if (scan !== this.latestScan) {
+      return; // a newer scan supersedes this one
+    }
+    // A run may have started while we were reading.
+    if (this.gate.busy) {
+      this.gate.whenIdle(this.refreshAfterRuns);
+      return;
+    }
+    this.apply(projects, signatures);
+  }
+
+  /** Marks a test run as started; call the result when it has ended. */
+  runStarted(): () => void {
+    return this.gate.runStarted();
+  }
+
+  private apply(projects: TargetProject[], signatures: Map<string, ProjectSignature>): void {
+    if (this.rebuildRequested) {
+      this.rebuildRequested = false;
+      this.controller.items.replace([]);
+      this.projectsById.clear();
+      this.mtpById.clear();
+      this.signatures.clear();
+      this.coveragePkgOkById.clear();
+      this.discovered.clear();
+      this.index.clear();
+    }
+    const plan = planRefresh(this.signatures, signatures);
+    for (const id of plan.remove) {
+      this.controller.items.delete(id);
+      this.projectsById.delete(id);
+      this.mtpById.delete(id);
+      this.signatures.delete(id);
+      this.coveragePkgOkById.delete(id);
+      this.discovered.delete(id);
+      this.index.forgetProject(id);
+    }
+    const changed = new Set(plan.changed);
+    const added = new Set(plan.add);
+    for (const project of projects) {
+      const id = project.uri.fsPath;
+      const signature = signatures.get(id)!;
+      this.projectsById.set(id, project);
+      this.signatures.set(id, signature);
+      this.mtpById.set(id, signature.mtp);
+      if (changed.has(id)) {
+        this.coveragePkgOkById.delete(id);
+        this.discovered.delete(id);
+      }
+      let item = this.controller.items.get(id);
+      if (added.has(id) || !item) {
+        item = this.controller.createTestItem(id, project.name, project.uri);
+        this.controller.items.add(item);
+      }
+      item.label = project.name;
+      item.canResolveChildren = signature.mtp; // only MTP projects can enumerate tests without a run
+      if (changed.has(id)) {
+        this.askAgain(id);
+      }
+    }
   }
 
   get(id: string): TargetProject | undefined {
@@ -120,7 +195,8 @@ export class TestProjectRegistry implements vscode.Disposable {
   }
 
   /**
-   * Discovers an MTP project's tests (once, cached until the csproj changes) and populates the tree.
+   * Discovers an MTP project's tests (once, cached until the project file or a source file
+   * changes) and populates the tree.
    * Shared by resolveHandler (project expand) and the run handler, so a cold first run — before the
    * project was ever expanded — still has its test items in place instead of running incompletely.
    */
@@ -130,8 +206,12 @@ export class TestProjectRegistry implements vscode.Disposable {
     }
     try {
       const nodes = await discoverMtpTests({ project, output: this.output, token });
-      for (const node of nodes) {
-        ensureMethodItem({ controller: this.controller, projectItem: item, project, index: this.index }, node);
+      const context = { controller: this.controller, projectItem: item, project, index: this.index };
+      const found = new Set(nodes.map((node) => ensureMethodItem(context, node).item.id));
+      // Only now drop what is gone, so the tree never empties while the new list is being built.
+      for (const stale of staleTestItems(item, found)) {
+        this.index.forget(stale.id);
+        stale.parent?.children.delete(stale.id);
       }
       this.discovered.add(item.id);
     } catch (err) {
@@ -140,8 +220,8 @@ export class TestProjectRegistry implements vscode.Disposable {
   }
 
   /**
-   * A source edit can add/remove/rename test methods. Rather than reload the whole tree, drop the
-   * cached discovery for the owning MTP project so VS Code re-resolves its children on next expand/run.
+   * A source edit can add/remove/rename test methods, so the owning MTP project is discovered again on
+   * its next expand or run. Its tests stay until then, with the results of the last run.
    */
   private invalidateForFiles(fileFsPaths: string[]): void {
     for (const [id, project] of this.projectsById) {
@@ -156,12 +236,16 @@ export class TestProjectRegistry implements vscode.Disposable {
         continue;
       }
       this.discovered.delete(id);
-      this.index.forgetProject(id);
-      const item = this.controller.items.get(id);
-      if (item) {
-        item.children.replace([]);
-        item.canResolveChildren = true;
-      }
+      this.askAgain(id);
+    }
+  }
+
+  /** VS Code resolves an item's children once; only a changed flag makes it ask on the next expand. */
+  private askAgain(id: string): void {
+    const item = this.controller.items.get(id);
+    if (item?.canResolveChildren) {
+      item.canResolveChildren = false;
+      item.canResolveChildren = true;
     }
   }
 
@@ -176,11 +260,12 @@ export class TestProjectRegistry implements vscode.Disposable {
   }
 }
 
-/** Whether a project runs on Microsoft.Testing.Platform rather than classic VSTest. */
-async function readIsMtp(uri: vscode.Uri): Promise<boolean> {
+/** Whether a project runs on Microsoft.Testing.Platform rather than classic VSTest, and its text. */
+async function readSignature(uri: vscode.Uri): Promise<ProjectSignature> {
   try {
-    return isMtpProject(new TextDecoder().decode(await vscode.workspace.fs.readFile(uri)));
+    const content = new TextDecoder().decode(await vscode.workspace.fs.readFile(uri));
+    return { mtp: isMtpProject(content), content };
   } catch {
-    return false;
+    return { mtp: false, content: "" };
   }
 }

@@ -19,8 +19,16 @@ import { runMtpTests } from "./mtpRunner.js";
 import { buildTestProject } from "./testProjectBuild.js";
 import { CoverageStore, readCoverageReports } from "./coverageReport.js";
 import { createLineSplitter, type TestOutputLevel } from "./outputFilter.js";
-import { reportNode, reportResults, type TestReportContext } from "./testItems.js";
-import { headerLine, makeLogSink, mtpFailureMessage, summaryLine, writeLine } from "./testRunLog.js";
+import { failProject, reportNode, reportResults, type TestReportContext } from "./testItems.js";
+import {
+  buildFailureMessage,
+  headerLine,
+  makeLogSink,
+  mtpFailureMessage,
+  summaryLine,
+  unfinishedRunMessage,
+  writeLine,
+} from "./testRunLog.js";
 import type { Selection } from "./testSelection.js";
 import { parseTrx, type TrxTestResult } from "./trxParser.js";
 
@@ -85,9 +93,16 @@ export async function runProjectSelection(ctx: RunContext, mtp: boolean): Promis
       if (coverageDir) {
         coverageStore.add(run, await readCoverageReports(coverageDir), projectDir);
       }
-      // Results stream live via onNode; only surface a project-level error when nothing came back.
-      if (outcome.results.length === 0) {
-        run.errored(ctx.projectItem, new vscode.TestMessage(mtpFailureMessage(outcome.ok, outcome.output)));
+      // Results stream live via onNode; only surface a project-level error for what they cannot show.
+      const unfinished = token.isCancellationRequested ? undefined : unfinishedRunMessage(outcome.ok, outcome.results);
+      if (outcome.buildFailed) {
+        failProject(ctx, buildFailureMessage(outcome.output));
+      } else if (outcome.results.length === 0 && outcome.ok) {
+        run.errored(ctx.projectItem, new vscode.TestMessage(mtpFailureMessage(true, outcome.output)));
+      } else if (outcome.results.length === 0) {
+        failProject(ctx, mtpFailureMessage(false, outcome.output));
+      } else if (unfinished) {
+        failProject(ctx, unfinished);
       }
       announce(summaryLine(outcome.results, Date.now() - startedAt));
     } finally {
@@ -104,7 +119,7 @@ export async function runProjectSelection(ctx: RunContext, mtp: boolean): Promis
   // would build next to the other projects of the same run and collide on their shared references.
   const built = await buildTestProject(project, framework, output);
   if (!built.ok) {
-    reportResults(ctx, [], false, built.output);
+    failProject(ctx, buildFailureMessage(built.output));
     announce(summaryLine([], Date.now() - startedAt));
     return;
   }
@@ -137,11 +152,15 @@ async function reportFromTrx(
     try {
       results = parseTrx(await fs.readFile(outcome.trxPath, "utf8")).results;
     } catch {
-      ctx.run.errored(ctx.projectItem, new vscode.TestMessage("Could not read the test results file."));
+      failProject(ctx, "Could not read the test results file.");
       return;
     }
   }
   reportResults(ctx, results, outcome.ok, outcome.output);
+  const unfinished = ctx.token.isCancellationRequested ? undefined : unfinishedRunMessage(outcome.ok, results);
+  if (unfinished) {
+    failProject(ctx, unfinished);
+  }
   announce(summaryLine(results, Date.now() - startedAt));
 }
 

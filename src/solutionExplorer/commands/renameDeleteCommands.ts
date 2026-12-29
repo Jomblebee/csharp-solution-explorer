@@ -4,12 +4,9 @@ import * as vscode from "vscode";
 import { SolutionTreeDataProvider } from "../tree/solutionTreeDataProvider.js";
 import { SolutionTreeNode } from "../parsers/slnParser.js";
 import { parseSolutionFile } from "../parsers/slnParser.js";
-import { removeProjectEntry, renameProjectEntry } from "../parsers/slnWriter.js";
-import {
-  removeSlnxFolderEntry,
-  removeSlnxProjectEntry,
-  renameSlnxFolderEntry,
-} from "../parsers/slnxWriter.js";
+import { removeProjectEntry } from "../parsers/slnWriter.js";
+import { removeSlnxFolderEntry, removeSlnxProjectEntry } from "../parsers/slnxWriter.js";
+import { renameSolutionFolder, solutionFolderNameError } from "../parsers/solutionEdits.js";
 import { isFileNode, FolderTreeItem, NestedFileTreeItem, ProjectTreeItem, SolutionFolderTreeItem } from "../tree/treeItems.js";
 import { ProjectInfo, SolutionFolderInfo } from "../types.js";
 import { errorMessage, ExistingItemTarget, isExistingItemTarget, toPosixRelative } from "../commandUtils.js";
@@ -21,11 +18,12 @@ import {
   projectDeleteMessage,
   sharedFolderReason,
 } from "../projectFolderCheck.js";
+import { isCsharpIdentifier } from "../csharpIdentifier.js";
 import { applyProjectRename, planProjectRename } from "../projectRename.js";
 import { findWorkspaceProjects } from "../workspaceProjects.js";
 import { decodeUtf8KeepingBom } from "../../shared/utf8.js";
 import { companionRenames, deleteAll, nestedDeleteMessage, Transfer, wasDirtyBefore } from "../nestedGroup.js";
-import { findTypeDeclaration, isCsharpTypeName } from "./typeDeclaration.js";
+import { findTypeDeclaration } from "./typeDeclaration.js";
 
 function getEntryUri(item: ExistingItemTarget): vscode.Uri {
   if (item instanceof ProjectTreeItem) {
@@ -53,7 +51,11 @@ export async function rename(item: unknown, provider: SolutionTreeDataProvider):
   }
 
   const currentName = getDisplayName(item);
-  const newName = await vscode.window.showInputBox({ prompt: "New name", value: currentName });
+  const newName = await vscode.window.showInputBox({
+    prompt: "New name",
+    value: currentName,
+    validateInput: item instanceof SolutionFolderTreeItem ? await folderRenameCheck(item.info) : undefined,
+  });
   if (!newName || newName === currentName) {
     return;
   }
@@ -61,7 +63,7 @@ export async function rename(item: unknown, provider: SolutionTreeDataProvider):
   if (item instanceof ProjectTreeItem) {
     await renameProject(item.info, newName);
   } else if (item instanceof SolutionFolderTreeItem) {
-    await renameSolutionFolder(item.info, newName);
+    await writeSolutionFolderName(item.info, newName.trim());
   } else {
     const oldUri = getEntryUri(item);
     const finalName =
@@ -160,7 +162,7 @@ async function renameTypeWithFile(
   const isCs = (uri: vscode.Uri): boolean => path.extname(uri.fsPath).toLowerCase() === ".cs";
   const oldName = stemOf(oldUri);
   const newName = stemOf(newUri);
-  if (!isCs(oldUri) || !isCs(newUri) || oldName === newName || !isCsharpTypeName(newName)) {
+  if (!isCs(oldUri) || !isCs(newUri) || oldName === newName || !isCsharpIdentifier(newName)) {
     return undefined;
   }
   const document = await vscode.workspace.openTextDocument(oldUri);
@@ -200,16 +202,20 @@ async function renameTypeWithFile(
   return undefined;
 }
 
-async function renameSolutionFolder(info: SolutionFolderInfo, newName: string): Promise<void> {
+async function folderRenameCheck(info: SolutionFolderInfo): Promise<(value: string) => string | undefined> {
+  const text = decodeUtf8KeepingBom(await vscode.workspace.fs.readFile(info.solutionUri));
+  const isSlnx = info.solutionUri.fsPath.toLowerCase().endsWith(".slnx");
+  return (value) => solutionFolderNameError(text, isSlnx, value, { id: info.guid });
+}
+
+async function writeSolutionFolderName(info: SolutionFolderInfo, newName: string): Promise<void> {
   if (!info.guid) {
     throw new Error("Solution folder GUID is missing");
   }
 
   const slnText = decodeUtf8KeepingBom(await vscode.workspace.fs.readFile(info.solutionUri));
   const isSlnx = info.solutionUri.fsPath.toLowerCase().endsWith(".slnx");
-  const newSlnText = isSlnx
-    ? renameSlnxFolderEntry(slnText, info.guid, newName)
-    : renameProjectEntry(slnText, info.guid, newName, newName);
+  const newSlnText = renameSolutionFolder(slnText, isSlnx, info.guid, newName);
   await vscode.workspace.fs.writeFile(info.solutionUri, new TextEncoder().encode(newSlnText));
 }
 

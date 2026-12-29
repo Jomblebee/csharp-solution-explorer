@@ -14,8 +14,8 @@ export type RunPhase = "pending" | "discovering" | "building" | "running" | "fin
 /** The four states a finished test can land in, matching what `applyResult` reports to VS Code. */
 export type DashboardOutcome = "passed" | "failed" | "skipped" | "errored";
 
-/** How a run ended, or that it is still going. */
-export type RunState = "running" | "passed" | "failed" | "cancelled";
+/** How a run ended, or that it is still going. `empty`: it ended without an error and without a result. */
+export type RunState = "running" | "passed" | "failed" | "cancelled" | "empty";
 
 export interface TestRow {
   /** The `vscode.TestItem` id — also the duration cache key and what "open source" resolves. */

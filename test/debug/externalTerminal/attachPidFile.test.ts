@@ -1,6 +1,10 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { parsePidFileContents } from "../../../src/debug/externalTerminal/attachPidFile.js";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { isProcessAlive, parsePidFileContents, takePid } from "../../../src/debug/externalTerminal/attachPidFile.js";
 
 describe("parsePidFileContents", () => {
   it("parses a plain integer", () => {
@@ -26,5 +30,29 @@ describe("parsePidFileContents", () => {
 
   it("rejects decimals", () => {
     assert.equal(parsePidFileContents("12.5"), undefined);
+  });
+});
+
+describe("takePid", () => {
+  const scriptDir = (): string => mkdtempSync(path.join(os.tmpdir(), "cse-attach-"));
+
+  it("reads the pid and removes the script's directory", async () => {
+    const dir = scriptDir();
+    writeFileSync(path.join(dir, "pid.txt"), "1234\n");
+    assert.equal(await takePid(path.join(dir, "pid.txt"), 1000, 10), 1234);
+    assert.ok(!existsSync(dir));
+  });
+
+  it("fails when the script never ran, and removes the directory all the same", async () => {
+    const dir = scriptDir();
+    await assert.rejects(takePid(path.join(dir, "pid.txt"), 30, 10), /Timed out/);
+    assert.ok(!existsSync(dir));
+  });
+});
+
+describe("isProcessAlive", () => {
+  it("tells a running process from one that has ended", () => {
+    assert.ok(isProcessAlive(process.pid));
+    assert.ok(!isProcessAlive(spawnSync(process.execPath, ["-e", ""]).pid));
   });
 });
