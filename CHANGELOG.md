@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [0.23.1] - 2026-12-29
+
 ### Fixed
 
 - **Start Anyway**, for an address another program holds, no longer opens that program's page when yours
