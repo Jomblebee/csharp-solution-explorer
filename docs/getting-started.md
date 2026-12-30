@@ -4,7 +4,7 @@
 
 ## Requirements
 
-- **VS Code 1.98 or newer**, or an editor that installs from Open VSX, such as VSCodium.
+- **VS Code 1.106 or newer**, or an editor that installs from Open VSX, such as VSCodium.
 - **The .NET SDK**, with `dotnet` on your `PATH`. Building, running, testing, restoring, F5, the
   Test Explorer, NuGet, New Project, the Project Properties panel and the language server all use
   it. The language server runs on the .NET runtime that the SDK brings.

@@ -32,6 +32,6 @@ Roughly in this order, without dates:
   and similar.
 - **Unload projects** and **solution filters** (`.slnf`).
 - **Templates and wizards**: new project and item dialogs, Publish.
-- **Profiling and diagnostics**: CPU, memory and events while debugging.
+- **More in the Diagnostics window**: memory snapshots and which method takes the time.
 
 Ideas and wishes are welcome as [issues](https://github.com/Jomblebee/csharp-solution-explorer/issues).

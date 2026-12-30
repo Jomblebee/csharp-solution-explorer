@@ -9,7 +9,7 @@ with no Microsoft-only extension required.
 [![Open VSX](https://img.shields.io/open-vsx/v/jomblebee/jomblebee-csharp-solution-explorer?label=Open%20VSX&color=a60ee5)](https://open-vsx.org/extension/jomblebee/jomblebee-csharp-solution-explorer)
 [![Open VSX downloads](https://img.shields.io/open-vsx/dt/jomblebee/jomblebee-csharp-solution-explorer?label=downloads&color=a60ee5)](https://open-vsx.org/extension/jomblebee/jomblebee-csharp-solution-explorer)
 [![CI](https://img.shields.io/github/actions/workflow/status/Jomblebee/csharp-solution-explorer/ci.yml?branch=main&label=CI)](https://github.com/Jomblebee/csharp-solution-explorer/actions/workflows/ci.yml)
-[![VS Code ≥ 1.98](https://img.shields.io/badge/VS%20Code-%E2%89%A51.98-007ACC)](https://code.visualstudio.com/)
+[![VS Code ≥ 1.106](https://img.shields.io/badge/VS%20Code-%E2%89%A51.106-007ACC)](https://code.visualstudio.com/)
 [![Works in VSCodium](https://img.shields.io/badge/works%20in-VSCodium-2f80ed)](https://vscodium.com/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
@@ -26,6 +26,7 @@ with no Microsoft-only extension required.
 - **[F5 debugging](docs/debugging.md)** with startup project, launch profiles and an external
   terminal, using the open-source netcoredbg debugger. Web projects open in the
   [browser you choose](docs/browser.md), Blazor WebAssembly breakpoints included.
+- **[Diagnostics window](docs/debugging.md#diagnostics-window)**: memory and CPU of your program while you debug.
 - **[Hot Reload](docs/debugging.md#hot-reload)**: save, and the running app has the change.
 - **[Test Explorer](docs/test-explorer.md)** for MSTest, xUnit, NUnit and TUnit, with coverage and a
   live dashboard.
@@ -54,7 +55,7 @@ with no Microsoft-only extension required.
 2. Open a folder that contains a `.sln` or `.slnx`, and click the **C#** icon in the Activity Bar.
 3. Pick a startup project and press **F5**.
 
-You need the [.NET SDK](https://dotnet.microsoft.com/download) and VS Code ≥ 1.98. Details,
+You need the [.NET SDK](https://dotnet.microsoft.com/download) and VS Code ≥ 1.106. Details,
 offline use and moving over from the Microsoft C# extension:
 [Getting started](docs/getting-started.md).
 
