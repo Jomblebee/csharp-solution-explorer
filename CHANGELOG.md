@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **F5 on Linux** finds the terminal of your desktop, also where there is no `x-terminal-emulator`, as on Fedora. When
+  no external terminal works, the program runs in the integrated one and a message says why; it did not start at all.
+
 ## [0.25.0] - 2026-12-30
 
 ### Added

@@ -15,6 +15,7 @@ import "./workspaceDiagnostics";
 import "./testExplorer";
 import "./debugging";
 import "./diagnostics";
+import "./externalTerminal";
 import "./debugValues";
 import "./razorDebugging";
 import "./browserLaunch";
