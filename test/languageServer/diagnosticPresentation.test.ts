@@ -45,6 +45,12 @@ describe("editorConfigCutPathMessage", () => {
     assert.ok(message.includes(EDITORCONFIG_CUT_PATH_ISSUE));
   });
 
+  it("says what goes wrong with new Razor components, and what corrects it", () => {
+    const message = editorConfigCutPathMessage("/home/me/C# Projects/App") ?? "";
+    assert.match(message, /newly added component a wrong namespace/);
+    assert.match(message, /Restart Server corrects that; builds are not affected/);
+  });
+
   it("reports ';' too, and the first of the two characters", () => {
     assert.match(editorConfigCutPathMessage("C:\\a;b\\App") ?? "", /contains ';'/);
     assert.match(editorConfigCutPathMessage("/x;y/C#/App") ?? "", /contains ';'/);

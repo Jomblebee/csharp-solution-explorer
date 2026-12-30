@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- The note about **`#` or `;` in a folder path** also says what the .NET bug does to new Razor components: the editor
+  can give them a wrong namespace, and Rename then misses the class in the `.razor.cs`. **Restart Server** corrects it.
+
 ## [0.25.0] - 2026-12-30
 
 ### Added

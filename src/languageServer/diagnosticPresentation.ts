@@ -28,6 +28,12 @@ export const EDITORCONFIG_CUT_PATH_ISSUE = "https://github.com/dotnet/roslyn/iss
  * (`build_property.ProjectDir`) unescaped, and Roslyn reads `#` or `;` there as the start of a
  * comment, so analyzers get a cut-off path: IDE0130 (namespace does not match folder) and others
  * that use the folder report nothing. Every build is affected, `dotnet build` and Visual Studio too.
+ *
+ * Razor's source generator uses the cut path too, but only for a `.razor` file the generated file does
+ * not list yet, so in the editor only: the new component gets a namespace made of the rest of the path
+ * (`App.__x.src.App.Components`), and its `.razor.cs` is another class to the server. That ends when the
+ * server reads the rewritten file, about half a second later, or never when VS Code does not report the
+ * change: on Linux it misses changes in an `obj` folder that was created after VS Code started.
  */
 export function editorConfigCutPathMessage(folder: string): string | undefined {
   const character = [...folder].find((c) => c === "#" || c === ";");
@@ -38,8 +44,10 @@ export function editorConfigCutPathMessage(folder: string): string | undefined {
     `[C# Language Server] The folder ${folder} contains '${character}'. A known .NET bug ` +
     `(${EDITORCONFIG_CUT_PATH_ISSUE}) cuts such paths off for analyzers, so rules that compare ` +
     "against the folder, such as IDE0130 (namespace does not match folder structure), report " +
-    "nothing here. This happens in every build, also with dotnet build and in Visual Studio. In a " +
-    "folder without '#' and ';' these rules work."
+    "nothing here. This happens in every build, also with dotnet build and in Visual Studio. In " +
+    "Razor projects, the editor can also give a newly added component a wrong namespace: other files " +
+    "do not find it, and renaming it leaves the class in its .razor.cs unchanged. Restart Server " +
+    "corrects that; builds are not affected. In a folder without '#' and ';' all of this works."
   );
 }
 
