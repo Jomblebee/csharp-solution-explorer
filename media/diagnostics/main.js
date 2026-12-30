@@ -97,6 +97,8 @@
     chart("CPU", [{ key: "cpu", label: "All cores" }], percent, 10, false),
   ];
   const collections = el("div", { class: "note" });
+  // @ts-ignore
+  const snapshots = window.CseSnapshots();
   const openOnStart = el("input", { type: "checkbox", id: "openOnStart" });
   openOnStart.addEventListener("change", () => post({ type: "openOnStart", value: openOnStart.checked }));
 
@@ -107,12 +109,18 @@
     collections,
   ]);
   const app = byId("app");
-  app.replaceChildren(empty, content, el("label", { class: "option", for: "openOnStart" }, [openOnStart, " Open when debugging starts"]));
+  app.replaceChildren(
+    empty,
+    content,
+    el("label", { class: "option", for: "openOnStart" }, [openOnStart, " Open when debugging starts"]),
+    snapshots.element,
+  );
   app.removeAttribute("aria-busy");
 
   function draw() {
     empty.classList.toggle("hidden", run !== undefined);
     content.classList.toggle("hidden", run === undefined);
+    snapshots.element.classList.toggle("hidden", run === undefined);
     if (!run) {
       return;
     }
@@ -121,6 +129,7 @@
     time.textContent = clock(hovered ?? Math.max(0, count - 1));
     status.textContent = STATUS[/** @type {keyof typeof STATUS} */ (run.status)];
     charts.forEach((c) => c.draw());
+    snapshots.setStatus(run.status);
     const total = run.samples.reduce((sum, s) => sum + s.collections, 0);
     const full = run.samples.reduce((sum, s) => sum + s.fullCollections, 0);
     collections.textContent = `Garbage collections: ${total}, ${full} of them full (tall lines)`;
@@ -131,6 +140,9 @@
     if (message.type === "state") {
       run = message.run;
       openOnStart.checked = message.openOnStart;
+    } else if (message.type === "snapshots") {
+      snapshots.show(message);
+      return;
     } else if (message.type === "sample" && run) {
       run.samples.push(message.sample);
     }

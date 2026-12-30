@@ -6,6 +6,9 @@ interface Charts {
   points(values: number[], max: number): string;
   indexAt(fraction: number, count: number): number | undefined;
   clock(seconds: number): string;
+  bytes(value: number): string;
+  change(value: number): string;
+  rows<T extends { name: string }>(types: T[], text: string, column: keyof T): T[];
 }
 
 let charts: Charts;
@@ -33,5 +36,22 @@ describe("diagnostics charts", () => {
 
   it("shows the time", () => {
     assert.deepEqual([5, 65, 3661].map((s) => charts.clock(s)), ["0:05", "1:05", "1:01:01"]);
+  });
+
+  it("writes sizes the short way", () => {
+    assert.deepEqual([12, 1500, 128_419, 907_488_063, 2.5e9].map((n) => charts.bytes(n)), ["12 B", "1.5 KB", "128 KB", "907 MB", "2.5 GB"]);
+    assert.deepEqual([1500, -1500, 0].map((n) => charts.change(n)), ["+1.5 KB", "-1.5 KB", "0"]);
+  });
+
+  it("filters and sorts the types", () => {
+    const types = [
+      { name: "System.String", size: 5, change: 9 },
+      { name: "Shop.Order", size: 7, change: -2 },
+      { name: "Shop.Customer", size: 3, change: 4 },
+    ];
+    const names = (text: string, column: "name" | "size" | "change"): string[] => charts.rows(types, text, column).map((t) => t.name);
+    assert.deepEqual(names("", "size"), ["Shop.Order", "System.String", "Shop.Customer"]);
+    assert.deepEqual(names(" shop.", "change"), ["Shop.Customer", "Shop.Order"]);
+    assert.deepEqual(names("", "name"), ["Shop.Customer", "Shop.Order", "System.String"]);
   });
 });

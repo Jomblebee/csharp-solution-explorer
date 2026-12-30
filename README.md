@@ -26,7 +26,8 @@ with no Microsoft-only extension required.
 - **[F5 debugging](docs/debugging.md)** with startup project, launch profiles and an external
   terminal, using the open-source netcoredbg debugger. Web projects open in the
   [browser you choose](docs/browser.md), Blazor WebAssembly breakpoints included.
-- **[Diagnostics window](docs/debugging.md#diagnostics-window)**: memory and CPU of your program while you debug.
+- **[Diagnostics window](docs/debugging.md#diagnostics-window)**: memory and CPU of your program while
+  you debug, and which objects take the memory.
 - **[Hot Reload](docs/debugging.md#hot-reload)**: save, and the running app has the change.
 - **[Test Explorer](docs/test-explorer.md)** for MSTest, xUnit, NUnit and TUnit, with coverage and a
   live dashboard.

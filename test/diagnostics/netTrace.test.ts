@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import * as path from "node:path";
 import { gunzipSync } from "node:zlib";
-import { NetTraceReader, type CounterValue } from "../../src/diagnostics/netTrace.js";
+import { readCounter, type CounterValue } from "../../src/diagnostics/counters.js";
+import { NetTraceReader } from "../../src/diagnostics/netTrace.js";
 
 /** What a .NET 10 program answered in its first seconds: the answer to the request, then the stream. */
 const recorded = gunzipSync(readFileSync(path.join(__dirname, "counters.nettrace.gz")));
@@ -11,7 +12,12 @@ const stream = recorded.subarray(recorded.readUInt16LE(14));
 
 function read(chunkSize: number): CounterValue[] {
   const counters: CounterValue[] = [];
-  const reader = new NetTraceReader((counter) => counters.push(counter));
+  const reader = new NetTraceReader((event, payload) => {
+    const counter = readCounter(event, payload);
+    if (counter) {
+      counters.push(counter);
+    }
+  });
   for (let at = 0; at < stream.length; at += chunkSize) {
     reader.push(stream.subarray(at, at + chunkSize));
   }

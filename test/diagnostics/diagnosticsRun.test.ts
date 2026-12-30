@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { DiagnosticsRun, MAX_SAMPLES } from "../../src/diagnostics/diagnosticsRun.js";
+import { DiagnosticsRun, MAX_SAMPLES, MAX_SNAPSHOTS } from "../../src/diagnostics/diagnosticsRun.js";
 
 const COUNTERS = { "cpu-usage": 5, "working-set": 100, "gc-heap-size": 40, "gen-0-gc-count": 3, "gen-2-gc-count": 1 };
 
@@ -45,5 +45,25 @@ describe("DiagnosticsRun", () => {
     assert.equal(run.samples.length, MAX_SAMPLES);
     assert.equal(run.samples[0].memory, 2);
     assert.deepEqual(run.breaks, [MAX_SAMPLES]);
+  });
+
+  it("says what changed between two snapshots", () => {
+    const run = new DiagnosticsRun("Shop");
+    const type = (name: string, size: number): { name: string; shortName: string; count: number; size: number } => ({ name, shortName: name, count: 1, size });
+    run.addSnapshot({ types: [type("Order", 10), type("Cart", 5)], count: 2, size: 15 });
+    run.addSnapshot({ types: [type("Order", 30), type("Bill", 1)], count: 2, size: 31 });
+    const [first, second] = run.snapshots;
+    assert.deepEqual([first.number, first.change, first.types[0].change], [1, undefined, undefined]);
+    assert.deepEqual([second.number, second.change], [2, 16]);
+    assert.deepEqual(second.types.map((t) => t.change), [20, 1]);
+  });
+
+  it("keeps the last snapshots and their numbers", () => {
+    const run = new DiagnosticsRun("Shop");
+    for (let i = 0; i <= MAX_SNAPSHOTS; i++) {
+      run.addSnapshot({ types: [], count: 0, size: 0 });
+    }
+    assert.equal(run.snapshots.length, MAX_SNAPSHOTS);
+    assert.deepEqual([run.snapshots[0].number, run.snapshots.at(-1)?.number], [2, MAX_SNAPSHOTS + 1]);
   });
 });

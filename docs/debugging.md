@@ -80,6 +80,21 @@ Dashed red lines show where the program stopped, for example at a breakpoint. No
 still. Point at a chart to read the values of that moment. After the end the curves stay until the next start;
 a run longer than an hour keeps the last hour.
 
+### Memory snapshots
+
+**Take snapshot** lists all .NET objects of the running program by type, with their number and size. To find out what
+fills up the memory, take one, use your program for a while, and take another: *Change* then shows by how many bytes each
+type grew or shrank. Click a column to sort by it, and filter for your namespace to see only your own types. The size is
+that of the objects themselves, without what they refer to: a list of orders is small, the orders count on their own.
+
+- A snapshot runs a full garbage collection first, so only objects that are still in use are listed.
+- The program stands still meanwhile, for a moment or, with millions of objects, for a few seconds. It then also needs
+  about 50 bytes of memory per object for a short time.
+- At a breakpoint no snapshot is possible, since nothing in the program runs then. Continue it first.
+- The last ten snapshots of a run are kept, until the next start.
+
+### Turning it off
+
 To keep the window closed, clear **Open when debugging starts** in it, or turn off
 `csharpSolutionExplorer.debug.openDiagnostics`. Then nothing is measured until you open the window yourself, with
 **View: Open View…** > **Diagnostics**. Ctrl+F5, Hot Reload and debugging a test do not use it.

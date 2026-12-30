@@ -50,7 +50,9 @@ export function activateDebugger(context: vscode.ExtensionContext): void {
   const diagnostics = new DiagnosticsView(context.extensionUri, output);
   context.subscriptions.push(
     diagnostics,
-    vscode.commands.registerCommand("csharpSolutionExplorer.internal.diagnostics", () => diagnostics.snapshot()),
+    vscode.commands.registerCommand("csharpSolutionExplorer.internal.diagnostics", (action?: "snapshot") =>
+      action === "snapshot" ? diagnostics.takeSnapshot() : diagnostics.current(),
+    ),
   );
 
   const provider = new NetcoredbgConfigurationProvider(state, output, browser);
