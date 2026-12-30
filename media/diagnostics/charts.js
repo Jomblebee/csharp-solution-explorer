@@ -62,6 +62,31 @@
     return hours > 0 ? `${hours}:${pad(minutes)}:${pad(total % 60)}` : `${minutes}:${pad(total % 60)}`;
   }
 
+  /** @param {number} value */
+  function bytes(value) {
+    const size = Math.abs(value);
+    const [unit, name] = size < 1000 ? [1, "B"] : size < 1e6 ? [1e3, "KB"] : size < 1e9 ? [1e6, "MB"] : [1e9, "GB"];
+    const number = size / unit;
+    return `${value < 0 ? "-" : ""}${unit === 1 || number >= 100 ? Math.round(number) : number.toFixed(1)} ${name}`;
+  }
+
+  /** @param {number} value */
+  const change = (value) => (value > 0 ? `+${bytes(value)}` : value < 0 ? bytes(value) : "0");
+
+  /**
+   * The rows of the table: those whose name contains the text, the largest first.
+   *
+   * @template {{ name: string }} T
+   * @param {T[]} types
+   * @param {string} text
+   * @param {keyof T} column
+   */
+  function rows(types, text, column) {
+    const wanted = text.trim().toLowerCase();
+    const found = types.filter((type) => type.name.toLowerCase().includes(wanted));
+    return column === "name" ? found.sort((a, b) => a.name.localeCompare(b.name)) : found.sort((a, b) => Number(b[column]) - Number(a[column]));
+  }
+
   // @ts-ignore
-  globalThis.CseCharts = { WIDTH, HEIGHT, ceiling, x, points, indexAt, clock };
+  globalThis.CseCharts = { WIDTH, HEIGHT, ceiling, x, points, indexAt, clock, bytes, change, rows };
 })();

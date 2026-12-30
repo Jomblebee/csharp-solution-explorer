@@ -1,4 +1,5 @@
-import type { CounterValue } from "./netTrace.js";
+import type { CounterValue } from "./counters.js";
+import type { HeapSnapshot, TypeUse } from "./heapSnapshot.js";
 
 /** What the program used in one second. A program that stands at a breakpoint reports nothing, so it takes no time. */
 export interface Sample {
@@ -13,10 +14,26 @@ export interface Sample {
   fullCollections: number;
 }
 
+/** A list of all objects, and what changed since the one before it. */
+export interface Snapshot {
+  /** Counts on over the run, also when older ones are gone. */
+  number: number;
+  /** The sample it was taken after. */
+  at: number;
+  count: number;
+  size: number;
+  /** Bytes more or less than in the snapshot before; missing in the first. */
+  change?: number;
+  types: Array<TypeUse & { change?: number }>;
+}
+
 export type RunStatus = "waiting" | "running" | "paused" | "ended" | "unavailable";
 
 /** An hour. Longer runs keep the last one. */
 export const MAX_SAMPLES = 3600;
+
+/** Each lists all types of the program. */
+export const MAX_SNAPSHOTS = 10;
 
 /** Everything known about one debugged program. */
 export class DiagnosticsRun {
@@ -24,6 +41,7 @@ export class DiagnosticsRun {
   /** Where in `samples` the program stood still. */
   breaks: number[] = [];
   status: RunStatus = "waiting";
+  snapshots: Snapshot[] = [];
   private counters = new Map<string, number>();
 
   constructor(readonly name: string) {}
@@ -54,8 +72,25 @@ export class DiagnosticsRun {
     if (this.samples.length > MAX_SAMPLES) {
       this.samples.shift();
       this.breaks = this.breaks.map((at) => at - 1).filter((at) => at >= 0);
+      this.snapshots.forEach((snapshot) => (snapshot.at = Math.max(0, snapshot.at - 1)));
     }
     return sample;
+  }
+
+  addSnapshot({ types, count, size }: HeapSnapshot): void {
+    const before = this.snapshots.at(-1);
+    const sizes = new Map(before?.types.map((type) => [type.name, type.size]));
+    this.snapshots.push({
+      number: (before?.number ?? 0) + 1,
+      at: Math.max(0, this.samples.length - 1),
+      count,
+      size,
+      change: before && size - before.size,
+      types: types.map((type) => ({ ...type, change: before && type.size - (sizes.get(type.name) ?? 0) })),
+    });
+    if (this.snapshots.length > MAX_SNAPSHOTS) {
+      this.snapshots.shift();
+    }
   }
 
   pause(): void {

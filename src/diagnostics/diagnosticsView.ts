@@ -6,8 +6,10 @@ import * as vscode from "vscode";
 import { DEBUG_TYPE } from "../debug/debugConfig.js";
 import { errorText } from "../shared/errorText.js";
 import { buildPanelHtml } from "../shared/webviewHtml.js";
-import { findDiagnosticPort, subscribeToCounters, type CounterSubscription } from "./diagnosticPort.js";
+import { findDiagnosticPort, type EventSubscription } from "./diagnosticPort.js";
+import { subscribeToCounters } from "./counters.js";
 import { DiagnosticsRun } from "./diagnosticsRun.js";
+import { takeHeapSnapshot } from "./heapSnapshot.js";
 
 const VIEW_ID = "csharpSolutionExplorer.diagnostics";
 const SECTION = "csharpSolutionExplorer.debug";
@@ -27,7 +29,7 @@ interface AdapterMessage {
   body?: { systemProcessId?: number };
 }
 
-type Incoming = { type: "ready" } | { type: "openOnStart"; value: boolean };
+type Incoming = { type: "ready" } | { type: "snapshot" } | { type: "openOnStart"; value: boolean };
 
 const opensOnStart = (): boolean => vscode.workspace.getConfiguration(SECTION).get<boolean>(OPEN_SETTING, true);
 
@@ -35,8 +37,11 @@ export class DiagnosticsView implements vscode.WebviewViewProvider, vscode.Dispo
   private view: vscode.WebviewView | undefined;
   private run: DiagnosticsRun | undefined;
   /** The program of `run`, while it runs. */
-  private program: { sessionId: string; pid: number } | undefined;
-  private subscription: CounterSubscription | undefined;
+  private program: { sessionId: string; pid: number; typeNames: Map<number, string> } | undefined;
+  private subscription: EventSubscription | undefined;
+  /** Ends the snapshot that is being taken. */
+  private snapshot: AbortController | undefined;
+  private snapshotError: string | undefined;
   private intervalEnd: NodeJS.Timeout | undefined;
   private readonly disposables: vscode.Disposable[];
 
@@ -69,12 +74,15 @@ export class DiagnosticsView implements vscode.WebviewViewProvider, vscode.Dispo
       extensionUri: this.extensionUri,
       title: "Diagnostics",
       styles: ["diagnostics/main.css"],
-      scripts: ["shared/dom.js", "diagnostics/charts.js", "diagnostics/main.js"],
+      scripts: ["shared/dom.js", "diagnostics/charts.js", "diagnostics/snapshots.js", "diagnostics/main.js"],
     });
     view.webview.onDidReceiveMessage((message: Incoming) => {
       if (message.type === "ready") {
         this.measure();
         this.postState();
+        this.postSnapshots();
+      } else if (message.type === "snapshot") {
+        void this.takeSnapshot();
       } else {
         void vscode.workspace.getConfiguration(SECTION).update(OPEN_SETTING, message.value, vscode.ConfigurationTarget.Global);
       }
@@ -82,8 +90,36 @@ export class DiagnosticsView implements vscode.WebviewViewProvider, vscode.Dispo
     view.onDidDispose(() => (this.view = undefined));
   }
 
+  /** Lists the objects of the program. It has to run: at a breakpoint nothing in it does. */
+  async takeSnapshot(): Promise<void> {
+    const { run, program } = this;
+    if (!run || !program || run.status !== "running" || this.snapshot) {
+      return;
+    }
+    const snapshot = new AbortController();
+    this.snapshot = snapshot;
+    this.snapshotError = undefined;
+    this.postSnapshots();
+    try {
+      const port = await findDiagnosticPort(program.pid);
+      if (!port) {
+        throw new Error("the program has no diagnostic port");
+      }
+      run.addSnapshot(await takeHeapSnapshot(port, program.typeNames, snapshot.signal));
+    } catch (error) {
+      if (!snapshot.signal.aborted) {
+        this.output.appendLine(`Diagnostics: no snapshot: ${errorText(error)}`);
+        this.snapshotError = `No snapshot: ${errorText(error)}.`;
+      }
+    }
+    if (this.snapshot === snapshot) {
+      this.snapshot = undefined;
+      this.postSnapshots();
+    }
+  }
+
   /** The current run, for the integration tests. */
-  snapshot(): { status?: string; samples: number; breaks: number; visible: boolean; memory?: number } {
+  current(): { status?: string; samples: number; breaks: number; visible: boolean; memory?: number; snapshots: DiagnosticsRun["snapshots"] } {
     const { run } = this;
     return {
       status: run?.status,
@@ -91,6 +127,7 @@ export class DiagnosticsView implements vscode.WebviewViewProvider, vscode.Dispo
       breaks: run?.breaks.length ?? 0,
       visible: this.view?.visible ?? false,
       memory: run?.samples.at(-1)?.memory,
+      snapshots: run?.snapshots ?? [],
     };
   }
 
@@ -132,8 +169,10 @@ export class DiagnosticsView implements vscode.WebviewViewProvider, vscode.Dispo
     }
     this.stopMeasuring();
     this.run = new DiagnosticsRun(name);
-    this.program = { sessionId: session.id, pid };
+    this.program = { sessionId: session.id, pid, typeNames: new Map() };
+    this.snapshotError = undefined;
     this.postState();
+    this.postSnapshots();
     if (opensOnStart()) {
       this.measure();
       void vscode.commands.executeCommand(`${VIEW_ID}.focus`, { preserveFocus: true });
@@ -150,6 +189,7 @@ export class DiagnosticsView implements vscode.WebviewViewProvider, vscode.Dispo
     this.stopMeasuring();
     this.run.status = "ended";
     this.postState();
+    this.postSnapshots();
   }
 
   /** Starts reading the counters, unless that is already under way or there is no program. */
@@ -159,7 +199,7 @@ export class DiagnosticsView implements vscode.WebviewViewProvider, vscode.Dispo
       return;
     }
     // Takes the place until the port is there, so that nobody starts a second time.
-    const pending: CounterSubscription = { done: Promise.resolve(), stop: () => undefined };
+    const pending: EventSubscription = { done: Promise.resolve(), stop: () => undefined };
     this.subscription = pending;
     void (async () => {
       const deadline = Date.now() + PORT_TIMEOUT_MS;
@@ -218,6 +258,18 @@ export class DiagnosticsView implements vscode.WebviewViewProvider, vscode.Dispo
     clearTimeout(this.intervalEnd);
     this.subscription?.stop();
     this.subscription = undefined;
+    this.snapshot?.abort();
+    this.snapshot = undefined;
+  }
+
+  /** Apart from the state, which goes out far more often: the lists are long. */
+  private postSnapshots(): void {
+    void this.view?.webview.postMessage({
+      type: "snapshots",
+      snapshots: this.run?.snapshots ?? [],
+      taking: this.snapshot !== undefined,
+      error: this.snapshotError,
+    });
   }
 
   private postState(): void {

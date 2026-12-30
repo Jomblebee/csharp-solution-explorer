@@ -1,7 +1,7 @@
 import { promises as fs } from "node:fs";
 import * as net from "node:net";
 import * as path from "node:path";
-import { NetTraceReader, type CounterValue } from "./netTrace.js";
+import { NetTraceReader } from "./netTrace.js";
 
 /**
  * Talks to the port every .NET program opens for diagnostic tools: a Unix socket in the temporary folder, or
@@ -17,6 +17,15 @@ const OK = 0x00;
 const FORMAT_NETTRACE = 1;
 const VERBOSE = 5;
 
+/** Which events of which provider a program is to report. */
+export interface EventSource {
+  provider: string;
+  keywords: bigint;
+  argument?: string;
+  /** MB the program may use to hold events that were not sent yet. */
+  bufferSize: number;
+}
+
 /** The address of a program's port, or undefined while it has none (just started, ended, or no .NET program). */
 export async function findDiagnosticPort(pid: number): Promise<string | undefined> {
   if (process.platform === "win32") {
@@ -31,22 +40,21 @@ export async function findDiagnosticPort(pid: number): Promise<string | undefine
   return newest && path.join(folder, newest.name);
 }
 
-/** The request for a runtime's own counters, once per second. */
-export function counterRequest(): Buffer {
+function request(source: EventSource): Buffer {
   const text = (value: string): Buffer => {
     const length = Buffer.alloc(4);
     length.writeUInt32LE(value.length + 1);
     return Buffer.concat([length, Buffer.from(`${value}\0`, "utf16le")]);
   };
   const start = Buffer.alloc(13);
-  start.writeUInt32LE(16, 0); // MB of buffer in the program
+  start.writeUInt32LE(source.bufferSize, 0);
   start.writeUInt32LE(FORMAT_NETTRACE, 4);
   start.writeUInt8(0, 8); // no list of methods at the end
   start.writeUInt32LE(1, 9); // providers
   const provider = Buffer.alloc(12);
-  provider.writeBigUInt64LE(0xffff_ffffn, 0);
+  provider.writeBigUInt64LE(source.keywords, 0);
   provider.writeUInt32LE(VERBOSE, 8);
-  const payload = Buffer.concat([start, provider, text("System.Runtime"), text("EventCounterIntervalSec=1")]);
+  const payload = Buffer.concat([start, provider, text(source.provider), text(source.argument ?? "")]);
   const header = Buffer.alloc(HEADER_LENGTH);
   MAGIC.copy(header);
   header.writeUInt16LE(HEADER_LENGTH + payload.length, 14);
@@ -55,19 +63,19 @@ export function counterRequest(): Buffer {
   return Buffer.concat([header, payload]);
 }
 
-export interface CounterSubscription {
+export interface EventSubscription {
   /** Resolves when the program has ended or `stop` was called; rejects when it cannot be read. */
   done: Promise<void>;
   stop(): void;
 }
 
-/** Reports the runtime's counters of the program behind `port` until it ends. Closing the connection ends the session. */
-export function subscribeToCounters(port: string, onCounter: (counter: CounterValue) => void): CounterSubscription {
+/** Reports events of the program behind `port` until it ends. Closing the connection ends the session. */
+export function subscribe(port: string, source: EventSource, onEvent: ConstructorParameters<typeof NetTraceReader>[0]): EventSubscription {
   const socket = net.connect(port);
   let answer = Buffer.alloc(0);
   let reader: NetTraceReader | undefined;
   const done = new Promise<void>((resolve, reject) => {
-    socket.on("connect", () => socket.write(counterRequest()));
+    socket.on("connect", () => socket.write(request(source)));
     socket.on("data", (chunk: Buffer) => {
       try {
         if (reader) {
@@ -80,9 +88,9 @@ export function subscribeToCounters(port: string, onCounter: (counter: CounterVa
           return;
         }
         if (answer[16] !== SERVER || answer[17] !== OK) {
-          throw new Error("the program refused to report its counters");
+          throw new Error("the program refused to report its events");
         }
-        reader = new NetTraceReader(onCounter);
+        reader = new NetTraceReader(onEvent);
         reader.push(answer.subarray(size));
       } catch (error) {
         reject(error as Error);

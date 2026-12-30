@@ -1,14 +1,16 @@
 /**
- * Reads the counters out of a "nettrace" stream, the format in which a .NET program reports its events
+ * Reads a "nettrace" stream, the format in which a .NET program reports its events
  * (https://github.com/microsoft/perfview/blob/main/src/TraceEvent/EventPipe/NetTraceFormat_v5.md, versions 4 and 5).
- * Only what counters need is decoded; stacks and everything else are skipped.
+ * Only provider, id and content of an event are decoded; stacks, times and threads are skipped.
  */
 
-export interface CounterValue {
+/** A kind of event, as the stream describes it before the first one. */
+export interface EventKind {
+  provider: string;
+  id: number;
   name: string;
-  /** The mean of the interval, or what was added in it. */
-  value: number;
-  kind: "mean" | "increment";
+  /** The rest of the description, with the names of the fields. */
+  fields: Buffer;
 }
 
 /** Object tags of the format's container. */
@@ -18,14 +20,13 @@ const END_OBJECT = 6;
 
 const MAGIC = Buffer.from("Nettrace");
 const SERIALIZER = Buffer.from("!FastSerialization.1");
-const INCREMENT_FIELD = Buffer.from("Increment\0", "utf16le");
 /** Far above any block the runtime writes; a larger one means the stream was misread. */
 const MAX_BLOCK = 64 * 1024 * 1024;
 
 class NeedMore extends Error {}
 
-/** Reads forward in a buffer and throws `NeedMore` at its end. */
-class Reader {
+/** Reads forward in a buffer and throws at its end. */
+export class Reader {
   constructor(
     readonly buffer: Buffer,
     public at = 0,
@@ -61,6 +62,12 @@ class Reader {
     return this.buffer.readInt32LE(this.take(4));
   }
 
+  /** A size or count, which stays far below 2^53. */
+  int64(): number {
+    const at = this.take(8);
+    return this.buffer.readUInt32LE(at) + this.buffer.readUInt32LE(at + 4) * 2 ** 32;
+  }
+
   double(): number {
     return this.buffer.readDoubleLE(this.take(8));
   }
@@ -94,10 +101,9 @@ export class NetTraceReader {
   /** How much of the stream is before `buffer`: blocks are aligned to the start of the stream. */
   private offset = 0;
   private started = false;
-  /** The events that carry counters, by metadata id. */
-  private readonly counters = new Map<number, CounterValue["kind"]>();
+  private readonly kinds = new Map<number, EventKind>();
 
-  constructor(private readonly onCounter: (counter: CounterValue) => void) {}
+  constructor(private readonly onEvent: (kind: EventKind, payload: Reader) => void) {}
 
   /** Takes the next piece of the stream, of any size. Throws when it is no nettrace stream. */
   push(chunk: Buffer): void {
@@ -195,30 +201,20 @@ export class NetTraceReader {
       if (isMetadata) {
         this.readMetadata(payload);
       } else {
-        const kind = this.counters.get(metadataId);
+        const kind = this.kinds.get(metadataId);
         if (kind) {
-          this.readCounter(payload, kind);
+          this.onEvent(kind, payload);
         }
       }
     }
   }
 
   private readMetadata(payload: Reader): void {
+    const metadataId = payload.int32();
+    const provider = payload.text();
     const id = payload.int32();
-    payload.text(); // provider
-    payload.int32(); // event id
-    if (payload.text() === "EventCounters") {
-      this.counters.set(id, payload.buffer.includes(INCREMENT_FIELD) ? "increment" : "mean");
-    }
-  }
-
-  private readCounter(payload: Reader, kind: CounterValue["kind"]): void {
     const name = payload.text();
-    payload.text(); // display name
-    if (kind === "increment") {
-      payload.text(); // time scale
-    }
-    this.onCounter({ name, value: payload.double(), kind });
+    this.kinds.set(metadataId, { provider, id, name, fields: payload.buffer.subarray(payload.at) });
   }
 }
 

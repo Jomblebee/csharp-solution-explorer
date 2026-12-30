@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - **Diagnostics window**: F5 opens it on the right, as in Visual Studio. It shows the memory, CPU and garbage
   collections of your program while it runs. **Open when debugging starts** in the window switches that off.
+- **Memory snapshots** in the Diagnostics window: which objects take the memory, and what grew since the last snapshot.
 
 ### Changed
 
