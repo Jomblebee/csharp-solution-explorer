@@ -2672,7 +2672,7 @@
     "bench:extension": "node --import tsx test/perf/runPerf.ts"
   },
   "dependencies": {
-    "minimatch": "^11.0.22",
+    "minimatch": "^11.0.31",
     "vscode-jsonrpc": "^10.0.2",
     "vscode-languageclient": "^12.0.0",
     "yauzl": "^3.4.0"
