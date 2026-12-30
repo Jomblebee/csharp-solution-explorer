@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-30
+
 ### Added
 
 - **Diagnostics window**: F5 opens it on the right, as in Visual Studio. It shows the memory, CPU and garbage
@@ -15,6 +17,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Changed
 
 - Needs **VS Code 1.106** or newer (before: 1.98), the first version with room for extensions on the right.
+
+### Security
+
+- Updated the bundled `minimatch` to 11.0.31: certain file patterns could keep the CPU busy for a long time.
 
 ## [0.24.0] - 2026-12-29
 
