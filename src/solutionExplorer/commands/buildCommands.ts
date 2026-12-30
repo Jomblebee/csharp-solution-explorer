@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 import { CANCELLED, resolveOwningProjectUri, resolveRunFramework } from "../commandUtils.js";
 import { runInExternalTerminal } from "../externalTerminal.js";
+import { notifyTerminalFallback } from "../../debug/externalTerminal/terminalFallback.js";
 import { resolveActiveProfileName } from "../launchProfiles/launchProfileCommands.js";
 import { projectFromUri, promptForStartupProject, TargetProject } from "../workspaceProjects.js";
 import { getStartupProjectFsPath, NO_PROFILE } from "../launchProfiles/launchProfileState.js";
@@ -78,7 +79,7 @@ export async function runProject(item: ProjectTreeItem): Promise<void> {
  * the status bar / command palette with no argument (the startup project, choosing one if none is
  * set). This is the only way to get a real console for the program — netcoredbg keeps a *debugged*
  * program's output in the Debug Console. A remote window has no OS terminal to open, so there it
- * runs in the integrated one.
+ * runs in the integrated one, as it does on a Linux machine without a working terminal.
  */
 export async function runProjectInExternalTerminal(item?: unknown): Promise<void> {
   const project = await resolveRunTarget(item);
@@ -89,7 +90,15 @@ export async function runProjectInExternalTerminal(item?: unknown): Promise<void
   if (command && isRemoteWindow()) {
     runInTerminal("C# Solution Explorer: Run", command);
   } else if (command) {
-    await runInExternalTerminal(project.rootDir.fsPath, command);
+    const terminal = await runInExternalTerminal(project.rootDir.fsPath, command);
+    // One that does not work ends right away. Later its exit code is that of the shell in it.
+    for (let waited = 0; waited < 2000 && !terminal.failure; waited += 100) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    if (terminal.failure) {
+      notifyTerminalFallback(terminal.failure);
+      runInTerminal("C# Solution Explorer: Run", command);
+    }
   }
 }
 

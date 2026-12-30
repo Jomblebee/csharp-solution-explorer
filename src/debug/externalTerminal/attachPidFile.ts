@@ -15,9 +15,20 @@ export function parsePidFileContents(text: string): number | undefined {
   return pid > 0 ? pid : undefined;
 }
 
-export async function waitForPidFile(pidFilePath: string, timeoutMs: number, pollIntervalMs: number): Promise<number> {
+/** The terminal ended before the program started, so a different one can take over. */
+export class TerminalFailedError extends Error {}
+
+/** `terminalFailure` tells why the terminal failed, once it has. */
+export async function waitForPidFile(
+  pidFilePath: string,
+  timeoutMs: number,
+  pollIntervalMs: number,
+  terminalFailure: () => string | undefined = () => undefined,
+): Promise<number> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
+    // Asked before the file is read: a short program may end, and its terminal with it, in between.
+    const failure = terminalFailure();
     try {
       const pid = parsePidFileContents(await fsp.readFile(pidFilePath, "utf8"));
       if (pid !== undefined) {
@@ -25,6 +36,9 @@ export async function waitForPidFile(pidFilePath: string, timeoutMs: number, pol
       }
     } catch {
       // Not written yet.
+    }
+    if (failure) {
+      throw new TerminalFailedError(failure);
     }
     if (Date.now() >= deadline) {
       throw new Error("Timed out waiting for the program to start in the external terminal.");
@@ -37,9 +51,14 @@ export async function waitForPidFile(pidFilePath: string, timeoutMs: number, pol
  * The pid from the script's temp directory, which is then removed — with a pid or without one. Only
  * here: removed by the script, the pid of a program that ends at once would be gone before it is read.
  */
-export async function takePid(pidFilePath: string, timeoutMs: number, pollIntervalMs: number): Promise<number> {
+export async function takePid(
+  pidFilePath: string,
+  timeoutMs: number,
+  pollIntervalMs: number,
+  terminalFailure?: () => string | undefined,
+): Promise<number> {
   try {
-    return await waitForPidFile(pidFilePath, timeoutMs, pollIntervalMs);
+    return await waitForPidFile(pidFilePath, timeoutMs, pollIntervalMs, terminalFailure);
   } finally {
     await fsp.rm(path.dirname(pidFilePath), { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
   }

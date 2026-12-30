@@ -70,7 +70,7 @@
 - **Open in Terminal**: opens an integrated terminal whose working directory is the solution folder, the project root, or the selected folder.
 - **Reveal in Finder / Reveal in File Explorer / Open Containing Folder**: opens the selected item in the operating system's file manager (Finder on macOS, File Explorer on Windows, the default file manager on Linux). The menu shows the label of your platform only.
 - **Run with Hot Reload**: runs the project with `dotnet watch`, so that saved changes reach the running program, without breakpoints — see [Debugging](debugging.md#hot-reload).
-- **Run in External Terminal**: starts the project with `dotnet run` in an operating-system terminal window (in a remote window: in the integrated terminal), with no debugger attached — see [Debugging](debugging.md).
+- **Run in External Terminal**: starts the project with `dotnet run` in an operating-system terminal window (in a remote window, or on Linux without a working terminal: in the integrated terminal), with no debugger attached — see [Debugging](debugging.md).
 - **Switch Solution…**: changes the [active solution](solution-explorer.md#the-active-solution); **Refresh** re-reads the workspace, for example after editing `.gitignore`.
 - **Show in Solution Explorer**: reveals and selects a file in the tree — from the editor tab's context menu or the Command Palette.
 - **Open in Editor**: opens the raw `.sln`/`.slnx` (on a solution) or `.csproj` (on a project) file in the editor. The project's own `.csproj` is not listed as a child file — use this command to open it.
