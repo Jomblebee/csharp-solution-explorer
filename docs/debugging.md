@@ -67,6 +67,27 @@ not `never`. This still applies even when the workspace has its own `launch.json
   Windows show `Thread <id>` instead, since reading them natively would mean a per-platform native
   dependency for a label.
 
+## Diagnostics window
+
+F5 opens the **Diagnostics** window on the right. While your program runs, it draws once per second:
+
+- **Memory**: *Process* is what the whole program uses, *Objects* what your .NET objects take. *Objects* can be
+  higher: memory that was reserved but never written to does not count for the process.
+- **CPU**: the share of all cores together, so one busy core of eight is about 12 %.
+- **Garbage collections**: short orange lines; a tall one is a full collection, which goes through all objects.
+
+Dashed red lines show where the program stopped, for example at a breakpoint. Nothing is measured while it stands
+still. Point at a chart to read the values of that moment. After the end the curves stay until the next start;
+a run longer than an hour keeps the last hour.
+
+To keep the window closed, clear **Open when debugging starts** in it, or turn off
+`csharpSolutionExplorer.debug.openDiagnostics`. Then nothing is measured until you open the window yourself, with
+**View: Open View…** > **Diagnostics**. Ctrl+F5, Hot Reload and debugging a test do not use it.
+
+The values come straight from the program's own .NET diagnostic port, without a further tool or download. A program
+that turns the port off (`DOTNET_EnableDiagnostics_IPC=0`) reports none. While it is measured, the call stack lists one
+more thread, *.NET Counter Poller*.
+
 ## Logpoints and hit counts
 
 netcoredbg has neither, so the extension adds them: the program stops for a moment, the message is

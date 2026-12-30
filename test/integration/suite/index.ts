@@ -14,6 +14,7 @@ import "./serverOffer";
 import "./workspaceDiagnostics";
 import "./testExplorer";
 import "./debugging";
+import "./diagnostics";
 import "./debugValues";
 import "./razorDebugging";
 import "./browserLaunch";

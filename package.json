@@ -41,7 +41,7 @@
     "error list"
   ],
   "engines": {
-    "vscode": "^1.98.0"
+    "vscode": "^1.106.0"
   },
   "categories": [
     "Programming Languages",
@@ -355,6 +355,11 @@
             ],
             "default": "externalTerminal",
             "description": "Where the program started by F5 or Ctrl+F5 writes its output. netcoredbg cannot show real console output (or accept input) for a program it launches directly, so 'integratedTerminal' and 'externalTerminal' work around that by spawning the program in a real terminal first and attaching instead — the only way interactive input works. Ctrl+F5 always needs a real terminal, so it treats 'internalConsole' as 'externalTerminal'. In a remote window (dev container, SSH, WSL) there is no external terminal to open, so 'externalTerminal' means the integrated terminal there."
+          },
+          "csharpSolutionExplorer.debug.openDiagnostics": {
+            "type": "boolean",
+            "default": true,
+            "description": "Open the Diagnostics window when debugging starts. It shows the memory and CPU use of your program while it runs."
           },
           "csharpSolutionExplorer.debug.buildBeforeLaunch": {
             "type": "boolean",
@@ -1471,9 +1476,24 @@
           "title": "Error List",
           "icon": "$(checklist)"
         }
+      ],
+      "secondarySidebar": [
+        {
+          "id": "csharp-solution-explorer-diagnostics",
+          "title": "Diagnostics",
+          "icon": "$(pulse)"
+        }
       ]
     },
     "views": {
+      "csharp-solution-explorer-diagnostics": [
+        {
+          "id": "csharpSolutionExplorer.diagnostics",
+          "name": "Diagnostics",
+          "type": "webview",
+          "when": "config.csharpSolutionExplorer.debug.enabled"
+        }
+      ],
       "csharp-solution-explorer-activitybar": [
         {
           "id": "csharpSolutionExplorer.runControlsView",
@@ -2659,7 +2679,7 @@
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
-    "@types/vscode": "1.98.0",
+    "@types/vscode": "1.106.0",
     "@types/yauzl": "^3.4.0",
     "@vscode/test-electron": "^4.0.0",
     "@vscode/vsce": "^4.1.1",

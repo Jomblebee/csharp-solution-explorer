@@ -3,6 +3,7 @@
 
 import * as vscode from "vscode";
 import { BrowserCoordinator } from "../browser/browserCoordinator.js";
+import { DiagnosticsView } from "../diagnostics/diagnosticsView.js";
 import { registerHotReload } from "../hotReload/hotReload.js";
 import { clearDebuggerCache } from "./netcoredbgDownloader.js";
 import { DEBUG_TYPE, unpackConfig } from "./debugConfig.js";
@@ -45,6 +46,12 @@ export function activateDebugger(context: vscode.ExtensionContext): void {
   if (!enabled) {
     return;
   }
+
+  const diagnostics = new DiagnosticsView(context.extensionUri, output);
+  context.subscriptions.push(
+    diagnostics,
+    vscode.commands.registerCommand("csharpSolutionExplorer.internal.diagnostics", () => diagnostics.snapshot()),
+  );
 
   const provider = new NetcoredbgConfigurationProvider(state, output, browser);
   const toRestart = new Map<string, { config: vscode.DebugConfiguration; slowStart: boolean }>();

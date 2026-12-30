@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Diagnostics window**: F5 opens it on the right, as in Visual Studio. It shows the memory, CPU and garbage
+  collections of your program while it runs. **Open when debugging starts** in the window switches that off.
+
+### Changed
+
+- Needs **VS Code 1.106** or newer (before: 1.98), the first version with room for extensions on the right.
+
 ## [0.24.0] - 2026-12-29
 
 ### Added
