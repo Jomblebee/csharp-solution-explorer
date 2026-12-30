@@ -141,10 +141,10 @@ full. Development-only dependencies are not listed because they are never shippe
 
 | Package | Version | Licence |
 | --- | --- | --- |
-| [`@isaacs/nonrecursive-glob-match`](https://github.com/isaacs/nonrecursive-glob-match) | 1.1.10 | BlueOak-1.0.0 |
+| [`@isaacs/nonrecursive-glob-match`](https://github.com/isaacs/nonrecursive-glob-match) | 1.1.14 | BlueOak-1.0.0 |
 | [`balanced-match`](https://github.com/juliangruber/balanced-match) | 4.0.4 | MIT |
 | [`brace-expansion`](https://github.com/juliangruber/brace-expansion) | 5.1.6 | MIT |
-| [`minimatch`](https://github.com/isaacs/minimatch) | 11.0.22 | BlueOak-1.0.0 |
+| [`minimatch`](https://github.com/isaacs/minimatch) | 11.0.31 | BlueOak-1.0.0 |
 | [`pend`](https://github.com/andrewrk/node-pend) | 1.2.0 | MIT |
 | [`semver`](https://github.com/npm/node-semver) | 7.8.6 | ISC |
 | [`vscode-jsonrpc`](https://github.com/Microsoft/vscode-languageserver-node) | 10.0.2 | MIT |
@@ -154,7 +154,7 @@ full. Development-only dependencies are not listed because they are never shippe
 | [`vscode-languageserver-types`](https://github.com/Microsoft/vscode-languageserver-node) | 3.18.6 | MIT |
 | [`yauzl`](https://github.com/thejoshwolfe/yauzl) | 3.4.0 | MIT |
 
-### `@isaacs/nonrecursive-glob-match` 1.1.10 — BlueOak-1.0.0
+### `@isaacs/nonrecursive-glob-match` 1.1.14 — BlueOak-1.0.0
 
 Transitive dependency.
 
@@ -276,7 +276,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### `minimatch` 11.0.22 — BlueOak-1.0.0
+### `minimatch` 11.0.31 — BlueOak-1.0.0
 
 Used for glob matching for solution/project file filters.
 
