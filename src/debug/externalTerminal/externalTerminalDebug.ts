@@ -20,9 +20,10 @@ import {
 } from "../../solutionExplorer/workspaceProjects.js";
 import { getStartupProjectFsPath } from "../../solutionExplorer/launchProfiles/launchProfileState.js";
 import { getBuildConfiguration } from "../../solutionExplorer/buildConfiguration/buildConfigurationState.js";
-import { isProcessAlive } from "./attachPidFile.js";
+import { isProcessAlive, TerminalFailedError } from "./attachPidFile.js";
 import { spawnForAttach, TerminalHost } from "./attachTerminal.js";
 import { releaseDebugTerminal } from "./integratedTerminal.js";
+import { notifyTerminalFallback } from "./terminalFallback.js";
 import { usableStartupHook } from "./startupHook.js";
 import { buildExternalAttachConfig, buildLaunchConfig, DEBUG_TYPE } from "../debugConfig.js";
 import { CONFIG_SECTION } from "../debugSettings.js";
@@ -64,14 +65,15 @@ async function start(
   output: vscode.OutputChannel,
   browser: BrowserCoordinator,
   startupHook: string,
-  host: TerminalHost,
+  wantedHost: TerminalHost,
   withoutDebugging: boolean,
 ): Promise<boolean> {
-  const terminalLabel = host === "integrated" ? "integrated terminal" : "external terminal";
+  let host = wantedHost;
+  const terminalLabel = (): string => (host === "integrated" ? "integrated terminal" : "external terminal");
   // Named per project so each project keeps its own console, and so a repeat run reuses that same
   // terminal instead of adding another one — see integratedTerminal.ts. Only the integrated host has
   // a terminal the extension owns: an OS window is nobody's to reuse.
-  const terminalName = host === "integrated" ? `C#: ${project.name}` : undefined;
+  const terminalName = (): string | undefined => (host === "integrated" ? `C#: ${project.name}` : undefined);
 
   const framework = await resolveRunFramework(project.uri, project.name);
   if (framework === CANCELLED) {
@@ -181,23 +183,35 @@ async function start(
       return false;
     }
 
-    state.update({ activity: `Starting ${project.name} in an ${terminalLabel}…` });
-    note(`Starting ${project.name} in an ${terminalLabel}…`);
-    const pid = await spawnForAttach({
-      cwd: launch.cwd,
-      program: launch.program,
-      args: launch.args,
-      env: launch.env,
-      // Ctrl+F5 stops nowhere, so it need not wait for the debugger either.
-      startupHook: withoutDebugging ? undefined : await usableStartupHook(startupHook, launch.program),
-      host,
-      terminalName,
+    // Ctrl+F5 stops nowhere, so it need not wait for the debugger either.
+    const hook = withoutDebugging ? undefined : await usableStartupHook(startupHook, launch.program);
+    const spawnProgram = (): Promise<number> => {
+      state.update({ activity: `Starting ${project.name} in an ${terminalLabel()}…` });
+      note(`Starting ${project.name} in an ${terminalLabel()}…`);
+      return spawnForAttach({
+        cwd: launch.cwd,
+        program: launch.program,
+        args: launch.args,
+        env: launch.env,
+        startupHook: hook,
+        host,
+        terminalName: terminalName(),
+      });
+    };
+    const pid = await spawnProgram().catch((err: unknown) => {
+      if (!(err instanceof TerminalFailedError)) {
+        throw err;
+      }
+      note(`No external terminal: ${err.message}.`);
+      notifyTerminalFallback(err.message);
+      host = "integrated";
+      return spawnProgram();
     });
 
     // Not a failure: a short program is over before anyone can attach, and its terminal shows what it said.
     if (!isProcessAlive(pid)) {
       output.appendLine(`${project.name} ended before the debugger was attached.`);
-      releaseDebugTerminal(terminalName);
+      releaseDebugTerminal(terminalName());
       state.set({ phase: "idle" });
       return false;
     }
@@ -206,7 +220,7 @@ async function start(
     const started = await vscode.debug.startDebugging(
       folderFor(project),
       {
-        ...buildExternalAttachConfig(`C#: ${project.name} (${terminalLabel})`, launch.program, pid),
+        ...buildExternalAttachConfig(`C#: ${project.name} (${terminalLabel()})`, launch.program, pid),
         internalConsoleOptions: "openOnSessionStart",
         // Read by netcoredbgAdapter.ts to rewrite the disguised `launch` into a real `attach`, to make
         // Stop terminate the process instead of just detaching, and to replay `log` into the session's
@@ -215,7 +229,7 @@ async function start(
         preSessionLog: log,
         // Read back in activate.ts's onDidTerminateDebugSession to hand the terminal back for reuse —
         // the session object is the only thing that outlives this function and knows the run ended.
-        ...(terminalName ? { terminalName } : {}),
+        ...(host === "integrated" ? { terminalName: terminalName() } : {}),
         // Read for a restart, which runs this whole flow again (see activate.ts).
         project: project.uri.fsPath,
         terminalHost: host,
@@ -228,7 +242,7 @@ async function start(
     if (!started) {
       // No session started, so none will ever terminate: release here, or the terminal stays marked
       // busy forever and the next run opens a second one.
-      releaseDebugTerminal(terminalName);
+      releaseDebugTerminal(terminalName());
       state.set(
         isProcessAlive(pid) ? { phase: "failed", detail: "netcoredbg could not attach to the external process." } : { phase: "idle" },
       );
@@ -236,7 +250,7 @@ async function start(
     return started;
   } catch (err) {
     // Same reason as the `!started` branch — this also covers spawnForAttach's pidfile timeout.
-    releaseDebugTerminal(terminalName);
+    releaseDebugTerminal(terminalName());
     const message = err instanceof AmbiguousFrameworkError ? err.message : errorText(err);
     state.set({ phase: "failed", detail: message });
     vscode.window.showErrorMessage(`C# Solution Explorer: ${message}`);
