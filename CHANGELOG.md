@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Run with Hot Reload** starts web projects again on computers with an ASP.NET Core HTTPS developer certificate.
+  With the .NET SDK 10.0.1xx and 10.0.2xx it ended at once with *address already in use*.
+
 ## [0.25.0] - 2026-12-30
 
 ### Added

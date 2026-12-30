@@ -153,7 +153,8 @@ configuration.
   Debug for this run.
 - **In a dev container or other remote window** the page hears about changes on a second port, which the
   extension forwards. It has to get the same number on your computer; if it does not, a message
-  says so, and you reload the page yourself.
+  says so, and you reload the page yourself. The same goes for the .NET SDK 10.0.1xx and 10.0.2xx when there is an
+  HTTPS developer certificate in the container; 10.0.300 and later can do both.
 - It needs the .NET 7 SDK or later.
 
 ## Skipping the build when nothing changed

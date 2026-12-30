@@ -20,7 +20,14 @@ import { resolveActiveProfile } from "../solutionExplorer/launchProfiles/launchP
 import { resolveWorkingDirectory } from "../solutionExplorer/parsers/launchSettingsReader.js";
 import { RUN_WITH_HOT_RELOAD_COMMAND_ID } from "../solutionExplorer/types.js";
 import type { TargetProject } from "../solutionExplorer/workspaceProjects.js";
-import { isRunnable, refreshReachable, watchArguments, watchEnvironment, watchProblem } from "./watchCommand.js";
+import {
+  isRunnable,
+  refreshPortNeedsNoCertificate,
+  refreshReachable,
+  watchArguments,
+  watchEnvironment,
+  watchProblem,
+} from "./watchCommand.js";
 
 interface Run {
   /** Absent while the start is still being prepared. */
@@ -118,14 +125,14 @@ class HotReload implements vscode.Disposable {
     if (!options) {
       return;
     }
-    const [problem, output, profile] = await Promise.all([
+    const [watch, output, profile] = await Promise.all([
       askWatch(project.rootDir.fsPath),
       // Caught below: with an SDK that does not work this fails too, and says less.
       queryProjectOutput(project.uri.fsPath, options.framework, options.configuration).catch((err: unknown) => errorText(err)),
       resolveActiveProfile(project),
     ]);
-    if (problem !== undefined || typeof output === "string") {
-      throw new Error(problem ?? String(output));
+    if (watch.problem !== undefined || typeof output === "string") {
+      throw new Error(watch.problem ?? String(output));
     }
     if (!isRunnable(output.outputType)) {
       throw new Error(`${project.name} is a class library, which cannot be started. Choose another project.`);
@@ -153,11 +160,10 @@ class HotReload implements vscode.Disposable {
     if (plan === "cancelled") {
       return;
     }
-    const refreshPort = await freePort(this.forwardedPorts.get(project.uri.fsPath));
-    if (isRemoteWindow() && (env.ASPNETCORE_URLS || output.webAssembly)) {
-      const reachable = await forwardRefreshPort(refreshPort);
-      await this.forwardedPorts.set(project.uri.fsPath, reachable ? refreshPort : undefined);
-    }
+    const refreshPort =
+      isRemoteWindow() && (env.ASPNETCORE_URLS || output.webAssembly)
+        ? await this.forwardRefreshPort(project, watch.version)
+        : undefined;
     if (this.runs.get(project.uri.fsPath) !== run) {
       return;
     }
@@ -169,7 +175,7 @@ class HotReload implements vscode.Disposable {
       shellPath: "dotnet",
       shellArgs: watchArguments(project.uri.fsPath, options),
       cwd: resolveWorkingDirectory(profile?.workingDirectory, project.rootDir.fsPath),
-      env: { ...msbuildNodeEnv(), ...watchEnvironment(refreshPort, this.noBrowser) },
+      env: { ...msbuildNodeEnv(), ...watchEnvironment(this.noBrowser, refreshPort) },
       message: "Save a file to apply it to the running program. Ctrl+C or closing this terminal stops the program.",
       // Otherwise VS Code would keep the program over a window reload, where nobody looks after it.
       isTransient: true,
@@ -180,6 +186,24 @@ class HotReload implements vscode.Disposable {
       run.browserEnded = this.browser.accompany(plan, () => terminal.dispose());
     }
   }
+
+  /**
+   * The page asks `dotnet watch` for changes on a port of its own, which has to arrive on the user's computer too.
+   * Returns undefined when `dotnet watch` has to choose the port itself.
+   */
+  private async forwardRefreshPort(project: TargetProject, sdkVersion: string): Promise<number | undefined> {
+    if (refreshPortNeedsNoCertificate(sdkVersion) && (await hasDeveloperCertificate(project.rootDir.fsPath))) {
+      void vscode.window.showWarningMessage(
+        "The page in the browser may not follow your changes by itself: with an HTTPS developer certificate, this .NET SDK " +
+          "cannot use a port that is forwarded to your computer. Reload the page after a change, or update to .NET SDK 10.0.300 or later.",
+      );
+      return undefined;
+    }
+    const port = await freePort(this.forwardedPorts.get(project.uri.fsPath));
+    const reachable = await forwardPort(port);
+    await this.forwardedPorts.set(project.uri.fsPath, reachable ? port : undefined);
+    return port;
+  }
 }
 
 /** Windows has no `true`. */
@@ -187,20 +211,30 @@ function noBrowserProgram(context: vscode.ExtensionContext): string {
   return process.platform === "win32" ? path.join(context.extensionPath, "resources", "no-browser.cmd") : "true";
 }
 
-async function askWatch(cwd: string): Promise<string | undefined> {
+async function askWatch(cwd: string): Promise<{ version: string; problem?: string }> {
   try {
     const { stdout } = await promisify(execFile)("dotnet", ["watch", "--version"], { cwd, windowsHide: true });
-    return watchProblem({ ok: true, output: stdout });
+    return { version: stdout, problem: watchProblem({ ok: true, output: stdout }) };
   } catch (err) {
     const { code, stderr } = err as { code?: unknown; stderr?: string };
-    return code === "ENOENT"
-      ? "The 'dotnet' CLI was not found on PATH. Install the .NET SDK to use Hot Reload."
-      : watchProblem({ ok: false, output: stderr || errorText(err) });
+    const problem =
+      code === "ENOENT"
+        ? "The 'dotnet' CLI was not found on PATH. Install the .NET SDK to use Hot Reload."
+        : watchProblem({ ok: false, output: stderr || errorText(err) });
+    return { version: "", problem };
   }
 }
 
-/** The page asks `dotnet watch` for changes on a port of its own, which has to arrive on the user's computer too. */
-async function forwardRefreshPort(port: number): Promise<boolean> {
+/** Asks as `dotnet watch` does, which opens an https port only then. */
+async function hasDeveloperCertificate(cwd: string): Promise<boolean> {
+  return promisify(execFile)("dotnet", ["dev-certs", "https", "--check", "--quiet"], { cwd, windowsHide: true }).then(
+    () => true,
+    () => false,
+  );
+}
+
+/** Returns whether the user's computer reaches the port under the same number. */
+async function forwardPort(port: number): Promise<boolean> {
   const external = await vscode.env.asExternalUri(vscode.Uri.parse(`http://localhost:${port}`)).then(
     (uri) => uri,
     () => undefined,
