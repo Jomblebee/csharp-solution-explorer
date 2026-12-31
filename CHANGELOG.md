@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [0.25.1] - 2026-12-31
+
 ### Fixed
 
 - **Run with Hot Reload** starts web projects again on computers with an ASP.NET Core HTTPS developer certificate.
