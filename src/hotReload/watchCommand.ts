@@ -8,15 +8,25 @@ export function watchArguments(project: string, options: RunOptions): string[] {
 }
 
 /**
- * `refreshPort`: where the page in the browser hears from `dotnet watch`; the SDK would take a random one.
+ * `refreshPort`: where the page in the browser hears from `dotnet watch`. Without it the SDK takes a random
+ * one, which is fine unless the port has to be forwarded.
  * `noBrowser`: a program that does nothing. The extension opens the browser itself, the one chosen for F5.
  * DOTNET_WATCH_SUPPRESS_LAUNCH_BROWSER is not enough: with it, open pages are not reloaded after a restart.
  */
-export function watchEnvironment(refreshPort: number, noBrowser: string): Record<string, string> {
+export function watchEnvironment(noBrowser: string, refreshPort?: number): Record<string, string> {
   return {
     DOTNET_WATCH_BROWSER_PATH: noBrowser,
-    DOTNET_WATCH_AUTO_RELOAD_WS_PORT: String(refreshPort),
+    ...(refreshPort !== undefined && { DOTNET_WATCH_AUTO_RELOAD_WS_PORT: String(refreshPort) }),
   };
+}
+
+/**
+ * Whether this SDK, from what `dotnet watch --version` printed, ends at once when it gets a `refreshPort` and
+ * there is an HTTPS developer certificate: 10.0.1xx and 10.0.2xx open http and https on that same port
+ * (https://github.com/dotnet/sdk/issues/52908). Older ones ignore the port, newer ones take another for https.
+ */
+export function refreshPortNeedsNoCertificate(version: string): boolean {
+  return /^10\.0\.[12]\d\d(?!\d)/.test(version.trim());
 }
 
 /** `--non-interactive` came with this SDK. */

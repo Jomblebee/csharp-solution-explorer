@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { isRunnable, refreshReachable, watchArguments, watchEnvironment, watchProblem } from "../../src/hotReload/watchCommand.js";
+import { isRunnable, refreshPortNeedsNoCertificate, refreshReachable, watchArguments, watchEnvironment, watchProblem } from "../../src/hotReload/watchCommand.js";
 
 describe("watchArguments", () => {
   it("passes configuration, framework and launch profile as separate arguments", () => {
@@ -17,8 +17,18 @@ describe("watchArguments", () => {
 });
 
 describe("watchEnvironment", () => {
-  it("gives dotnet watch another program than a browser and fixes the port of the page's refresh", () => {
-    assert.deepEqual(watchEnvironment(4711, "true"), { DOTNET_WATCH_BROWSER_PATH: "true", DOTNET_WATCH_AUTO_RELOAD_WS_PORT: "4711" });
+  it("gives dotnet watch another program than a browser, and a port for the page's refresh only when it is forwarded", () => {
+    assert.deepEqual(watchEnvironment("true"), { DOTNET_WATCH_BROWSER_PATH: "true" });
+    assert.deepEqual(watchEnvironment("true", 4711), { DOTNET_WATCH_BROWSER_PATH: "true", DOTNET_WATCH_AUTO_RELOAD_WS_PORT: "4711" });
+  });
+});
+
+describe("refreshPortNeedsNoCertificate", () => {
+  it("names the SDKs that open http and https on the same port", () => {
+    const affected = ["10.0.100", "10.0.112-servicing.26422.108+95017c711e6a\n", "10.0.204"];
+    const others = ["9.0.321", "10.0.300-servicing.26230.102+caa81fa4971f\n", "10.0.405", "11.0.100-rc.2.26504.105", ""];
+    assert.deepEqual(affected.map(refreshPortNeedsNoCertificate), [true, true, true]);
+    assert.deepEqual(others.map(refreshPortNeedsNoCertificate), [false, false, false, false, false]);
   });
 });
 

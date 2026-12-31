@@ -31,6 +31,10 @@ not `never`. This still applies even when the workspace has its own `launch.json
 - **Dev containers and other remote windows** (SSH, WSL) have no OS terminal to open. F5, Ctrl+F5 and
   the two external-terminal commands use the integrated terminal there, whatever
   `csharpSolutionExplorer.debug.f5Console` says; only `internalConsole` keeps F5 in the Debug Console.
+- **The external terminal on Linux** is the one you set in VS Code's `terminal.external.linuxExec`, otherwise your
+  system's default (`xdg-terminal-exec`, `x-terminal-emulator`), otherwise the first known one that is installed, such
+  as Ptyxis, GNOME Terminal, Konsole, kitty or xterm. When none is there or it crashes, the program runs in the
+  integrated terminal, and a message says why.
 - **F5 in the integrated terminal** starts the program too, instead of being typed into the shell. If
   you have your own `terminal.integrated.commandsToSkipShell`, VS Code uses only that list; add
   `csharpSolutionExplorer.debug.start` and `csharpSolutionExplorer.debug.startWithoutDebugging` to it.
@@ -153,7 +157,8 @@ configuration.
   Debug for this run.
 - **In a dev container or other remote window** the page hears about changes on a second port, which the
   extension forwards. It has to get the same number on your computer; if it does not, a message
-  says so, and you reload the page yourself.
+  says so, and you reload the page yourself. The same goes for the .NET SDK 10.0.1xx and 10.0.2xx when there is an
+  HTTPS developer certificate in the container; 10.0.300 and later can do both.
 - It needs the .NET 7 SDK or later.
 
 ## Skipping the build when nothing changed

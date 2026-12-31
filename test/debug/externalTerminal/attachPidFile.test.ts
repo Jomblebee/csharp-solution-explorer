@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { isProcessAlive, parsePidFileContents, takePid } from "../../../src/debug/externalTerminal/attachPidFile.js";
+import { isProcessAlive, parsePidFileContents, takePid, TerminalFailedError } from "../../../src/debug/externalTerminal/attachPidFile.js";
 
 describe("parsePidFileContents", () => {
   it("parses a plain integer", () => {
@@ -47,6 +47,23 @@ describe("takePid", () => {
     const dir = scriptDir();
     await assert.rejects(takePid(path.join(dir, "pid.txt"), 30, 10), /Timed out/);
     assert.ok(!existsSync(dir));
+  });
+
+  it("gives up at once when the terminal failed", async () => {
+    const dir = scriptDir();
+    const started = Date.now();
+    await assert.rejects(
+      takePid(path.join(dir, "pid.txt"), 10_000, 10, () => "zutty crashed (SIGSEGV)"),
+      (err) => err instanceof TerminalFailedError && err.message === "zutty crashed (SIGSEGV)",
+    );
+    assert.ok(Date.now() - started < 5_000);
+    assert.ok(!existsSync(dir));
+  });
+
+  it("takes the pid of a program that ended at once with an error, and its terminal with it", async () => {
+    const dir = scriptDir();
+    writeFileSync(path.join(dir, "pid.txt"), "1234\n");
+    assert.equal(await takePid(path.join(dir, "pid.txt"), 1000, 10, () => "foot ended with exit code 1"), 1234);
   });
 });
 

@@ -9,7 +9,7 @@
 import * as fsp from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
-import { runInExternalTerminal, shQuote } from "../../solutionExplorer/externalTerminal.js";
+import { type ExternalTerminal, runInExternalTerminal, shQuote } from "../../solutionExplorer/externalTerminal.js";
 import { runInIntegratedTerminal } from "./integratedTerminal.js";
 import { takePid } from "./attachPidFile.js";
 import { AttachSpawnRequest, buildPosixWrapperScript, buildWindowsWrapperScript } from "./attachWrapperScript.js";
@@ -31,6 +31,7 @@ export type AttachSpawnOptions = Omit<AttachSpawnRequest, "pidFilePath" | "pause
  * writes before the program starts. Never assumes the terminal's own immediate child is the
  * target process — it usually isn't (`cmd.exe`, `x-terminal-emulator`, the user's login shell, …),
  * hence the pidfile handoff. Both hosts are real ptys, so the program gets interactive input either way.
+ * Throws a `TerminalFailedError` when no external terminal came up.
  */
 export async function spawnForAttach(opts: AttachSpawnOptions): Promise<number> {
   const { host = "external", terminalName, ...spawnOpts } = opts;
@@ -55,10 +56,11 @@ export async function spawnForAttach(opts: AttachSpawnOptions): Promise<number> 
 
   // The wrapper script owns the window's lifetime (pause-and-wait vs. auto-close — see
   // attachWrapperScript.ts); its temp directory is removed here.
+  let terminal: ExternalTerminal = {};
   if (host === "integrated") {
     runInIntegratedTerminal(terminalName ?? "C#: Debug", req.cwd, command);
   } else {
-    await runInExternalTerminal(req.cwd, command, { keepOpenAfterExit: false });
+    terminal = await runInExternalTerminal(req.cwd, command, { keepOpenAfterExit: false });
   }
-  return takePid(pidFilePath, 10_000, 100);
+  return takePid(pidFilePath, 10_000, 100, () => terminal.failure);
 }
