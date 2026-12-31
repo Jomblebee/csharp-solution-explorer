@@ -8,6 +8,7 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 import { FolderTreeItem, ProjectTreeItem } from "../tree/treeItems.js";
 import { changeNamespaceTarget, describeChange, findNamespaceDeclaration, isAdjustableSource } from "./namespaceSync.js";
+import { declaredNamespaces, declaredTypes, namespaceExists, updateRazorNamespaces, type MovedTypes } from "./razorUsings.js";
 import { saveRefactoring } from "./saveRefactoring.js";
 
 const SKIP_DIRS = new Set(["bin", "obj", ".git", ".vs", "node_modules"]);
@@ -200,7 +201,7 @@ async function applyChanges(plan: PlannedChange[]): Promise<void> {
   const dirtyBefore = new Set(vscode.workspace.textDocuments.filter((doc) => doc.isDirty).map((doc) => doc.uri.toString()));
   const touched = new Set<string>();
   const failed: string[] = [];
-  let done = 0;
+  const done: MovedTypes[] = [];
   await vscode.window.withProgress(
     { location: vscode.ProgressLocation.Notification, title: "Adjusting namespaces", cancellable: true },
     async (progress, token) => {
@@ -218,15 +219,56 @@ async function applyChanges(plan: PlannedChange[]): Promise<void> {
           failed.push(name);
           continue;
         }
-        done++;
+        done.push({ from: found!.from, to, types: declaredTypes(await textOf(uri)) });
         edit.entries().forEach(([changed]) => touched.add(changed.toString()));
       }
+      (await updateRazorFiles(done)).forEach((changed) => touched.add(changed.toString()));
     },
   );
   await saveRefactoring((doc) => touched.has(doc.uri.toString()) && !dirtyBefore.has(doc.uri.toString()));
   if (failed.length > 0) {
     void vscode.window.showWarningMessage(
-      `Changed ${done} of ${plan.length} namespaces. The C# language server offered no change for: ${failed.join(", ")}.`,
+      `Changed ${done.length} of ${plan.length} namespaces. The C# language server offered no change for: ${failed.join(", ")}.`,
     );
   }
+}
+
+/** Roslyn changes C# files only; see razorUsings.ts. Returns the changed files. */
+async function updateRazorFiles(moves: MovedTypes[]): Promise<vscode.Uri[]> {
+  const exclude = "**/{bin,obj,node_modules}/**";
+  const razorFiles = moves.length > 0 ? await vscode.workspace.findFiles("**/*.{razor,cshtml}", exclude) : [];
+  if (razorFiles.length === 0) {
+    return [];
+  }
+  const declared = new Set<string>();
+  for (const file of await vscode.workspace.findFiles("**/*.cs", exclude)) {
+    declaredNamespaces(await textOf(file)).forEach((name) => declared.add(name));
+  }
+  // A folder of components is a namespace too.
+  const componentFolders = [...new Set(razorFiles.map((file) => `.${path.dirname(file.fsPath).split(path.sep).join(".")}.`))];
+  const exists = (name: string): boolean =>
+    namespaceExists(name, declared) || componentFolders.some((folder) => folder.includes(`.${name}.`));
+
+  const edit = new vscode.WorkspaceEdit();
+  for (const file of razorFiles) {
+    const onDisk = await textOf(file);
+    if (updateRazorNamespaces(onDisk, moves, exists) !== onDisk) {
+      const document = await vscode.workspace.openTextDocument(file);
+      const text = document.getText();
+      edit.replace(file, new vscode.Range(new vscode.Position(0, 0), document.positionAt(text.length)), updateRazorNamespaces(text, moves, exists));
+    }
+  }
+  if (edit.size === 0) {
+    return [];
+  }
+  if (!(await vscode.workspace.applyEdit(edit))) {
+    throw new Error("The namespaces were changed, but not the @using lines in the Razor files.");
+  }
+  return edit.entries().map(([uri]) => uri);
+}
+
+/** What the file holds, with unsaved changes. */
+async function textOf(uri: vscode.Uri): Promise<string> {
+  const open = vscode.workspace.textDocuments.find((doc) => doc.uri.toString() === uri.toString());
+  return open?.getText() ?? new TextDecoder().decode(await vscode.workspace.fs.readFile(uri));
 }

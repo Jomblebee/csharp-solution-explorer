@@ -9,7 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Added
 
 - **Adjust Namespaces...** on a project or folder lists the C# files whose namespace does not match their folder and
-  changes the ones you pick, with the `using`s in other files. After moving C# files or Razor components in the
+  changes the ones you pick, with the `using`s in other C# and Razor files. After moving C# files or Razor components in the
   Solution Explorer, a message offers it for the moved files.
 
 ## [0.25.1] - 2026-12-31

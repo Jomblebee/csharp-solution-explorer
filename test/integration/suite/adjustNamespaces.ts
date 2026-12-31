@@ -62,6 +62,7 @@ test("Namespaces: moving a class asks, then changes its namespace and the files 
       "Target/CseThere.cs": "namespace TaskFlow.Domain.CseMove.Target;\n\npublic class CseThere { }\n",
       "CseClosed.cs": user("CseClosed"),
       "CseDirty.cs": user("CseDirty"),
+      "CseUser.razor": "@using TaskFlow.Domain.CseMove.Source\n<p>x</p>\n",
     },
     async () => {
       await answering(async (asked) => {
@@ -86,6 +87,9 @@ test("Namespaces: moving a class asks, then changes its namespace and the files 
         assert.deepEqual(asked, [
           "Change the namespace of 'CseMoved.cs' from 'TaskFlow.Domain.CseMove.Source' to 'TaskFlow.Domain.CseMove.Target', and update the references?",
         ]);
+        await waitFor("the @using to follow", 30_000, () =>
+          read(`${DOMAIN}/CseUser.razor`).startsWith("@using TaskFlow.Domain.CseMove.Target") ? true : undefined,
+        );
         assert.match(dirty.getText(), /^\/\/ work in progress\r?\nusing TaskFlow\.Domain\.CseMove\.Target;/);
         assert.equal(read(`${DOMAIN}/CseDirty.cs`), user("CseDirty"), "the user's unsaved file was saved");
       });
