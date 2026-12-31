@@ -23,6 +23,7 @@ import { applyProjectRename, planProjectRename } from "../projectRename.js";
 import { findWorkspaceProjects } from "../workspaceProjects.js";
 import { decodeUtf8KeepingBom } from "../../shared/utf8.js";
 import { companionRenames, deleteAll, nestedDeleteMessage, Transfer, wasDirtyBefore } from "../nestedGroup.js";
+import { saveRefactoring } from "./saveRefactoring.js";
 import { findTypeDeclaration } from "./typeDeclaration.js";
 
 function getEntryUri(item: ExistingItemTarget): vscode.Uri {
@@ -131,24 +132,7 @@ async function renameFileOrFolder(oldUri: vscode.Uri, newUri: vscode.Uri, nested
       throw new Error(`Could not rename ${left.map(({ from }) => `'${path.basename(from)}'`).join(", ")}.`);
     }
   }
-  await saveWhatTheRenameChanged(dirtyBefore, rename);
-}
-
-/**
- * A rename can change many files (the type's or component's usages), some not even open: saved, so
- * that the next build does not see the old names. A file with unsaved changes of its own stays
- * unsaved, since saving it would save the user's work in progress too; and with
- * `files.refactoring.autoSave` off the user wants to review refactorings before saving.
- */
-async function saveWhatTheRenameChanged(dirtyBefore: ReadonlySet<string>, rename: Transfer): Promise<void> {
-  if (!vscode.workspace.getConfiguration("files").get<boolean>("refactoring.autoSave", true)) {
-    return;
-  }
-  await Promise.all(
-    vscode.workspace.textDocuments
-      .filter((doc) => doc.uri.scheme === "file" && doc.isDirty && !wasDirtyBefore(doc.uri.fsPath, dirtyBefore, rename))
-      .map((doc) => doc.save()),
-  );
+  await saveRefactoring((doc) => !wasDirtyBefore(doc.uri.fsPath, dirtyBefore, rename));
 }
 
 /**

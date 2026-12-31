@@ -19,10 +19,10 @@ const SCRATCH = `${PROJECT}/CseScratch`;
 const GROUP = ["CseGroup.razor", "CseGroup.razor.cs", "CseGroup.razor.css"];
 const OTHER = ["CseOther.razor", "CseOther.razor.cs"];
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-const full = (relative: string): string => path.join(process.env.CSE_IT_WORKSPACE ?? "", relative);
+export const full = (relative: string): string => path.join(process.env.CSE_IT_WORKSPACE ?? "", relative);
 const list = (folder: string): string => readdirSync(full(folder)).sort().join();
 const names = (...groups: string[][]): string => groups.flat().sort().join();
-const command = (id: string): Thenable<unknown> => vscode.commands.executeCommand(`csharpSolutionExplorer.${id}`);
+export const command = (id: string): Thenable<unknown> => vscode.commands.executeCommand(`csharpSolutionExplorer.${id}`);
 
 function write(folder: string, files: string[]): void {
   mkdirSync(full(folder), { recursive: true });
@@ -62,7 +62,7 @@ async function withDialogs(answer: string | undefined, body: (shown: string[]) =
 }
 
 /** Opens the file and waits until the tree has selected it: Delete, cancelled, names the selection. */
-async function select(relative: string): Promise<void> {
+export async function select(relative: string): Promise<void> {
   const name = path.basename(relative);
   await withDialogs(undefined, async (shown) => {
     await waitFor(`${name} to be selected in the tree`, 60_000, async () => {
@@ -76,7 +76,7 @@ async function select(relative: string): Promise<void> {
   });
 }
 
-const becomes = (folder: string, expected: string): Promise<true> =>
+export const becomes = (folder: string, expected: string): Promise<true> =>
   waitFor<true>(`${folder} to hold ${expected}`, 30_000, () => (list(folder) === expected ? true : undefined)).catch(
     (error: unknown) => assert.fail(`${String(error)}\nIt holds: ${list(folder)}`),
   );

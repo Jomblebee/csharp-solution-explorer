@@ -11,7 +11,8 @@ import {
 } from "../tree/treeItems.js";
 import { copyEntriesInto, moveEntriesInto } from "../fsOps.js";
 import { clearClipboard, getClipboard, setClipboard } from "../tree/treeClipboard.js";
-import { FsItem } from "../commandUtils.js";
+import { FsItem, withErrorHandling } from "../commandUtils.js";
+import { offerAfterMove } from "./adjustNamespaces.js";
 
 /**
  * Collects the file/folder nodes to act on. Context-menu invocations pass the clicked item (and the
@@ -69,13 +70,13 @@ export async function paste(item: SolutionExplorerTreeItem | undefined, provider
     companions: entry.companions?.filter((companion) => fs.existsSync(companion.uri.fsPath)),
   }));
 
-  const { changed, errors } =
+  const { changed, errors, moved } =
     clipboard.mode === "cut"
       ? await moveEntriesInto(
           entries.filter((e) => path.dirname(e.uri.fsPath) !== targetDir.fsPath),
           targetDir,
         )
-      : await copyEntriesInto(entries, targetDir);
+      : { ...(await copyEntriesInto(entries, targetDir)), moved: [] };
 
   // Moving can take a while: what was cut or copied meanwhile stays.
   if (clipboard.mode === "cut" && getClipboard() === clipboard) {
@@ -84,6 +85,7 @@ export async function paste(item: SolutionExplorerTreeItem | undefined, provider
   if (changed) {
     provider.refresh();
   }
+  void withErrorHandling(() => offerAfterMove(moved));
   if (errors.length > 0) {
     vscode.window.showErrorMessage(`C# Solution Explorer: ${errors.join(" ")}`);
   }

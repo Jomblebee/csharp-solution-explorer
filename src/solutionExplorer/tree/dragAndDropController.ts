@@ -1,5 +1,7 @@
 import * as path from "node:path";
 import * as vscode from "vscode";
+import { offerAfterMove } from "../commands/adjustNamespaces.js";
+import { withErrorHandling } from "../commandUtils.js";
 import { moveEntriesInto } from "../fsOps.js";
 import { moveProjectToFolder, moveSolutionFolderInto } from "../moveOps.js";
 import { moveSlnxFolder, moveSlnxProject } from "../parsers/slnxWriter.js";
@@ -187,7 +189,8 @@ export class SolutionTreeDragAndDropController
       return;
     }
 
-    const { changed, errors } = await moveEntriesInto(movable, targetDir);
+    const { changed, errors, moved } = await moveEntriesInto(movable, targetDir);
+    void withErrorHandling(() => offerAfterMove(moved));
     if (changed) {
       this.provider.refresh();
     }

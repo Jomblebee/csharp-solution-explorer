@@ -10,6 +10,7 @@ import "./languageServerFeatures";
 import "./razorFeatures";
 import "./csharpSnippets";
 import "./nestedFiles";
+import "./adjustNamespaces";
 import "./serverOffer";
 import "./workspaceDiagnostics";
 import "./testExplorer";

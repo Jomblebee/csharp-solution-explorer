@@ -23,6 +23,9 @@ solution folders, projects, folders and files, as in Visual Studio.
   the editor tab or the Command Palette.
 - **Copy, cut and paste** files and folders between folders and projects; **drag and drop**
   projects between solution folders (`csharpSolutionExplorer.confirmMove` asks first).
+- **Namespaces follow the folder**: after moving C# files the extension offers to change their namespace
+  and the files that use them; [**Adjust Namespaces...**](commands.md#command-details) does it for a
+  whole project or folder.
 - The tree follows changes on disk on its own; **Refresh** in the title bar rereads everything.
 
 ## The active solution
