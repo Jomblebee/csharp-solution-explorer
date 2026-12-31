@@ -6,9 +6,11 @@ import { existsSync } from "node:fs";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import * as vscode from "vscode";
-import { LanguageClient } from "vscode-languageclient/node";
+import { FileChangeType, LanguageClient } from "vscode-languageclient/node";
 import { getBuildConfiguration } from "../solutionExplorer/buildConfiguration/buildConfigurationState.js";
 import { CrashTracker } from "./crashPolicy.js";
+import { GeneratedConfigSync } from "./generatedConfigSync.js";
+import { toProtocolUri } from "./protocolUri.js";
 import { detectRid } from "./rid.js";
 import {
   createLanguageClient,
@@ -72,6 +74,7 @@ export class LanguageServerController {
     // Global commands the server's CodeLens/completions/code-actions invoke — registered once for the
     // extension's life. They resolve the current client lazily since it is recreated on every restart.
     this.context.subscriptions.push(registerServerCommands(() => this.client, this.output));
+    this.context.subscriptions.push(this.watchNewComponents());
     this.restoreCheck = new RestoreCheck({ state, output, restartServer: () => this.restart() });
   }
 
@@ -393,6 +396,26 @@ export class LanguageServerController {
     } catch (err) {
       this.output.appendLine(`[C# Language Server] Failed to prune old server versions: ${errMessage(err)}`);
     }
+  }
+
+  /** See generatedConfigSync.ts. */
+  private watchNewComponents(): vscode.Disposable {
+    const sync = new GeneratedConfigSync({
+      readdir: (folder) => fs.readdir(folder, { withFileTypes: true }),
+      modified: (file) => fs.stat(file).then((one) => one.mtimeMs, () => undefined),
+      notify: (files) => {
+        const changes = files.map((file) => ({ uri: toProtocolUri(vscode.Uri.file(file)), type: FileChangeType.Changed }));
+        if (this.client?.isRunning()) {
+          // A server that stops right now needs no news.
+          this.client.sendNotification("workspace/didChangeWatchedFiles", { changes }).catch(() => undefined);
+        }
+      },
+      sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+      now: Date.now,
+    });
+    const watcher = vscode.workspace.createFileSystemWatcher("**/*.{razor,cshtml}", false, true, true);
+    watcher.onDidCreate((uri) => void sync.componentCreated(uri.fsPath));
+    return vscode.Disposable.from(watcher, sync);
   }
 
   private createRazorManager(): HtmlDocumentManager {

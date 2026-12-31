@@ -222,12 +222,12 @@ the start of a comment and so cuts the path off. This is a .NET bug
 output channel says so once when it loads such a folder. Moving the folder to a path without `#`
 and `;` brings the diagnostics back.
 
-The same bug can give a newly added Razor component a wrong namespace in the editor, made of the rest
-of the path (`App.__x.src.App.Components`). Other files then do not find the component, its
-`.razor.cs` counts as another class, and renaming the component leaves the class name in the
-`.razor.cs` unchanged. Usually this ends by itself within a second. On Linux it can stay when the
-project's `obj` folder was created after VS Code started, for example right after cloning, because
-VS Code then misses the change that corrects it. **Restart Server** corrects it. Builds are not
+The same bug gives a newly added Razor component a wrong namespace in the editor for a moment, made of
+the rest of the path (`App.__x.src.App.Components`). Until the server has read the project's rewritten
+settings, usually within a second, other files do not find the component, and renaming it leaves the
+class name in its `.razor.cs` unchanged. The extension tells the server about that change itself in such
+folders, because VS Code on Linux can miss it. It looks in the project's `obj` folder; if your project
+puts these files elsewhere and a new component is not found, use **Restart Server**. Builds are not
 affected.
 
 ## Migrating from the Microsoft C# extension
