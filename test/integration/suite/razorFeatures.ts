@@ -2,10 +2,10 @@
 // and updating usages when a `.razor` file is renamed. Each test works on scratch files.
 
 import * as assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
-import { test, waitFor } from "./harness";
+import { scenarioTest, test, waitFor } from "./harness";
 import { openFile, withScratchFile } from "./languageServer";
 import { rmSync, writeFileSync } from "../../shared/lockedFiles";
 
@@ -212,12 +212,14 @@ async function renameBadge(rename: (component: vscode.Uri) => Promise<void>, opt
 }
 
 test("Razor: renaming a .razor file through a WorkspaceEdit updates its usages", 240_000, async () => {
-  await renameBadge(async (component) => {
-    const edit = new vscode.WorkspaceEdit();
-    edit.renameFile(component, component.with({ path: component.path.replace("OldBadge", "NewBadge") }));
-    assert.ok(await vscode.workspace.applyEdit(edit), "the rename was not applied");
-  }, { tag: "A", saved: false });
+  await renameBadge(renameThroughEdit, { tag: "A", saved: false });
 });
+
+async function renameThroughEdit(component: vscode.Uri): Promise<void> {
+  const edit = new vscode.WorkspaceEdit();
+  edit.renameFile(component, component.with({ path: component.path.replace("OldBadge", "NewBadge") }));
+  assert.ok(await vscode.workspace.applyEdit(edit), "the rename was not applied");
+}
 
 /** Runs our Rename on the open file, as F2 does, answering the new name. */
 async function renameInTree(component: vscode.Uri): Promise<void> {
@@ -258,4 +260,23 @@ test("Razor: the Solution Explorer's Rename leaves the usages unsaved with files
   } finally {
     await files.update("refactoring.autoSave", undefined, vscode.ConfigurationTarget.Workspace);
   }
+});
+
+// The folder of this scenario holds a `#` (see runIntegration.ts), where a new component starts with a wrong
+// namespace; generatedConfigSync.ts makes the server correct it.
+scenarioTest("single", "Razor: renaming a component in a folder with '#' renames the class in its .razor.cs", 240_000, async () => {
+  const web = path.join(process.env.CSE_IT_WORKSPACE ?? "", "src/TaskFlow.Web");
+  // A component that is there while the project loads is in the generated .editorconfig already, and right.
+  await waitFor("the server to know the existing components", 200_000, async () => {
+    const generated = readdirSync(path.join(web, "obj"), { recursive: true, encoding: "utf8" }).find((name) =>
+      name.endsWith("TaskFlow.Web.GeneratedMSBuildEditorConfig.editorconfig"),
+    );
+    if (!generated || !readFileSync(path.join(web, "obj", generated), "utf8").includes("Routes.razor")) {
+      return undefined;
+    }
+    const app = await openFile(`${COMPONENTS}/App.razor`);
+    const found = await vscode.commands.executeCommand<vscode.Location[]>("vscode.executeDefinitionProvider", app.uri, at(app, "<Routes", 3));
+    return found?.length ? true : undefined;
+  });
+  await renameBadge(renameThroughEdit, { tag: "D", saved: false });
 });

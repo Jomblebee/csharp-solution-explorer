@@ -130,7 +130,9 @@ function prepareWorkspaces(run: string): Record<Scenario, string> {
   rmSync(path.join(testRoot, "workspace"), { recursive: true, force: true });
   rmSync(msCSharpWorkspaceRoot, { recursive: true, force: true });
   const several = copyWorkspace(run, "several");
-  const single = copyWorkspace(run, "single");
+  // The `#` is on purpose: .NET cuts such a path off in places (see msCSharpWorkspaceRoot), and folders
+  // such as "C# Projects" are common.
+  const single = copyWorkspace(run, "C# single");
   rmSync(path.join(single, "TaskFlow.sln"));
   rmSync(path.join(single, "Nested"), { recursive: true, force: true });
   // serverOffer.ts reads what the language server says it can do from the protocol trace.

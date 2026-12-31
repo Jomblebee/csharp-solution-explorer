@@ -12,6 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   With the .NET SDK 10.0.1xx and 10.0.2xx it ended at once with *address already in use*.
 - **F5 on Linux** finds the terminal of your desktop, also where there is no `x-terminal-emulator`, as on Fedora. When
   no external terminal works, the program runs in the integrated one and a message says why; it did not start at all.
+- **New Razor components in a folder path with `#` or `;`**, such as `C# Projects`: other files find them, and Rename
+  also renames the class in the `.razor.cs`. On Linux this could fail until the language server was restarted.
 
 ## [0.25.0] - 2026-12-30
 

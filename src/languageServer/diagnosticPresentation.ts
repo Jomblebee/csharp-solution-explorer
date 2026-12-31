@@ -28,6 +28,7 @@ export const EDITORCONFIG_CUT_PATH_ISSUE = "https://github.com/dotnet/roslyn/iss
  * (`build_property.ProjectDir`) unescaped, and Roslyn reads `#` or `;` there as the start of a
  * comment, so analyzers get a cut-off path: IDE0130 (namespace does not match folder) and others
  * that use the folder report nothing. Every build is affected, `dotnet build` and Visual Studio too.
+ * What it does to new Razor components is in generatedConfigSync.ts.
  */
 export function editorConfigCutPathMessage(folder: string): string | undefined {
   const character = [...folder].find((c) => c === "#" || c === ";");
