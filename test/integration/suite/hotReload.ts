@@ -143,6 +143,9 @@ test("Hot Reload opens no browser the profile does not ask for; Restart and clos
   const url = `http://localhost:${port}`;
   try {
     await runWithHotReload(writeWebProject(name, port, false));
+    // Fixed, the port ends `dotnet watch` of some SDKs on computers with an HTTPS developer certificate.
+    const { env } = terminals(name)[0].creationOptions as vscode.TerminalOptions;
+    assert.equal(env?.DOTNET_WATCH_AUTO_RELOAD_WS_PORT, undefined, "the refresh port is fixed without a remote window");
     const first = await waitForText(url, "one", false);
     assert.equal(logged("opening", `${url}/hello`), 0);
 
