@@ -1,6 +1,7 @@
 // The half of "Adjust Namespaces" that Roslyn leaves out: its refactoring changes C# files only, so a
 // `@using` in `_Imports.razor` would go on naming the old namespace and break the build. Pure.
 
+import { escapeRegExp } from "../../shared/regExp.js";
 import { blankCommentsAndStrings } from "./typeDeclaration.js";
 
 /** `types` have moved from one namespace to another. */
@@ -36,12 +37,12 @@ export function updateRazorNamespaces(text: string, moves: MovedTypes[], exists:
   let result = text;
   for (const { from, to, types } of moves) {
     for (const type of types) {
-      const qualified = new RegExp(`(?<![\\p{L}\\p{N}_.])${escape(from)}\\.${escape(type)}(?![\\p{L}\\p{N}_])`, "gu");
+      const qualified = new RegExp(`(?<![\\p{L}\\p{N}_.])${escapeRegExp(from)}\\.${escapeRegExp(type)}(?![\\p{L}\\p{N}_])`, "gu");
       result = result.replace(qualified, `${to}.${type}`);
     }
   }
   for (const from of new Set(moves.map((move) => move.from))) {
-    const line = new RegExp(`^([ \\t]*@using[ \\t]+)${escape(from)}([ \\t]*;?[ \\t]*)(\\r?\\n|$)`, "mu");
+    const line = new RegExp(`^([ \\t]*@using[ \\t]+)${escapeRegExp(from)}([ \\t]*;?[ \\t]*)(\\r?\\n|$)`, "mu");
     const match = line.exec(result);
     if (!match) {
       continue;
@@ -57,6 +58,4 @@ export function updateRazorNamespaces(text: string, moves: MovedTypes[], exists:
 }
 
 const uses = (text: string, namespace: string): boolean =>
-  new RegExp(`^[ \\t]*@using[ \\t]+${escape(namespace)}[ \\t]*;?[ \\t]*\\r?$`, "mu").test(text);
-
-const escape = (name: string): string => name.replace(/[.$]/g, "\\$&");
+  new RegExp(`^[ \\t]*@using[ \\t]+${escapeRegExp(namespace)}[ \\t]*;?[ \\t]*\\r?$`, "mu").test(text);

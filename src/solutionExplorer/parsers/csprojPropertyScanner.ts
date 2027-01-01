@@ -13,6 +13,7 @@
 //
 // Pure — no vscode, no fs.
 
+import { escapeRegExp } from "../../shared/regExp.js";
 import {
   buildXmlTextModel,
   lineIndexAt,
@@ -306,8 +307,4 @@ function findConditionalBlockRanges(masked: string): TextRange[] {
     }
   }
   return ranges;
-}
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
