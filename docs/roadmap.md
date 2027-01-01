@@ -28,8 +28,7 @@ source.
 
 Roughly in this order, without dates:
 
-- **Refactorings as in Visual Studio**: sync namespaces with folders, move a type to its own file,
-  and similar.
+- **Refactorings as in Visual Studio**: move a type to its own file, and similar.
 - **Unload projects** and **solution filters** (`.slnf`).
 - **Templates and wizards**: new project and item dialogs, Publish.
 - **More in the Diagnostics window**: which method takes the time, and what keeps an object in memory.

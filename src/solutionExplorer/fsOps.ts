@@ -24,9 +24,9 @@ const uri = (file: string): vscode.Uri => vscode.Uri.file(file);
  * A folder cannot be moved into itself or a descendant. A name collision of any file of a group
  * leaves the whole group in place and reports an error.
  */
-export async function moveEntriesInto(entries: FsGroup[], targetDir: vscode.Uri): Promise<FsOpResult> {
+export async function moveEntriesInto(entries: FsGroup[], targetDir: vscode.Uri): Promise<FsOpResult & { moved: string[] }> {
   const errors: string[] = [];
-  let changed = false;
+  const moved: string[] = [];
 
   for (const entry of groupsOf(entries)) {
     if (entry.kind === "folder" && isInsideOrEqual(targetDir.fsPath, entry.uri.fsPath)) {
@@ -45,13 +45,13 @@ export async function moveEntriesInto(entries: FsGroup[], targetDir: vscode.Uri)
         async ({ from, to }) => vscode.workspace.fs.rename(uri(from), uri(to), { overwrite: false }),
         async ({ from, to }) => vscode.workspace.fs.rename(uri(to), uri(from), { overwrite: false }),
       );
-      changed = true;
+      moved.push(...steps.map((step) => step.to));
     } catch (err) {
       errors.push(`'${entry.name}' could not be moved: ${errorText(err)}`);
     }
   }
 
-  return { changed, errors };
+  return { changed: moved.length > 0, moved, errors };
 }
 
 /**

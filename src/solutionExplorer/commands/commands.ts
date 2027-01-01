@@ -8,6 +8,7 @@ import {
   SolutionTreeItem,
 } from "../tree/treeItems.js";
 import {
+  ADJUST_NAMESPACES_COMMAND_ID,
   BUILD_PROJECT_COMMAND_ID,
   DELETE_COMMAND_ID,
   NEW_CLASS_COMMAND_ID,
@@ -110,6 +111,7 @@ import {
   setStartupProjectCommand,
 } from "../launchProfiles/launchProfileCommands.js";
 import { copyToClipboard, paste } from "./clipboardCommands.js";
+import { adjustNamespacesCommand } from "./adjustNamespaces.js";
 import { copyPathToClipboard, openInTerminal, revealInOS, revealInTree } from "./revealCommands.js";
 import { OptionsPanel } from "../../options/optionsPanel.js";
 import { selectBuildConfigurationCommand } from "../buildConfiguration/buildConfigurationStatusBar.js";
@@ -237,6 +239,9 @@ export function registerSolutionExplorerCommands(
     ),
     registerNodeCommand(CUT_COMMAND_ID, (item?: FsItem, items?: FsItem[]) =>
       copyToClipboard(item, items, "cut", treeView),
+    ),
+    registerNodeCommand(ADJUST_NAMESPACES_COMMAND_ID, (item: unknown) =>
+      withErrorHandling(() => adjustNamespacesCommand(item ?? treeView.selection[0])),
     ),
     registerNodeCommand(PASTE_COMMAND_ID, (item?: ExistingItemTarget) =>
       withErrorHandling(() => paste(item ?? treeView.selection[0], provider)),

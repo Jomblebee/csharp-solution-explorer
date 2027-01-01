@@ -1703,6 +1703,11 @@
         "category": "C# Solution Explorer"
       },
       {
+        "command": "csharpSolutionExplorer.adjustNamespaces",
+        "title": "Adjust Namespaces...",
+        "category": "C# Solution Explorer"
+      },
+      {
         "command": "csharpSolutionExplorer.rename",
         "title": "Rename...",
         "category": "C# Solution Explorer"
@@ -2309,6 +2314,11 @@
           "command": "csharpSolutionExplorer.clean",
           "when": "view == csharpSolutionExplorer.view && (viewItem =~ /^csharpSolutionExplorer\\.project(\\.nested)?$/ || viewItem == csharpSolutionExplorer.solution)",
           "group": "2_build@8"
+        },
+        {
+          "command": "csharpSolutionExplorer.adjustNamespaces",
+          "when": "view == csharpSolutionExplorer.view && (viewItem == csharpSolutionExplorer.folder || viewItem =~ /^csharpSolutionExplorer\\.project(\\.nested)?$/)",
+          "group": "7_modification"
         },
         {
           "command": "csharpSolutionExplorer.rename",

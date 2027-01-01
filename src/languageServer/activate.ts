@@ -4,6 +4,7 @@
 // installed/removed.
 
 import * as vscode from "vscode";
+import { FileChangeType } from "vscode-languageclient/node";
 import { LanguageServerController } from "./languageServerController.js";
 import { showLanguageServerMenu } from "./languageServerMenu.js";
 import { LanguageServerStatusBar, LanguageServerStatusView } from "./languageServerStatusView.js";
@@ -38,7 +39,11 @@ export function activateLanguageServer(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("csharpSolutionExplorer.languageServer.showMenu", () =>
       showLanguageServerMenu(state),
     ),
-    // Read-only view of the server status for the integration tests (hidden from the palette).
+    // For files the extension has moved or created itself: on Linux, VS Code can miss them in a new folder.
+    vscode.commands.registerCommand("csharpSolutionExplorer.internal.filesCreated", (files: string[]) =>
+      controller.reportFiles(files, FileChangeType.Created),
+    ),
+    // Read-only view of the server status (hidden from the palette).
     vscode.commands.registerCommand("csharpSolutionExplorer.internal.languageServerStatus", () => ({ ...state.status })),
     vscode.commands.registerCommand("csharpSolutionExplorer.languageServer.restart", () =>
       controller.restart(),

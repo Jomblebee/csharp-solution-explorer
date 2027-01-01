@@ -47,6 +47,7 @@ export const SHOW_TEST_RUN_DASHBOARD_COMMAND_ID = "csharpSolutionExplorer.showTe
 export const REVEAL_IN_TREE_COMMAND_ID = "csharpSolutionExplorer.revealInTree";
 export const COPY_COMMAND_ID = "csharpSolutionExplorer.copy";
 export const CUT_COMMAND_ID = "csharpSolutionExplorer.cut";
+export const ADJUST_NAMESPACES_COMMAND_ID = "csharpSolutionExplorer.adjustNamespaces";
 export const PASTE_COMMAND_ID = "csharpSolutionExplorer.paste";
 export const OPEN_IN_TERMINAL_COMMAND_ID = "csharpSolutionExplorer.openInTerminal";
 export const REVEAL_IN_FINDER_COMMAND_ID = "csharpSolutionExplorer.revealInFinder";

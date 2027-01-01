@@ -403,19 +403,22 @@ export class LanguageServerController {
     const sync = new GeneratedConfigSync({
       readdir: (folder) => fs.readdir(folder, { withFileTypes: true }),
       modified: (file) => fs.stat(file).then((one) => one.mtimeMs, () => undefined),
-      notify: (files) => {
-        const changes = files.map((file) => ({ uri: toProtocolUri(vscode.Uri.file(file)), type: FileChangeType.Changed }));
-        if (this.client?.isRunning()) {
-          // A server that stops right now needs no news.
-          this.client.sendNotification("workspace/didChangeWatchedFiles", { changes }).catch(() => undefined);
-        }
-      },
+      notify: (files) => this.reportFiles(files, FileChangeType.Changed),
       sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
       now: Date.now,
     });
     const watcher = vscode.workspace.createFileSystemWatcher("**/*.{razor,cshtml}", false, true, true);
     watcher.onDidCreate((uri) => void sync.componentCreated(uri.fsPath));
     return vscode.Disposable.from(watcher, sync);
+  }
+
+  /** Tells the server about files whose change VS Code can miss. News it gets twice does no harm. */
+  reportFiles(files: string[], type: FileChangeType): void {
+    if (this.client?.isRunning()) {
+      const changes = files.map((file) => ({ uri: toProtocolUri(vscode.Uri.file(file)), type }));
+      // A server that stops right now needs no news.
+      this.client.sendNotification("workspace/didChangeWatchedFiles", { changes }).catch(() => undefined);
+    }
   }
 
   private createRazorManager(): HtmlDocumentManager {
